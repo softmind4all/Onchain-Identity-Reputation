@@ -1,9 +1,4 @@
-export interface IdentityProfile {
-  subject: string;
-  hasSoulbound: boolean;
-  reputationScore: number;
-  credentialCount: number;
-}
+import type { IdentityProfile } from "@stellar-identity/sdk";
 
 interface Props {
   profile: IdentityProfile;
@@ -11,21 +6,32 @@ interface Props {
 
 /**
  * Displays an aggregated identity profile.
- *
- * TODO for contributors:
- * - Style with Tailwind or CSS modules
- * - Add credential list (fetch from CredentialRegistryClient)
- * - Add score breakdown chart (signals from ReputationScoreClient)
- * - Add "Request Credential" flow
  */
 export function IdentityCard({ profile }: Props) {
   return (
-    <div>
-      <h2>Identity Profile</h2>
-      <p><strong>Address:</strong> {profile.subject}</p>
-      <p><strong>Soulbound Token:</strong> {profile.hasSoulbound ? "✓ Issued" : "✗ Not issued"}</p>
-      <p><strong>Reputation Score:</strong> {profile.reputationScore} / 1000</p>
-      <p><strong>Active Credentials:</strong> {profile.credentialCount}</p>
+    <div
+      style={{
+        border: "1px solid #d6d9e0",
+        borderRadius: 12,
+        padding: 16,
+      }}
+    >
+      <h2 style={{ marginTop: 0 }}>Identity Profile</h2>
+      <p>
+        <strong>Address:</strong> {profile.subject}
+      </p>
+      <p>
+        <strong>Soulbound Token:</strong>{" "}
+        {profile.hasSoulbound ? "✓ Issued" : "✗ Not issued"}
+      </p>
+      <p>
+        <strong>Reputation Score:</strong> {profile.reputationScore} /
+        1000
+      </p>
+      <p>
+        <strong>Active Credentials:</strong>{" "}
+        {profile.credentialCount}
+      </p>
     </div>
   );
 }
