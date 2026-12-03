@@ -92,14 +92,14 @@ Final score = Σ(signal × weight) / 100 → **range [0, 1000]**
 ## Roadmap
 
 - [x] Contract scaffolding with skeleton code and tests
-- [x] TypeScript SDK skeleton
-- [x] Next.js frontend skeleton
-- [ ] Implement cross-contract calls in identity-aggregator
-- [ ] Build oracle service (Horizon API → `submit_signals`)
-- [ ] Implement SDK client methods (simulation + submission)
-- [ ] Wallet connection (Freighter)
+- [x] Hardened contracts with TTL management, admin rotation, and issuer/oracle revocation
+- [x] Cross-contract calls in `identity-aggregator`
+- [x] Oracle & issuer service (`backend/`: Horizon API + `POST /signals/:address`)
+- [x] TypeScript SDK (`@stellar-identity/sdk`: simulation, signing, submission, polling)
+- [x] Next.js frontend with Freighter wallet connection
+- [x] Testnet deployment & end-to-end verification (see [docs/testnet-deployment.md](docs/testnet-deployment.md))
 - [ ] ZK proof hook for private credential disclosure
-- [ ] Testnet deployment + deployment scripts
+- [ ] Independent third-party security audit + multi-sig admin setup
 - [ ] Mainnet launch
 
 ---
