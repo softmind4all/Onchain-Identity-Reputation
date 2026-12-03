@@ -1,5 +1,11 @@
-import { SorobanRpc, Keypair } from "@stellar/stellar-sdk";
-import type { Signals, StellarIdentityConfig } from "./types";
+import { SorobanContractClient } from "./client";
+import { toSignals } from "./convert";
+import type { SignerLike } from "./signer";
+import type {
+  Signals,
+  StellarIdentityConfig,
+  TransactionResult,
+} from "./types";
 
 /**
  * Client for the reputation-score Soroban contract.
@@ -10,40 +16,67 @@ import type { Signals, StellarIdentityConfig } from "./types";
  * const score = await client.score("G...");
  * ```
  */
-export class ReputationScoreClient {
-  private server: SorobanRpc.Server;
-  private contractId: string;
-
-  constructor(private config: StellarIdentityConfig) {
-    this.server = new SorobanRpc.Server(config.rpcUrl);
-    this.contractId = config.contracts.reputationScore;
+export class ReputationScoreClient extends SorobanContractClient {
+  constructor(config: StellarIdentityConfig) {
+    super(config, config.contracts.reputationScore);
   }
 
-  /**
-   * Returns the reputation score [0, 1000] for `subject`.
-   * TODO: simulate `score` invocation and parse u32 result.
-   */
-  async score(_subject: string): Promise<number> {
-    throw new Error("not implemented");
+  async initialize(
+    signer: SignerLike,
+    admin: string
+  ): Promise<TransactionResult> {
+    return this.submit("initialize", [this.addressArg(admin)], signer);
   }
 
-  /**
-   * Returns the raw signal breakdown for `subject`.
-   * TODO: simulate `signals` invocation and parse Signals struct.
-   */
-  async signals(_subject: string): Promise<Signals> {
-    throw new Error("not implemented");
+  async addOracle(
+    signer: SignerLike,
+    oracle: string
+  ): Promise<TransactionResult> {
+    return this.submit("add_oracle", [this.addressArg(oracle)], signer);
   }
 
-  /**
-   * Submit signal data. Requires oracle keypair.
-   * TODO: build and submit `submit_signals` transaction.
-   */
+  async removeOracle(
+    signer: SignerLike,
+    oracle: string
+  ): Promise<TransactionResult> {
+    return this.submit("remove_oracle", [this.addressArg(oracle)], signer);
+  }
+
+  async isOracle(oracle: string): Promise<boolean> {
+    return this.simulate<boolean>("is_oracle", [this.addressArg(oracle)]);
+  }
+
+  /** Returns the reputation score [0, 1000] for `subject`. */
+  async score(subject: string): Promise<number> {
+    return this.simulate<number>("score", [this.addressArg(subject)]);
+  }
+
+  /** Returns the raw signal breakdown for `subject`. */
+  async signals(subject: string): Promise<Signals> {
+    return toSignals(
+      await this.simulate<unknown>("signals", [this.addressArg(subject)])
+    );
+  }
+
+  /** Submit signal data. Requires the oracle signer. */
   async submitSignals(
-    _oracleKeypair: Keypair,
-    _subject: string,
-    _signals: Omit<Signals, "updatedAt">
-  ): Promise<string> {
-    throw new Error("not implemented");
+    signer: SignerLike,
+    oracle: string,
+    subject: string,
+    signals: Omit<Signals, "updatedAt">
+  ): Promise<TransactionResult> {
+    return this.submit(
+      "submit_signals",
+      [
+        this.addressArg(oracle),
+        this.addressArg(subject),
+        this.u32Arg(signals.txVolume),
+        this.u32Arg(signals.credentialCount),
+        this.u32Arg(signals.governanceVotes),
+        this.u32Arg(signals.accountAgeDays),
+        this.u32Arg(signals.defiInteractions),
+      ],
+      signer
+    );
   }
 }

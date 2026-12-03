@@ -39,4 +39,32 @@ export interface StellarIdentityConfig {
     reputationScore: string;
     identityAggregator: string;
   };
+  /**
+   * Public key used as the source account for read-only simulations.
+   * Soroban RPC requires a source account to simulate an invocation. It does
+   * not need to sign anything and does not need to be the caller.
+   */
+  sourceAccount?: string;
+  /** Optional base fee in stroops. Defaults to the SDK BASE_FEE. */
+  fee?: string;
+  /** Seconds to wait for transaction confirmation. Defaults to 30. */
+  timeoutSeconds?: number;
+}
+
+/**
+ * Abstraction over a signing wallet. `KeypairSigner` implements this for
+ * scripts/backends; the frontend adapts Freighter to the same interface.
+ */
+export interface Signer {
+  publicKey(): string;
+  signTransaction(
+    xdr: string,
+    opts: { networkPassphrase: string; address?: string }
+  ): Promise<string>;
+}
+
+export interface TransactionResult<T = unknown> {
+  hash: string;
+  ledger?: number;
+  value?: T;
 }

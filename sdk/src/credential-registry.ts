@@ -1,5 +1,11 @@
-import { SorobanRpc, Keypair } from "@stellar/stellar-sdk";
-import type { Credential, StellarIdentityConfig } from "./types";
+import { SorobanContractClient } from "./client";
+import { toCredential } from "./convert";
+import type { SignerLike } from "./signer";
+import type {
+  Credential,
+  StellarIdentityConfig,
+  TransactionResult,
+} from "./types";
 
 /**
  * Client for the credential-registry Soroban contract.
@@ -10,42 +16,113 @@ import type { Credential, StellarIdentityConfig } from "./types";
  * const isValid = await client.verify("G...", "KYC");
  * ```
  */
-export class CredentialRegistryClient {
-  private server: SorobanRpc.Server;
-  private contractId: string;
-
-  constructor(private config: StellarIdentityConfig) {
-    this.server = new SorobanRpc.Server(config.rpcUrl);
-    this.contractId = config.contracts.credentialRegistry;
+export class CredentialRegistryClient extends SorobanContractClient {
+  constructor(config: StellarIdentityConfig) {
+    super(config, config.contracts.credentialRegistry);
   }
 
-  /**
-   * Returns true if the credential exists and has not expired.
-   * TODO: simulate `verify` invocation and parse bool result.
-   */
-  async verify(_subject: string, _credentialType: string): Promise<boolean> {
-    throw new Error("not implemented");
+  async initialize(
+    signer: SignerLike,
+    admin: string
+  ): Promise<TransactionResult> {
+    return this.submit("initialize", [this.addressArg(admin)], signer);
   }
 
-  /**
-   * Fetch full credential data.
-   * TODO: simulate `get` and parse Credential XDR.
-   */
-  async get(_subject: string, _credentialType: string): Promise<Credential> {
-    throw new Error("not implemented");
+  async addIssuer(
+    signer: SignerLike,
+    issuer: string
+  ): Promise<TransactionResult> {
+    return this.submit("add_issuer", [this.addressArg(issuer)], signer);
   }
 
-  /**
-   * Issue a credential. Requires issuer keypair.
-   * TODO: build and submit `issue` transaction.
-   */
+  async removeIssuer(
+    signer: SignerLike,
+    issuer: string
+  ): Promise<TransactionResult> {
+    return this.submit("remove_issuer", [this.addressArg(issuer)], signer);
+  }
+
+  async isIssuer(issuer: string): Promise<boolean> {
+    return this.simulate<boolean>("is_issuer", [this.addressArg(issuer)]);
+  }
+
+  /** Returns true if the credential exists and has not expired. */
+  async verify(subject: string, credentialType: string): Promise<boolean> {
+    return this.simulate<boolean>("verify", [
+      this.addressArg(subject),
+      this.stringArg(credentialType),
+    ]);
+  }
+
+  /** Returns true if a credential exists, even if it has expired. */
+  async has(subject: string, credentialType: string): Promise<boolean> {
+    return this.simulate<boolean>("has", [
+      this.addressArg(subject),
+      this.stringArg(credentialType),
+    ]);
+  }
+
+  /** Fetch full credential data, or null if it does not exist. */
+  async get(
+    subject: string,
+    credentialType: string
+  ): Promise<Credential | null> {
+    if (!(await this.has(subject, credentialType))) return null;
+    return toCredential(
+      await this.simulate<unknown>("get", [
+        this.addressArg(subject),
+        this.stringArg(credentialType),
+      ])
+    );
+  }
+
+  /** Number of credentials currently held by a subject. */
+  async credentialCount(subject: string): Promise<number> {
+    return this.simulate<number>("credential_count", [
+      this.addressArg(subject),
+    ]);
+  }
+
+  /** Issue a credential. Requires the issuer signer. */
   async issue(
-    _issuerKeypair: Keypair,
-    _subject: string,
-    _credentialType: string,
-    _contentHash: Uint8Array,
-    _expiresAt: bigint
-  ): Promise<string> {
-    throw new Error("not implemented");
+    signer: SignerLike,
+    issuer: string,
+    subject: string,
+    credentialType: string,
+    contentHash: Uint8Array,
+    expiresAt: bigint | number
+  ): Promise<TransactionResult> {
+    if (contentHash.length !== 32) {
+      throw new Error("contentHash must be exactly 32 bytes");
+    }
+    return this.submit(
+      "issue",
+      [
+        this.addressArg(issuer),
+        this.addressArg(subject),
+        this.stringArg(credentialType),
+        this.bytesArg(contentHash),
+        this.u64Arg(expiresAt),
+      ],
+      signer
+    );
+  }
+
+  /** Revoke a credential. Requires the issuer or admin signer. */
+  async revoke(
+    signer: SignerLike,
+    caller: string,
+    subject: string,
+    credentialType: string
+  ): Promise<TransactionResult> {
+    return this.submit(
+      "revoke",
+      [
+        this.addressArg(caller),
+        this.addressArg(subject),
+        this.stringArg(credentialType),
+      ],
+      signer
+    );
   }
 }
