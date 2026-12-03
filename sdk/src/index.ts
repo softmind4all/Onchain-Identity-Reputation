@@ -14,6 +14,7 @@ export type {
   TokenData,
   Credential,
   Signals,
+  SignalInput,
   IdentityProfile,
   StellarIdentityConfig,
   Signer,

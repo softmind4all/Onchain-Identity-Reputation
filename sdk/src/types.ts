@@ -21,6 +21,8 @@ export interface Signals {
   accountAgeDays: number;
   defiInteractions: number;
   updatedAt: bigint;
+  /** Number of oracle submissions represented by the aggregate. */
+  oracleCount: number;
 }
 
 export interface IdentityProfile {
@@ -50,6 +52,9 @@ export interface StellarIdentityConfig {
   /** Seconds to wait for transaction confirmation. Defaults to 30. */
   timeoutSeconds?: number;
 }
+
+/** Oracle-submitted signals; the aggregate fields are computed on-chain. */
+export type SignalInput = Omit<Signals, "updatedAt" | "oracleCount">;
 
 /**
  * Abstraction over a signing wallet. `KeypairSigner` implements this for

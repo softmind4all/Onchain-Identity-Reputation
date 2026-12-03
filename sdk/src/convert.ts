@@ -68,6 +68,7 @@ export function toSignals(raw: any): Signals {
       raw?.defi_interactions ?? raw?.defiInteractions
     ),
     updatedAt: toBigInt(raw?.updated_at ?? raw?.updatedAt),
+    oracleCount: toNumber(raw?.oracle_count ?? raw?.oracleCount),
   };
 }
 

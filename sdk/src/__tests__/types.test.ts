@@ -35,7 +35,8 @@ describe("SDK types", () => {
       accountAgeDays: 100,
       defiInteractions: 20,
       updatedAt: BigInt(0),
+      oracleCount: 1,
     };
-    expect(Object.keys(signals)).toHaveLength(6);
+    expect(Object.keys(signals)).toHaveLength(7);
   });
 });
