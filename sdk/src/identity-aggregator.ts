@@ -1,39 +1,43 @@
-import { SorobanRpc } from "@stellar/stellar-sdk";
+import { Address } from "@stellar/stellar-sdk";
+import { SorobanClientBase } from "./client-base";
 import type { IdentityProfile, StellarIdentityConfig } from "./types";
 
 /**
  * High-level client for the identity-aggregator contract.
  * This is the primary entry point for most dApp integrations.
- *
- * ## Usage
- * ```ts
- * const client = new IdentityAggregatorClient(config);
- * const profile = await client.profile("G...");
- * console.log(profile.reputationScore);
- * ```
  */
-export class IdentityAggregatorClient {
-  private server: SorobanRpc.Server;
-  private contractId: string;
-
-  constructor(private config: StellarIdentityConfig) {
-    this.server = new SorobanRpc.Server(config.rpcUrl);
-    this.contractId = config.contracts.identityAggregator;
+export class IdentityAggregatorClient extends SorobanClientBase {
+  constructor(config: StellarIdentityConfig) {
+    super(config, config.contracts.identityAggregator);
   }
 
   /**
    * Returns the full aggregated identity profile for `subject`.
-   * TODO: simulate `profile` invocation and parse IdentityProfile struct.
    */
-  async profile(_subject: string): Promise<IdentityProfile> {
-    throw new Error("not implemented");
+  async profile(subject: string): Promise<IdentityProfile> {
+    const raw = await this.simulateRead<{
+      subject: string;
+      has_soulbound: boolean;
+      reputation_score: number;
+      credential_count: number;
+    }>("profile", [new Address(subject).toScVal()], subject);
+
+    return {
+      subject: raw.subject,
+      hasSoulbound: Boolean(raw.has_soulbound),
+      reputationScore: Number(raw.reputation_score),
+      credentialCount: Number(raw.credential_count),
+    };
   }
 
   /**
    * Quick check: does this address hold a soulbound token?
-   * TODO: simulate `has_token` invocation.
    */
-  async hasToken(_subject: string): Promise<boolean> {
-    throw new Error("not implemented");
+  async hasToken(subject: string): Promise<boolean> {
+    return this.simulateRead<boolean>(
+      "has_token",
+      [new Address(subject).toScVal()],
+      subject
+    );
   }
 }
