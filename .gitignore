@@ -5,6 +5,7 @@ node_modules/
 dist/
 .soroban/
 *.wasm
+test_snapshots/
 
 # Next.js build output
 app/.next/
