@@ -108,3 +108,15 @@ describe("Write endpoints (API key protected)", () => {
     expect(res.body.txHash).toBe("tx_cred456");
   });
 });
+
+describe("Rate limiting", () => {
+  it("returns 429 when request limit is exceeded", async () => {
+    for (let i = 0; i < 60; i++) {
+      const res = await request(app).get("/health").set("x-test-rate-limit", "1");
+      expect(res.status).toBe(200);
+    }
+    const blocked = await request(app).get("/health").set("x-test-rate-limit", "1");
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error).toBe("rate limit exceeded");
+  });
+});
