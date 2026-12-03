@@ -9,19 +9,81 @@
 //! - Acts as the public-facing API for dApps and the SDK
 //!
 //! ## Contributor Guide
-//! - `initialize`  → set sibling contract addresses
-//! - `profile`     → aggregate view: token status + credential list + score
-//! - `has_token`   → quick check: does this address hold a soulbound token?
+//! - `initialize`      → set sibling contract addresses (admin auth)
+//! - `profile`         → aggregate view: token status + score + credential count
+//! - `has_token`       → quick check: does this address hold a soulbound token?
+//! - `update_contract` → admin rotates one sibling contract address
 //!
-//! ## Extension Points (TODO for contributors)
-//! - Cross-contract calls to soulbound-token and credential-registry
-//!   (currently returns stubs — implement after deploying sibling contracts)
+//! ## Extension Points
 //! - ZK proof verification hook for private credential disclosure
 //! - Delegation: allow one address to act on behalf of another
 
 #![no_std]
+// The signal vector is part of the public contract ABI; keeping it flat is
+// intentional rather than hiding it behind an extra struct.
+#![allow(clippy::too_many_arguments)]
 
-use soroban_sdk::{contract, contractimpl, contracttype, Address, Env};
+// Test/derive tooling expands to `std` paths on native targets. The wasm
+// contract build remains strictly no_std.
+#[cfg(not(target_family = "wasm"))]
+extern crate std;
+
+use soroban_sdk::{
+    contract, contractclient, contractimpl, contracttype, Address, Bytes, Env, String,
+};
+
+// Minimal published interfaces for the sibling contracts. Declaring them locally
+// avoids linking the sibling crates into the aggregator wasm.
+#[contractclient(name = "SoulboundTokenClient")]
+pub trait SoulboundTokenInterface {
+    fn initialize(env: Env, admin: Address);
+    fn mint(env: Env, recipient: Address, uri: String);
+    fn revoke(env: Env, owner: Address);
+    fn has(env: Env, owner: Address) -> bool;
+    fn locked(env: Env) -> bool;
+}
+
+#[contractclient(name = "CredentialRegistryClient")]
+pub trait CredentialRegistryInterface {
+    fn initialize(env: Env, admin: Address);
+    fn add_issuer(env: Env, issuer: Address);
+    fn remove_issuer(env: Env, issuer: Address);
+    fn is_issuer(env: Env, issuer: Address) -> bool;
+    fn issue(
+        env: Env,
+        issuer: Address,
+        subject: Address,
+        credential_type: String,
+        content_hash: Bytes,
+        expires_at: u64,
+    );
+    fn revoke(env: Env, caller: Address, subject: Address, credential_type: String);
+    fn verify(env: Env, subject: Address, credential_type: String) -> bool;
+    fn credential_count(env: Env, subject: Address) -> u32;
+}
+
+#[contractclient(name = "ReputationScoreClient")]
+pub trait ReputationScoreInterface {
+    fn initialize(env: Env, admin: Address);
+    fn add_oracle(env: Env, oracle: Address);
+    fn remove_oracle(env: Env, oracle: Address);
+    fn is_oracle(env: Env, oracle: Address) -> bool;
+    fn submit_signals(
+        env: Env,
+        oracle: Address,
+        subject: Address,
+        tx_volume: u32,
+        credential_count: u32,
+        governance_votes: u32,
+        account_age_days: u32,
+        defi_interactions: u32,
+    );
+    fn score(env: Env, subject: Address) -> u32;
+}
+
+// ── TTL policy ───────────────────────────────────────────────────────────────
+const TTL_THRESHOLD: u32 = 100;
+const TTL_EXTEND_TO: u32 = 100_000;
 
 // ── Storage keys ─────────────────────────────────────────────────────────────
 
@@ -56,6 +118,8 @@ pub struct IdentityAggregator;
 #[contractimpl]
 impl IdentityAggregator {
     /// Initialize with addresses of the three sibling contracts.
+    ///
+    /// The admin must authorize initialization; deploy and initialize atomically.
     pub fn initialize(
         env: Env,
         admin: Address,
@@ -63,6 +127,7 @@ impl IdentityAggregator {
         credential_contract: Address,
         reputation_contract: Address,
     ) {
+        admin.require_auth();
         if env.storage().instance().has(&DataKey::Admin) {
             panic!("already initialized");
         }
@@ -76,51 +141,77 @@ impl IdentityAggregator {
         env.storage()
             .instance()
             .set(&DataKey::ReputationContract, &reputation_contract);
+        bump_instance(&env);
     }
 
     /// Returns the aggregated identity profile for `subject`.
     ///
-    /// TODO: replace stub values with actual cross-contract calls once
-    /// sibling contracts are deployed. See docs/cross-contract-calls.md.
+    /// Cross-calls the soulbound token, credential registry and reputation
+    /// score contracts configured at initialization.
     pub fn profile(env: Env, subject: Address) -> IdentityProfile {
-        // TODO: call soulbound-token contract → has_token(subject)
-        // TODO: call reputation-score contract → score(subject)
-        // TODO: call credential-registry contract → count active credentials
+        let soulbound = read_address(&env, DataKey::SoulboundContract);
+        let credentials = read_address(&env, DataKey::CredentialContract);
+        let reputation = read_address(&env, DataKey::ReputationContract);
 
-        // Stub implementation — replace with cross-contract invocations
-        let _ = env
-            .storage()
-            .instance()
-            .get::<DataKey, Address>(&DataKey::SoulboundContract);
+        let has_soulbound = SoulboundTokenClient::new(&env, &soulbound).has(&subject);
+        let credential_count =
+            CredentialRegistryClient::new(&env, &credentials).credential_count(&subject);
+        let reputation_score = ReputationScoreClient::new(&env, &reputation).score(&subject);
 
+        bump_instance(&env);
         IdentityProfile {
             subject,
-            has_soulbound: false,   // TODO
-            reputation_score: 0,    // TODO
-            credential_count: 0,    // TODO
+            has_soulbound,
+            reputation_score,
+            credential_count,
         }
     }
 
     /// Quick soulbound token existence check.
-    pub fn has_token(_env: Env, _subject: Address) -> bool {
-        // TODO: cross-contract call to soulbound-token
-        false
+    pub fn has_token(env: Env, subject: Address) -> bool {
+        let soulbound = read_address(&env, DataKey::SoulboundContract);
+        let result = SoulboundTokenClient::new(&env, &soulbound).has(&subject);
+        bump_instance(&env);
+        result
     }
 
     /// Update a sibling contract address (admin only, for upgrades).
     pub fn update_contract(env: Env, key: DataKey, new_address: Address) {
-        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        let admin = read_admin(&env);
         admin.require_auth();
-        // Only allow updating the three contract keys, not Admin itself
+        // Only allow updating the three contract keys, not Admin itself.
         match key {
             DataKey::SoulboundContract
             | DataKey::CredentialContract
             | DataKey::ReputationContract => {
                 env.storage().instance().set(&key, &new_address);
+                bump_instance(&env);
             }
             _ => panic!("invalid key"),
         }
     }
+}
+
+// ── Internal helpers ─────────────────────────────────────────────────────────
+
+fn read_admin(env: &Env) -> Address {
+    match env.storage().instance().get(&DataKey::Admin) {
+        Some(admin) => admin,
+        None => panic!("not initialized"),
+    }
+}
+
+fn read_address(env: &Env, key: DataKey) -> Address {
+    match env.storage().instance().get(&key) {
+        Some(address) => address,
+        None => panic!("contract not configured"),
+    }
+}
+
+fn bump_instance(env: &Env) {
+    env.storage()
+        .instance()
+        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
@@ -128,40 +219,165 @@ impl IdentityAggregator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use credential_registry::CredentialRegistry;
+    use reputation_score::ReputationScore;
     use soroban_sdk::testutils::Address as _;
-    use soroban_sdk::Env;
+    use soroban_sdk::{Bytes, Env, String};
+    use soulbound_token::SoulboundToken;
 
-    fn setup() -> (Env, IdentityAggregatorClient<'static>) {
+    struct World {
+        env: Env,
+        aggregator: IdentityAggregatorClient<'static>,
+        soulbound: SoulboundTokenClient<'static>,
+        credentials: CredentialRegistryClient<'static>,
+        reputation: ReputationScoreClient<'static>,
+        admin: Address,
+        issuer: Address,
+        oracle: Address,
+    }
+
+    fn setup() -> World {
         let env = Env::default();
         env.mock_all_auths();
-        let id = env.register(IdentityAggregator, ());
-        let client = IdentityAggregatorClient::new(&env, &id);
+
+        let sb_id = env.register_contract(None, SoulboundToken);
+        let cr_id = env.register_contract(None, CredentialRegistry);
+        let rs_id = env.register_contract(None, ReputationScore);
+        let agg_id = env.register_contract(None, IdentityAggregator);
+
+        let soulbound = SoulboundTokenClient::new(&env, &sb_id);
+        let credentials = CredentialRegistryClient::new(&env, &cr_id);
+        let reputation = ReputationScoreClient::new(&env, &rs_id);
+        let aggregator = IdentityAggregatorClient::new(&env, &agg_id);
+
         let admin = Address::generate(&env);
-        let sb = Address::generate(&env);
-        let cr = Address::generate(&env);
-        let rs = Address::generate(&env);
-        client.initialize(&admin, &sb, &cr, &rs);
-        (env, client)
+        let issuer = Address::generate(&env);
+        let oracle = Address::generate(&env);
+
+        soulbound.initialize(&admin);
+        credentials.initialize(&admin);
+        reputation.initialize(&admin);
+        credentials.add_issuer(&issuer);
+        reputation.add_oracle(&oracle);
+        aggregator.initialize(&admin, &sb_id, &cr_id, &rs_id);
+
+        World {
+            env,
+            aggregator,
+            soulbound,
+            credentials,
+            reputation,
+            admin,
+            issuer,
+            oracle,
+        }
     }
 
     #[test]
-    fn profile_returns_stub() {
-        let (env, client) = setup();
-        let user = Address::generate(&env);
-        let profile = client.profile(&user);
+    fn empty_profile_is_zeroed() {
+        let world = setup();
+        let user = Address::generate(&world.env);
+        let profile = world.aggregator.profile(&user);
         assert_eq!(profile.subject, user);
         assert!(!profile.has_soulbound);
         assert_eq!(profile.reputation_score, 0);
+        assert_eq!(profile.credential_count, 0);
+    }
+
+    #[test]
+    fn full_identity_to_reputation_workflow() {
+        let world = setup();
+        let user = Address::generate(&world.env);
+
+        // 1. Identity registration: mint soulbound token
+        world
+            .soulbound
+            .mint(&user, &String::from_str(&world.env, "ipfs://QmIdentity"));
+        assert!(world.aggregator.has_token(&user));
+
+        // 2. Credential issuance and verification
+        let ctype = String::from_str(&world.env, "KYC");
+        world.credentials.issue(
+            &world.issuer,
+            &user,
+            &ctype,
+            &Bytes::from_slice(&world.env, &[7u8; 32]),
+            &0u64,
+        );
+        assert!(world.credentials.verify(&user, &ctype));
+
+        // 3. Reputation submission (credentials = 100 → 300/1000)
+        world
+            .reputation
+            .submit_signals(&world.oracle, &user, &100, &100, &0, &50, &25);
+
+        // 4. Aggregated profile reflects all three contracts
+        let profile = world.aggregator.profile(&user);
+        assert!(profile.has_soulbound);
+        assert_eq!(profile.credential_count, 1);
+        assert_eq!(profile.reputation_score, world.reputation.score(&user));
+        assert_eq!(profile.reputation_score, 300 + 250 + 75 + 37);
+    }
+
+    #[test]
+    fn revocations_are_reflected_in_profile() {
+        let world = setup();
+        let user = Address::generate(&world.env);
+        let ctype = String::from_str(&world.env, "KYC");
+
+        world
+            .soulbound
+            .mint(&user, &String::from_str(&world.env, "ipfs://QmIdentity"));
+        world.credentials.issue(
+            &world.issuer,
+            &user,
+            &ctype,
+            &Bytes::from_slice(&world.env, &[7u8; 32]),
+            &0u64,
+        );
+
+        world.credentials.revoke(&world.issuer, &user, &ctype);
+        world.soulbound.revoke(&user);
+
+        let profile = world.aggregator.profile(&user);
+        assert!(!profile.has_soulbound);
+        assert_eq!(profile.credential_count, 0);
     }
 
     #[test]
     #[should_panic(expected = "already initialized")]
     fn double_init_fails() {
-        let (env, client) = setup();
-        let admin = Address::generate(&env);
-        let sb = Address::generate(&env);
-        let cr = Address::generate(&env);
-        let rs = Address::generate(&env);
-        client.initialize(&admin, &sb, &cr, &rs);
+        let world = setup();
+        world.aggregator.initialize(
+            &world.admin,
+            &Address::generate(&world.env),
+            &Address::generate(&world.env),
+            &Address::generate(&world.env),
+        );
+    }
+
+    #[test]
+    fn admin_can_rotate_a_contract() {
+        let world = setup();
+        // Rotate to a freshly deployed, initialized sibling contract.
+        let new_sb_id = world.env.register_contract(None, SoulboundToken);
+        let new_sb = SoulboundTokenClient::new(&world.env, &new_sb_id);
+        new_sb.initialize(&world.admin);
+        world
+            .aggregator
+            .update_contract(&DataKey::SoulboundContract, &new_sb_id);
+        let user = Address::generate(&world.env);
+        // The rotated contract holds no token for this user.
+        assert!(!world.aggregator.has_token(&user));
+    }
+
+    #[test]
+    fn unauthorized_update_is_rejected() {
+        let world = setup();
+        world.env.mock_auths(&[]);
+        assert!(world
+            .aggregator
+            .try_update_contract(&DataKey::CredentialContract, &Address::generate(&world.env))
+            .is_err());
     }
 }
