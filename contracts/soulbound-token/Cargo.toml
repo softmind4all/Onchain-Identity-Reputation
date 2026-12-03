@@ -4,7 +4,12 @@ version = "0.1.0"
 edition = "2021"
 
 [lib]
-crate-type = ["cdylib"]
+# rlib is required so identity-aggregator can link the generated client.
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# Enabled by dependent crates in their test graph so test derives link std.
+testutils = ["soroban-sdk/testutils"]
 
 [dependencies]
 soroban-sdk = { workspace = true }

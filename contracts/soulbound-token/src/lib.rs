@@ -13,13 +13,23 @@
 //! - `mint`   → issue a new identity token to an address
 //! - `revoke` → admin-only burn
 //! - `get`    → read token metadata for an address
+//! - `has`    → non-panicking existence check used by the aggregator
 //! - `locked` → always returns true (ERC-5192 compatibility signal)
 
 #![no_std]
 
-use soroban_sdk::{
-    contract, contractimpl, contracttype, symbol_short, Address, Env, String,
-};
+// Test/derive tooling expands to `std` paths on native targets. The wasm
+// contract build remains strictly no_std.
+#[cfg(not(target_family = "wasm"))]
+extern crate std;
+
+use soroban_sdk::{contract, contractimpl, contracttype, symbol_short, Address, Env, String};
+
+// ── TTL policy ───────────────────────────────────────────────────────────────
+// Persistent entries are bumped on every read/write so a live token cannot be
+// silently archived and "disappear" from the identity profile.
+const TTL_THRESHOLD: u32 = 100;
+const TTL_EXTEND_TO: u32 = 100_000;
 
 // ── Storage keys ────────────────────────────────────────────────────────────
 
@@ -48,18 +58,31 @@ pub struct SoulboundToken;
 #[contractimpl]
 impl SoulboundToken {
     /// Initialize the contract with an admin address.
+    ///
+    /// The admin must authorize initialization. Deploy and initialize in the
+    /// same transaction to prevent an attacker from front-running the setup.
     pub fn initialize(env: Env, admin: Address) {
+        admin.require_auth();
         if env.storage().instance().has(&DataKey::Admin) {
             panic!("already initialized");
         }
         env.storage().instance().set(&DataKey::Admin, &admin);
+        bump_instance(&env);
     }
 
-    /// Mint a soulbound token to `recipient`.
-    /// Each address may hold at most one token.
+    /// Returns the configured admin address.
+    pub fn admin(env: Env) -> Address {
+        read_admin(&env)
+    }
+
+    /// Mint a soulbound token to `recipient`. Each address may hold at most one.
     pub fn mint(env: Env, recipient: Address, uri: String) {
-        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        let admin = read_admin(&env);
         admin.require_auth();
+
+        if uri.is_empty() {
+            panic!("uri cannot be empty");
+        }
 
         let key = DataKey::Token(recipient.clone());
         if env.storage().persistent().has(&key) {
@@ -71,13 +94,13 @@ impl SoulboundToken {
             issued_at: env.ledger().timestamp(),
         };
         env.storage().persistent().set(&key, &data);
-        env.events()
-            .publish((symbol_short!("mint"),), (recipient,));
+        bump_persistent(&env, &key);
+        env.events().publish((symbol_short!("mint"),), (recipient,));
     }
 
     /// Revoke (burn) a token. Admin only.
     pub fn revoke(env: Env, owner: Address) {
-        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        let admin = read_admin(&env);
         admin.require_auth();
 
         let key = DataKey::Token(owner.clone());
@@ -85,22 +108,62 @@ impl SoulboundToken {
             panic!("token not found");
         }
         env.storage().persistent().remove(&key);
-        env.events()
-            .publish((symbol_short!("revoke"),), (owner,));
+        bump_instance(&env);
+        env.events().publish((symbol_short!("revoke"),), (owner,));
     }
 
     /// Returns token metadata for `owner`, or panics if none exists.
     pub fn get(env: Env, owner: Address) -> TokenData {
-        env.storage()
-            .persistent()
-            .get(&DataKey::Token(owner))
-            .expect("token not found")
+        let key = DataKey::Token(owner);
+        if !env.storage().persistent().has(&key) {
+            panic!("token not found");
+        }
+        bump_persistent(&env, &key);
+        env.storage().persistent().get(&key).unwrap()
+    }
+
+    /// Non-panicking existence check used by identity-aggregator.
+    pub fn has(env: Env, owner: Address) -> bool {
+        let key = DataKey::Token(owner);
+        if env.storage().persistent().has(&key) {
+            bump_persistent(&env, &key);
+            true
+        } else {
+            false
+        }
     }
 
     /// Returns true — soulbound tokens are always locked (non-transferable).
     pub fn locked(_env: Env) -> bool {
         true
     }
+
+    /// Explicitly rejects transfers. Present so wallets get a deterministic
+    /// error instead of a missing-method failure.
+    pub fn transfer(_env: Env, _from: Address, _to: Address) {
+        panic!("soulbound token is non-transferable");
+    }
+}
+
+// ── Internal helpers ─────────────────────────────────────────────────────────
+
+fn read_admin(env: &Env) -> Address {
+    match env.storage().instance().get(&DataKey::Admin) {
+        Some(admin) => admin,
+        None => panic!("not initialized"),
+    }
+}
+
+fn bump_instance(env: &Env) {
+    env.storage()
+        .instance()
+        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+}
+
+fn bump_persistent(env: &Env, key: &DataKey) {
+    env.storage()
+        .persistent()
+        .extend_ttl(key, TTL_THRESHOLD, TTL_EXTEND_TO);
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
@@ -108,13 +171,13 @@ impl SoulboundToken {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use soroban_sdk::testutils::{Address as _, Ledger};
+    use soroban_sdk::testutils::Address as _;
     use soroban_sdk::Env;
 
     fn setup() -> (Env, Address, SoulboundTokenClient<'static>) {
         let env = Env::default();
         env.mock_all_auths();
-        let contract_id = env.register(SoulboundToken, ());
+        let contract_id = env.register_contract(None, SoulboundToken);
         let client = SoulboundTokenClient::new(&env, &contract_id);
         let admin = Address::generate(&env);
         client.initialize(&admin);
@@ -129,6 +192,7 @@ mod tests {
         client.mint(&user, &uri);
         let token = client.get(&user);
         assert_eq!(token.uri, uri);
+        assert!(client.has(&user));
     }
 
     #[test]
@@ -138,7 +202,7 @@ mod tests {
         let user = Address::generate(&env);
         let uri = String::from_str(&env, "ipfs://Qm...");
         client.mint(&user, &uri);
-        client.mint(&user, &uri); // must panic
+        client.mint(&user, &uri);
     }
 
     #[test]
@@ -147,7 +211,59 @@ mod tests {
         let user = Address::generate(&env);
         client.mint(&user, &String::from_str(&env, "ipfs://Qm..."));
         client.revoke(&user);
-        // token should be gone — next call panics
+        assert!(!client.has(&user));
+    }
+
+    #[test]
+    #[should_panic(expected = "token not found")]
+    fn get_after_revoke_panics() {
+        let (env, _admin, client) = setup();
+        let user = Address::generate(&env);
+        client.mint(&user, &String::from_str(&env, "ipfs://Qm..."));
+        client.revoke(&user);
+        client.get(&user);
+    }
+
+    #[test]
+    #[should_panic(expected = "already initialized")]
+    fn double_init_fails() {
+        let (env, _admin, client) = setup();
+        client.initialize(&Address::generate(&env));
+    }
+
+    #[test]
+    fn unauthorized_mint_is_rejected() {
+        let (env, _admin, client) = setup();
+        env.mock_auths(&[]);
+        let user = Address::generate(&env);
+        let uri = String::from_str(&env, "ipfs://Qm...");
+        assert!(client.try_mint(&user, &uri).is_err());
+    }
+
+    #[test]
+    fn unauthorized_revoke_is_rejected() {
+        let (env, _admin, client) = setup();
+        let user = Address::generate(&env);
+        client.mint(&user, &String::from_str(&env, "ipfs://Qm..."));
+        env.mock_auths(&[]);
+        assert!(client.try_revoke(&user).is_err());
+    }
+
+    #[test]
+    #[should_panic(expected = "uri cannot be empty")]
+    fn empty_uri_is_rejected() {
+        let (env, _admin, client) = setup();
+        let user = Address::generate(&env);
+        client.mint(&user, &String::from_str(&env, ""));
+    }
+
+    #[test]
+    #[should_panic(expected = "non-transferable")]
+    fn transfer_is_rejected() {
+        let (env, _admin, client) = setup();
+        let from = Address::generate(&env);
+        let to = Address::generate(&env);
+        client.transfer(&from, &to);
     }
 
     #[test]

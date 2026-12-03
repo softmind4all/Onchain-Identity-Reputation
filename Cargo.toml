@@ -8,7 +8,9 @@ members = [
 ]
 
 [workspace.dependencies]
-soroban-sdk = { version = "21.7.6", features = ["testutils"] }
+# Pinned exactly: the contract ABI must be reproducible across local and CI builds.
+# `testutils` is intentionally NOT enabled here — it is a dev-only feature.
+soroban-sdk = { version = "=21.7.6" }
 
 [profile.release]
 opt-level = "z"
