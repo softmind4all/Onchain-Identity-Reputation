@@ -10,7 +10,7 @@ Soulbound tokens, verifiable credentials, and on-chain reputation combine into a
 
 | Layer | State |
 |---|---|
-| Soroban contracts | Implemented, 33 tests passing, clippy/fmt clean, optimized WASM |
+| Soroban contracts | Implemented, 39 tests passing, clippy/fmt clean, optimized WASM |
 | TypeScript SDK | Implemented: simulation, signing, submission, confirmation, typed parsing |
 | Oracle backend | Implemented: paginated Horizon pipeline, 5 signals, API-key-gated writes |
 | Next.js frontend | Implemented: Freighter connect/disconnect, profile, issuance, verification |
@@ -47,32 +47,25 @@ See [`docs/audit.md`](docs/audit.md) for findings, residual risks, and productio
 |---|---|
 | soulbound-token | `CAO5TYTYR7YXLAZWEXDP2NXVHEU3QJYSPC26T7LLEMDNMUP5DAFSQPRY` |
 | credential-registry | `CD6THEE2K3D7ZTALPWV64YQW7CGEYR5XI5GQVUWCGWHTJWX4YRN7PJ7V` |
-| reputation-score | `CCYQFLELCFSY4BO4INP2P42DV4RL5DQ73R2SQM6XDOBSMALMVDRJ4DEV` |
+| reputation-score (v3, quorum) | `CCBXVRYST7U3Z6PIAHHXGE5JNV5MGZV5BW7LYLM4CR4QJGPRHIHCJGT2` |
 | identity-aggregator | `CCSPV66AF56L6HLZI5QZ6Z2GBFDXNJXYQXKB55GTKYZUB7LLA4S574DE` |
 
-The final Testnet run produced:
-
-```json
-{
-  "hasSoulbound": true,
-  "reputationScore": 662,
-  "credentialCount": 1
-}
-```
-
-and after revocation:
+The current quorum deployment produced:
 
 ```json
 {
   "hasSoulbound": false,
-  "reputationScore": 662,
+  "reputationScore": 637,
   "credentialCount": 0
 }
 ```
 
-The score remains 662 because reputation signals are oracle-fed and are not
-recomputed automatically on credential revocation. The oracle must submit
-updated signals.
+That is the median of two oracle submissions: tx volume 90, credentials 100,
+governance 0, account age 50, DeFi 25. The original single-oracle lifecycle
+produced 662/1 before revocation; see the deployment evidence for both runs.
+
+Scores are oracle-fed and are not recomputed automatically on credential
+revocation. The oracle must submit updated signals.
 
 ---
 
@@ -233,7 +226,8 @@ proxy, not a canonical governance index.
   expiry (or zero for no expiry). Self-issued credentials are rejected.
 - A credential can only be replaced by its original issuer.
 - TTL is bumped on state access; the SDK reports restore-required states.
-- Oracle signals are clamped; a single trusted oracle can still choose values.
+- Oracle signals are clamped; once quorum is enabled, the score is the median
+  across oracles, so one oracle cannot set the score alone.
 
 Known residual risks are listed in [`docs/audit.md`](docs/audit.md). The project
 has **not** had an independent security audit and is **not** Mainnet-ready.
@@ -248,8 +242,9 @@ has **not** had an independent security audit and is **not** Mainnet-ready.
 - [x] Freighter frontend with profile, issuance, and verification
 - [x] Testnet deployment and end-to-end workflow
 - [ ] Independent security audit
-- [ ] Multi-oracle quorum/median
-- [ ] Multisig/timelock admin
+- [x] Multi-oracle quorum/median
+- [x] Multisig admin runbook and scripts
+- [ ] Live multisig migration and timelock
 - [ ] ZK proof hook for private credential disclosure
 - [ ] Mainnet deployment (only after the above)
 

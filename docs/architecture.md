@@ -51,15 +51,18 @@ service, and a Next.js reference frontend.
 
 ### reputation-score
 
-- Admin whitelists oracles.
-- An oracle submits five values, each clamped to [0, 100].
+- Admin whitelists oracles and sets `min_oracles` (default 1).
+- Each oracle submits five values, each clamped to [0, 100]; each oracle's
+  latest submission is stored separately.
 - Weights (basis points): credentials 300, tx volume 250, account age 150,
   governance 150, DeFi 150 (sum 1000).
-- `score` clamps the weighted result to [0, 1000].
-- Unknown subjects return 0.
-- Duplicate submissions by the same oracle replace its previous values.
-- A single trusted oracle can still choose arbitrary values; multi-oracle
-  quorum is a documented residual risk.
+- `score` is the median of each signal across authorized oracle submissions,
+  then the weighted result clamped to [0, 1000].
+- Unknown subjects or fewer than `min_oracles` submissions return 0.
+- Duplicate submissions by the same oracle replace that oracle's previous values.
+- Removing an oracle deletes its stored submissions and subjects.
+- A majority of compromised oracles can still move the median; quorum removes
+  single-oracle control but not majority collusion.
 
 ### identity-aggregator
 
@@ -85,7 +88,10 @@ false zero.
 - `initialize`, `add_issuer`, `remove_issuer`, `add_oracle`, `remove_oracle`,
   `update_contract`, `mint`, `revoke`, `issue`, and `submit_signals` call
   `require_auth` on the expected address.
-- Admin keys are single addresses; multisig/timelock is a production blocker.
+- Admin actions require the admin account's authorization. The admin can be a
+  Stellar multisig account; see `docs/multisig-admin.md` and
+  `scripts/setup-multisig-admin.sh` for a 2-of-3 setup. The live Testnet admin
+  is still a single key, so the multisig migration is an operational blocker.
 
 ## Scoring model
 
@@ -139,6 +145,7 @@ this is intentional and documented.
 
 ## Testnet evidence
 
-See [`testnet-deployment.md`](./testnet-deployment.md). The final workflow ran
-`mint → issue → verify → submit → profile → revoke` and produced a 662 score,
-1 active credential, then 0 after revocation.
+See [`testnet-deployment.md`](./testnet-deployment.md). The single-oracle
+lifecycle ran `mint → issue → verify → submit → profile → revoke` and produced
+a 662 score, 1 active credential, then 0 after revocation. The quorum upgrade
+now runs with two oracles and returns the median score 637 for the same subject.

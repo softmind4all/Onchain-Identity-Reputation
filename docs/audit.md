@@ -22,9 +22,11 @@ Stellar Testnet:
 `mint soulbound identity → issue credential → verify credential → submit
 reputation signals → aggregate profile → revoke credential → revoke identity`
 
-The final workflow produced a profile with `hasSoulbound: true`,
+The single-oracle lifecycle produced a profile with `hasSoulbound: true`,
 `credentialCount: 1`, and `reputationScore: 662`, then `false`/`0` after
-revocation. Contract IDs and transaction hashes are in
+revocation. After the quorum upgrade, the same subject returns the 2-of-2
+median score `637` with `hasSoulbound: false` and `credentialCount: 0`. Contract
+IDs and transaction hashes are in
 [`docs/testnet-deployment.md`](./testnet-deployment.md).
 
 The project is **functional on Testnet but not production-ready**. The largest
@@ -37,13 +39,13 @@ of an independent audit, and the lack of a contract upgrade/migration strategy.
 
 | Area | Initial state | Final state |
 |---|---|---|
-| Contracts | Four contracts with panics, no TTL, stub aggregator, no cross-contract calls | 33 tests, aggregation cross-calls, TTL, auth, issuer/oracle lifecycle |
+| Contracts | Four contracts with panics, no TTL, stub aggregator, no cross-contract calls | 39 tests, aggregation cross-calls, TTL, auth, issuer/oracle lifecycle |
 | Build | `testutils` enabled for production; dependency resolution incompatible | Exact SDK/macro pins, `testutils` dev-only, `wasm32v1-none` builds |
 | Scoring | Formula present; no explicit clamp; expiry test failed | Clamped [0,1000]; expiry semantics tested; 5 signals wired |
 | SDK | Stubs throwing `not implemented` | Simulation, signing, submission, confirmation, typed parsing |
 | Backend | 3 signals, wrong account age, 200-tx cap, no writes/auth | 5 signals, first-tx age, pagination, API keys, oracle/admin writes |
 | Frontend | Disabled "coming soon" button | Freighter connect/restore, profile, registration, issuance, verification, revocation |
-| Tests | 4 contract + 3 SDK + 8 backend + 4 frontend | 33 contract + 11 SDK (+1 Testnet) + 21 backend + 10 frontend |
+| Tests | 4 contract + 3 SDK + 8 backend + 4 frontend | 39 contract + 11 SDK (+1 Testnet) + 21 backend + 10 frontend |
 | Deployment | None | Four Testnet contracts, initialized, full workflow verified |
 
 ---
@@ -100,14 +102,16 @@ Severity uses Critical / High / Medium / Low / Informational.
 ### H-4 — A single trusted oracle can set arbitrary reputation signals
 
 - **Area:** reputation-score
-- **Issue:** any admin-whitelisted oracle can submit any values for any subject.
-  There is no quorum, median, per-oracle weighting, or challenge window. A
-  compromised or malicious oracle can inflate or damage a score.
-- **Mitigation implemented:** oracle whitelist, `require_auth`, input clamping
-  to [0,100], explicit [0,1000] clamp, events, and admin removal.
-- **Status:** Open / accepted trust assumption.
-- **Recommended next step:** multiple independent oracles with a median or
-  quorum, per-oracle submissions, and a dispute window.
+- **Issue:** any admin-whitelisted oracle could submit any values for any subject.
+  There was no quorum, median, per-oracle weighting, or challenge window.
+- **Mitigation implemented:** per-oracle submissions, a configurable minimum
+  quorum, median aggregation across authorized oracles, oracle/subject cleanup,
+  `require_auth`, [0,100] input clamping, [0,1000] output clamping, and events.
+  Testnet ran a 2-of-2 quorum with an outlier: tx-volume median 90, score 637.
+- **Status:** Mitigated in code; live Testnet default is still two oracles and
+  the admin must keep `min_oracles` at 2 or more in production.
+- **Residual:** a compromised majority can move the median; there is no dispute
+  window or per-oracle reputation weighting yet.
 
 ### M-1 — Expired credentials were counted as active
 
@@ -244,16 +248,19 @@ score    = min(weighted / 100, 1000)
 
 Each input is clamped to [0,100] before storage, so the maximum is exactly 1000
 and the minimum is 0. Integer division truncates; this is documented behavior.
-The live Testnet run used `(100,100,0,50,25)` and produced 662, matching the
-formula.
+The pre-quorum Testnet run used `(100,100,0,50,25)` and produced 662, matching
+the formula. The quorum run used tx-volume 100 and 80 from two oracles; the
+median was 90 and the score 637.
 
 Normalization in the backend: tx / 500, credentials / 100, governance / 100,
 age / 730 days, DeFi / 200, each rounded and capped at 100. The credential and
 governance caps are product choices, not chain-level limits.
 
+Each oracle's latest submission is stored separately. The aggregate is the median
+of each signal across the authorized oracle set, subject to `min_oracles`.
 Duplicate submissions by the same oracle replace that oracle's previous values,
-rather than adding twice. Soroban authorization prevents replay of a signed
-invocation. Cross-oracle overwrite remains possible (H-4).
+rather than adding twice, and removing an oracle deletes its submissions.
+Soroban authorization prevents replay of a signed invocation.
 
 ---
 
@@ -263,7 +270,7 @@ invocation. Cross-oracle overwrite remains possible (H-4).
 |---|---|
 | `cargo fmt --all -- --check` | Pass |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Pass |
-| `cargo test --workspace` | 33 passed, 0 failed |
+| `cargo test --workspace` | 39 passed, 0 failed |
 | `stellar contract build` | 4 optimized WASMs, all exports present |
 | SDK `npm run build` | Pass |
 | SDK `npm test` | 11 passed, 1 Testnet test skipped by default |
@@ -271,10 +278,15 @@ invocation. Cross-oracle overwrite remains possible (H-4).
 | Backend `npm test` | 21 passed |
 | Frontend `npm test` | 10 passed |
 | Frontend `npm run build` | Pass |
-| GitHub Actions | Workflows updated; not executed on GitHub in this environment |
+| GitHub Actions | 4 workflows passed remotely on commit `68f1d11` |
 
-The CI workflows mirror the local commands. They have not been observed running
-on GitHub, so they are **not** claimed as passing remote CI. The frontend build
+The CI workflows mirror the local commands and passed remotely on `68f1d11`.
+The ops scripts were also exercised on Testnet: a throwaway 2-of-3 admin was
+created (thresholds 2/2/2, master weight 0), a 2-signer transaction was accepted,
+and `scripts/deploy-testnet.sh` deployed and initialized a fresh four-contract
+stack using that multisig admin as the initialization source.
+
+The frontend build
 passes, but the browser bundle still includes Node-only keypair code; a
 browser-only SDK entry point is a follow-up.
 
@@ -290,8 +302,10 @@ Ready for Mainnet value: no.
 Blocking items:
 
 1. Independent security audit, including the oracle and admin trust model.
-2. Multisig/timelock admin, not a single key.
-3. Multi-oracle quorum/median and per-oracle provenance.
+2. Live 2-of-3 multisig admin migration and a timelock; the runbook exists,
+   but the live Testnet admin is still a single key.
+3. Quorum is implemented but live Testnet uses two oracles operated here; add
+   independent operators, per-oracle provenance, and a dispute window.
 4. Contract upgrade/migration strategy.
 5. Privacy review for DID URIs, credential types, and correlation.
 6. Rate limiting, observability, idempotency, and key management for the backend.
@@ -302,10 +316,10 @@ Blocking items:
 
 ## 7. Prioritized next actions
 
-1. **External audit + admin hardening** — multisig/timelock, deployment runbook,
-   atomic deploy+initialize enforcement.
-2. **Oracle decentralization** — multiple independent oracles, median/quorum,
-   per-oracle submissions, dispute window.
+1. **External audit + admin hardening** — execute the 2-of-3 multisig runbook,
+   add a timelock, and keep deploy+initialize fail-fast.
+2. **Oracle decentralization** — add independent operators and a dispute
+   window around the implemented median/quorum.
 3. **Upgrade and migration plan** — explicit versioning, state migration, and
    admin-controlled upgrade process where appropriate.
 4. **Privacy** — ZK proof hook and a review of what is leaked by credential

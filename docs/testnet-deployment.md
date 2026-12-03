@@ -19,15 +19,22 @@ key is stored in this repository or in this document.
 |---|---|---|---|---|
 | soulbound-token | `CAO5TYTYR7YXLAZWEXDP2NXVHEU3QJYSPC26T7LLEMDNMUP5DAFSQPRY` | `4ea325843b38664e2af9e3b201e21c8683b98558adeac4a29f709620853f1dd6` | [`be012eb0…950f1`](https://stellar.expert/explorer/testnet/tx/be012eb03aaf58c845f3e6dac15ed130e0993c933acc64dc1eea24e9fcc950f1) | [`2b783452…2d9`](https://stellar.expert/explorer/testnet/tx/2b783452f127ca85c59053c573ba060038c1b9e5b61dcd750ece1faaf070c2d9) |
 | credential-registry (v2) | `CD6THEE2K3D7ZTALPWV64YQW7CGEYR5XI5GQVUWCGWHTJWX4YRN7PJ7V` | `facccf91cf278e49546cd9e8dc9f232041dcbc931292b4d3e2666c2d8172b42c` | [`7f96fc08…b356a`](https://stellar.expert/explorer/testnet/tx/7f96fc08728c221a025a3ba4305a5d193982dadfdbe355439788ab9a039b356a) | [`287f9af7…d1c5b`](https://stellar.expert/explorer/testnet/tx/287f9af77316c0ea7021545b01c1ed7f7eef8a4a27c4ef061fdbac3f6d6d1c5b) |
-| reputation-score | `CCYQFLELCFSY4BO4INP2P42DV4RL5DQ73R2SQM6XDOBSMALMVDRJ4DEV` | `965b00899a4c6699e0bc54955f0decf4d970c63782c82bb7f660f7d4951571eb` | [`f567348d…b49f`](https://stellar.expert/explorer/testnet/tx/f567348d14f48e1b90dddc0de570c72b00c320628cd2e4d3e64de92a7635b49f) | [`d1971bb5…e7b7`](https://stellar.expert/explorer/testnet/tx/d1971bb5de140b12eaa466d592905b570f34616025556bd0d4c6271322b7e7b7) |
+| reputation-score (v3, quorum) | `CCBXVRYST7U3Z6PIAHHXGE5JNV5MGZV5BW7LYLM4CR4QJGPRHIHCJGT2` | `2c5b1c363c9d2a6d0ae08326f0ed93b3b7eadfdc03620f66f4466a11bd11b88e` | [`8ca3d321…12c29`](https://stellar.expert/explorer/testnet/tx/8ca3d321581dc322a4d81236497a463ce83656827d5bb2824a4fb2b1cc412c29) | [`ac2f3ef6…92509`](https://stellar.expert/explorer/testnet/tx/ac2f3ef646747488d2754ee0b6b1b7b9cb020520c42faacaaca91f3ac6392509) |
 | identity-aggregator | `CCSPV66AF56L6HLZI5QZ6Z2GBFDXNJXYQXKB55GTKYZUB7LLA4S574DE` | `2542c540fdf24a334608743659911b83ac5289f594e4ad0550e5359c86f03e5c` | [`c7479fc4…4cd97`](https://stellar.expert/explorer/testnet/tx/c7479fc4c5515e858db513d6fb0c5d3c4db2aecf47e9b90908ec9b8299f4cd97) | [`83d1fe6e…9434`](https://stellar.expert/explorer/testnet/tx/83d1fe6e09c7616a723246094ce4e182a84c87c58a503ea4124946361f0b9434) |
 
 WASM upload transactions:
 
 - soulbound-token: `01d8c7f3e97fe56f40983136b81c9b1d96b63f3b2f4ddb7bbeb390902a7bd152`
-- reputation-score: `6aa729efaf96da68745d1ff43041ed381163a5f2a628fd2685868567a7d98049`
+- reputation-score v3 (quorum): `31ff239a3cccad28adbb7eb8bbc44e1c63ba424d558a2827c5c94aeaa287adc9`
 - identity-aggregator: `89e559d83cf861dc79754fbc7d04dd8ef9e8c0bef12ebbcfd24e931cbc836afb`
 - credential-registry v2: `8f51c904f2c3631d62a8107bf779d4b2fe31e9faea968d2e87701d3ea140a92b`
+
+The original reputation-score deployment
+(`CCYQFLELCFSY4BO4INP2P42DV4RL5DQ73R2SQM6XDOBSMALMVDRJ4DEV`,
+WASM `965b00899a4c6699e0bc54955f0decf4d970c63782c82bb7f660f7d4951571eb`)
+was superseded after the multi-oracle quorum upgrade. The aggregator was
+rotated to the v3 contract in tx
+`bd502c8151106b3c7a2939efa48e1a2a92ee29e4a553f2017c50fd9675445e73`.
 
 The first credential-registry deployment
 (`CBSD3IHI7SXD2MR2SOV6FBBCCV4XV45AWIIEAAN4YNKDCWIOE3I3PO6J`,
@@ -54,8 +61,9 @@ Run through the SDK against the deployed contracts:
 
 Subject: `GAPZCRERHI4TXKLSQGRW46DNXX22B6I7CT2QMV5BTDZ5PSPAOHYOTPOX`
 
-Signals submitted: transaction volume 100, credentials 100, governance 0,
-account age 50, DeFi 25. Expected and observed score:
+This core lifecycle ran against reputation v2 with one oracle. Signals:
+transaction volume 100, credentials 100, governance 0, account age 50, DeFi 25.
+Expected and observed score:
 
 ```text
 (100*250 + 100*300 + 0*150 + 50*150 + 25*150) / 100 = 662
@@ -72,7 +80,7 @@ Aggregated profile before revocation:
 }
 ```
 
-After revocation:
+After revocation (against v2):
 
 ```json
 {
@@ -83,10 +91,61 @@ After revocation:
 }
 ```
 
-The score remains 662 because reputation signals are oracle-fed and are not
-automatically recomputed when a credential is revoked. The oracle must submit
-updated signals. This is documented as a protocol design property, not a bug
-masked by the test.
+The score remained 662 because reputation signals are oracle-fed and are not
+automatically recomputed when a credential is revoked. This is a protocol design
+property, not a bug masked by the test.
+
+---
+
+## Multi-oracle quorum upgrade
+
+Reputation v3 stores each oracle's submission separately and returns the median
+of each signal across the authorized oracle set. The admin configured a 2-of-2
+quorum and two oracle addresses:
+
+- oracle 1: `GB3OAGVM32K675MRT2VIUDJ2C7WNRG7ITW3V7WBXIT5L5UIUSWMQINDY` (admin)
+- oracle 2: `GDOAP6DZ2UV4S3X2N6TMPAM32TCALEPQ25IOZYDDC6CJV23ORTWXLLEK`
+
+| Step | Transaction |
+|---|---|
+| Add oracle 1 | [`f7f0104c…a2114`](https://stellar.expert/explorer/testnet/tx/f7f0104cc3fdfd99752e33f9a480eb670aca8208d226c7e2c78f0fe5500a2114) |
+| Add oracle 2 | [`d58ed77f…a52ab`](https://stellar.expert/explorer/testnet/tx/d58ed77feea1658413f82facaeea92f0b4c34ad46100ff8c9c64796b990a52ab) |
+| Set quorum to 2 | [`53015546…ce589`](https://stellar.expert/explorer/testnet/tx/53015546f3fde262caceab36c0e405e30413f3c23a56d4cf135630f9668ce589) |
+| Oracle 1 submits | [`9aa8b788…bfef2`](https://stellar.expert/explorer/testnet/tx/9aa8b788eba2352ab02e3cacee4aa80c4a8f7cb1d32dc81026535dbf412bfef2) |
+| Oracle 2 submits | [`7e0dee0e…90a0`](https://stellar.expert/explorer/testnet/tx/7e0dee0e0c0df18c44c3735464ab268741a41d1c4242fcb6d44c3618a0ca90a0) |
+| Aggregator rotates to v3 | [`bd502c81…45e73`](https://stellar.expert/explorer/testnet/tx/bd502c8151106b3c7a2939efa48e1a2a92ee29e4a553f2017c50fd9675445e73) |
+
+Oracle 1 submitted tx volume 100; oracle 2 submitted 80. Both submitted
+credentials 100, governance 0, account age 50, DeFi 25. The on-chain median was:
+
+```json
+{
+  "tx_volume": 90,
+  "credential_count": 100,
+  "governance_votes": 0,
+  "account_age_days": 50,
+  "defi_interactions": 25,
+  "oracle_count": 2,
+  "updated_at": 1796321172
+}
+```
+
+Median score:
+
+```text
+(90*250 + 100*300 + 0*150 + 50*150 + 25*150) / 100 = 637
+```
+
+The aggregator now returns:
+
+```json
+{
+  "subject": "GAPZCRERHI4TXKLSQGRW46DNXX22B6I7CT2QMV5BTDZ5PSPAOHYOTPOX",
+  "has_soulbound": false,
+  "reputation_score": 637,
+  "credential_count": 0
+}
+```
 
 ---
 
@@ -96,13 +155,19 @@ masked by the test.
 # Build the current contracts
 stellar contract build
 
-# Deploy (fresh Testnet identity required)
-stellar keys generate my-admin --network testnet --fund
-stellar contract deploy --wasm target/wasm32v1-none/release/soulbound_token.wasm \
-  --source-account my-admin --network testnet --alias soulbound
-# ... repeat for credential_registry, reputation_score, identity_aggregator
+# Configure a 2-of-3 admin first; the deploy script needs ADMIN_SIGNER_1/
+# ADMIN_SIGNER_2 to authorize initialization.
+ADMIN_IDENTITY=my-admin \
+SIGNER_1=G... SIGNER_2=G... SIGNER_3=G... \
+./scripts/setup-multisig-admin.sh
 
-# Initialize through CLI or the SDK, then run:
+# Deploy and initialize all four contracts fail-fast.
+ADMIN_ADDRESS=G... \
+DEPLOYER=my-admin \
+ADMIN_SIGNER_1=signer-1 ADMIN_SIGNER_2=signer-2 \
+./scripts/deploy-testnet.sh
+
+# Then run the SDK integration test:
 cd sdk
 npm ci
 npm run build
