@@ -58,20 +58,36 @@ with weight 1.
 
 ## Admin transactions after multisig
 
-Pass both signer identities to any privileged command:
+The CLI accepts only one `--sign-with-key` per invocation, and `--build-only`
+does not attach Soroban auth entries. Simulate in root mode first, then append
+each signature and send. The multisig admin must be the transaction source so
+its envelope signatures satisfy the auth entry.
 
 ```bash
 stellar contract invoke \
   --id "$CONTRACT_ID" \
-  --source-account "$DEPLOYER" \
+  --source-account "$ADMIN_ADDRESS" \
   --network testnet \
-  --sign-with-key "$SIGNER_1" \
-  --sign-with-key "$SIGNER_2" \
-  -- add_oracle --oracle "$ORACLE"
+  --build-only \
+  -- add_oracle --oracle "$ORACLE" > tx.xdr
+
+stellar tx simulate \
+  --source-account "$ADMIN_ADDRESS" \
+  --network testnet --auth-mode root tx.xdr > tx.sim.xdr
+
+stellar tx sign --network testnet --sign-with-key "$SIGNER_1" --auto-sign tx.sim.xdr > tx.1.xdr
+stellar tx sign --network testnet --sign-with-key "$SIGNER_2" --auto-sign tx.1.xdr > tx.2.xdr
+stellar tx send --network testnet tx.2.xdr
 ```
 
-The contract's `transfer_admin` functions let the admin rotate to a new
-multisig account without redeploying.
+[`scripts/deploy-testnet.sh`](../scripts/deploy-testnet.sh) does this
+automatically for deploy and initialize when `ADMIN_SIGNER_1` and
+`ADMIN_SIGNER_2` are set.
+
+The reputation contract exposes `transfer_admin` for rotating to a new account
+without redeploying. The soulbound, credential, and aggregator contracts retain
+the admin set at initialization; account-level multisig still applies to all of
+them because the network enforces the account threshold.
 
 ## Operational rules
 
@@ -92,6 +108,27 @@ ADMIN_IDENTITY=audit-admin \
 SIGNER_1=G... SIGNER_2=G... SIGNER_3=G... \
 ./scripts/setup-multisig-admin.sh
 ```
+
+## Testnet verification
+
+A throwaway 2-of-3 admin was configured on Testnet at
+`GB5RBM45NQXJYACF53EGQVHRDS2WVLNRKYUGYM3ZYL7P2ZZW64RKMJEP`. Horizon reported
+`low/med/high = 2/2/2`, master weight 0, and three signers at weight 1. A
+transaction was then signed by two signers and accepted.
+
+The full deploy+initialize script was run with that multisig admin as the source
+for initialization; it deployed and initialized all four contracts successfully:
+
+| Contract | Testnet ID |
+|---|---|
+| soulbound-token | `CCZJHWZP2T55NZATFRS5MKRIE7IRYGMWXOCXTQM3F74MUZK27KBVB2QP` |
+| credential-registry | `CBAYYHYK557S2NK3KBM7RPVUZHYCKDRLH4M6BMQ6ZOVMNE4Y6E3BKHJR` |
+| reputation-score | `CC4UHIIS6OFQVFWYT4FBGEIXT5L52RHXSSYCVSN2T4MXPLNAELTH7B7A` |
+| identity-aggregator | `CA6DGVWRDBAI3ZD7PNNVG32FPBSE2W72JA4EVUVAZRADGDEAQXECOA4S` |
+
+This is a separate verification stack. The primary evidence stack documented in
+`testnet-deployment.md` still uses a single-key admin; migrating it to multisig
+is the remaining operational step.
 
 ## Limitation
 

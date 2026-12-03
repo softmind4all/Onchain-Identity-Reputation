@@ -54,5 +54,6 @@ echo
 echo "Multisig configured. Verify with:"
 echo "  curl -s https://horizon-${NETWORK}.stellar.org/accounts/\$ADMIN_ADDRESS | jq '{thresholds, signers}'"
 echo
-echo "Future admin transactions need two signers:"
-echo "  --sign-with-key \$SIGNER_A --sign-with-key \$SIGNER_B"
+echo "Future admin transactions need two signers. Use build-only, sign each"
+echo "signature sequentially with stellar tx sign --auto-sign, then tx send."
+echo "See docs/multisig-admin.md."
