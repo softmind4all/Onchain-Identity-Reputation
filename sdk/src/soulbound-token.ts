@@ -1,50 +1,69 @@
-import { Contract, SorobanRpc, TransactionBuilder, Networks, BASE_FEE, Keypair } from "@stellar/stellar-sdk";
+import { Address, nativeToScVal } from "@stellar/stellar-sdk";
+import { SorobanClientBase, type TransactionSigner } from "./client-base";
 import type { TokenData, StellarIdentityConfig } from "./types";
 
 /**
  * Client for the soulbound-token Soroban contract.
- *
- * ## Usage
- * ```ts
- * const client = new SoulboundTokenClient(config);
- * const token = await client.get("G...");
- * ```
  */
-export class SoulboundTokenClient {
-  private server: SorobanRpc.Server;
-  private contractId: string;
-
-  constructor(private config: StellarIdentityConfig) {
-    this.server = new SorobanRpc.Server(config.rpcUrl);
-    this.contractId = config.contracts.soulboundToken;
+export class SoulboundTokenClient extends SorobanClientBase {
+  constructor(config: StellarIdentityConfig) {
+    super(config, config.contracts.soulboundToken);
   }
 
   /**
    * Returns token metadata for `owner`, or null if no token exists.
-   *
-   * TODO: implement full simulation + parse XDR response into TokenData.
-   * See https://developers.stellar.org/docs/build/guides/transactions
    */
-  async get(_owner: string): Promise<TokenData | null> {
-    // TODO: build and simulate a `get` invocation against this.contractId
-    throw new Error("not implemented — see TODO in SoulboundTokenClient.get");
+  async get(owner: string): Promise<TokenData | null> {
+    try {
+      const raw = await this.simulateRead<{ uri: string; issued_at: bigint | number }>(
+        "get",
+        [new Address(owner).toScVal()],
+        owner
+      );
+      return {
+        uri: raw.uri,
+        issuedAt: BigInt(raw.issued_at),
+      };
+    } catch (err) {
+      if (err instanceof Error && /NotFound|Error\(Contract, #3\)/i.test(err.message)) {
+        return null;
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Returns true if `owner` holds a soulbound token.
+   */
+  async hasToken(owner: string): Promise<boolean> {
+    return this.simulateRead<boolean>(
+      "has_token",
+      [new Address(owner).toScVal()],
+      owner
+    );
   }
 
   /**
    * Returns true if the token is locked (always true for soulbound tokens).
    */
   async locked(): Promise<boolean> {
-    // TODO: simulate `locked` invocation
-    return true;
+    return this.simulateRead<boolean>("locked", []);
   }
 
   /**
-   * Mint a soulbound token. Requires admin keypair.
-   *
-   * TODO: build, sign, and submit the `mint` transaction.
+   * Mint a soulbound token. Requires admin signer.
    */
-  async mint(_adminKeypair: Keypair, _recipient: string, _uri: string): Promise<string> {
-    // TODO: TransactionBuilder → addOperation(contract.call("mint", ...)) → sign → submit
-    throw new Error("not implemented — see TODO in SoulboundTokenClient.mint");
+  async mint(signer: TransactionSigner, recipient: string, uri: string): Promise<string> {
+    return this.submitWrite(signer, "mint", [
+      new Address(recipient).toScVal(),
+      nativeToScVal(uri, { type: "string" }),
+    ]);
+  }
+
+  /**
+   * Revoke a soulbound token. Requires admin signer.
+   */
+  async revoke(signer: TransactionSigner, owner: string): Promise<string> {
+    return this.submitWrite(signer, "revoke", [new Address(owner).toScVal()]);
   }
 }

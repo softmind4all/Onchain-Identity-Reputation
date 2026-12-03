@@ -1,51 +1,110 @@
-import { SorobanRpc, Keypair } from "@stellar/stellar-sdk";
+import { Address, nativeToScVal } from "@stellar/stellar-sdk";
+import { SorobanClientBase, type TransactionSigner } from "./client-base";
 import type { Credential, StellarIdentityConfig } from "./types";
 
 /**
  * Client for the credential-registry Soroban contract.
- *
- * ## Usage
- * ```ts
- * const client = new CredentialRegistryClient(config);
- * const isValid = await client.verify("G...", "KYC");
- * ```
  */
-export class CredentialRegistryClient {
-  private server: SorobanRpc.Server;
-  private contractId: string;
-
-  constructor(private config: StellarIdentityConfig) {
-    this.server = new SorobanRpc.Server(config.rpcUrl);
-    this.contractId = config.contracts.credentialRegistry;
+export class CredentialRegistryClient extends SorobanClientBase {
+  constructor(config: StellarIdentityConfig) {
+    super(config, config.contracts.credentialRegistry);
   }
 
   /**
    * Returns true if the credential exists and has not expired.
-   * TODO: simulate `verify` invocation and parse bool result.
    */
-  async verify(_subject: string, _credentialType: string): Promise<boolean> {
-    throw new Error("not implemented");
+  async verify(subject: string, credentialType: string): Promise<boolean> {
+    return this.simulateRead<boolean>(
+      "verify",
+      [
+        new Address(subject).toScVal(),
+        nativeToScVal(credentialType, { type: "string" }),
+      ],
+      subject
+    );
   }
 
   /**
    * Fetch full credential data.
-   * TODO: simulate `get` and parse Credential XDR.
    */
-  async get(_subject: string, _credentialType: string): Promise<Credential> {
-    throw new Error("not implemented");
+  async get(subject: string, credentialType: string): Promise<Credential> {
+    const raw = await this.simulateRead<{
+      issuer: string;
+      subject: string;
+      credential_type: string;
+      content_hash: Uint8Array;
+      issued_at: bigint | number;
+      expires_at: bigint | number;
+    }>(
+      "get",
+      [
+        new Address(subject).toScVal(),
+        nativeToScVal(credentialType, { type: "string" }),
+      ],
+      subject
+    );
+    return {
+      issuer: raw.issuer,
+      subject: raw.subject,
+      credentialType: raw.credential_type,
+      contentHash: raw.content_hash,
+      issuedAt: BigInt(raw.issued_at),
+      expiresAt: BigInt(raw.expires_at),
+    };
   }
 
   /**
-   * Issue a credential. Requires issuer keypair.
-   * TODO: build and submit `issue` transaction.
+   * Returns the count of currently active (non-expired) credentials for `subject`.
+   */
+  async activeCount(subject: string): Promise<number> {
+    return this.simulateRead<number>(
+      "active_count",
+      [new Address(subject).toScVal()],
+      subject
+    );
+  }
+
+  /**
+   * Issue a credential. Requires whitelisted issuer signer.
    */
   async issue(
-    _issuerKeypair: Keypair,
-    _subject: string,
-    _credentialType: string,
-    _contentHash: Uint8Array,
-    _expiresAt: bigint
+    signer: TransactionSigner,
+    subject: string,
+    credentialType: string,
+    contentHash: Uint8Array,
+    expiresAt: bigint = 0n
   ): Promise<string> {
-    throw new Error("not implemented");
+    const issuerPub =
+      "publicKey" in signer && typeof signer.publicKey === "string"
+        ? signer.publicKey
+        : (signer as { publicKey(): string }).publicKey();
+
+    return this.submitWrite(signer, "issue", [
+      new Address(issuerPub).toScVal(),
+      new Address(subject).toScVal(),
+      nativeToScVal(credentialType, { type: "string" }),
+      nativeToScVal(Buffer.from(contentHash), { type: "bytes" }),
+      nativeToScVal(expiresAt, { type: "u64" }),
+    ]);
+  }
+
+  /**
+   * Revoke a credential. Requires original issuer or admin signer.
+   */
+  async revoke(
+    signer: TransactionSigner,
+    subject: string,
+    credentialType: string
+  ): Promise<string> {
+    const callerPub =
+      "publicKey" in signer && typeof signer.publicKey === "string"
+        ? signer.publicKey
+        : (signer as { publicKey(): string }).publicKey();
+
+    return this.submitWrite(signer, "revoke", [
+      new Address(callerPub).toScVal(),
+      new Address(subject).toScVal(),
+      nativeToScVal(credentialType, { type: "string" }),
+    ]);
   }
 }

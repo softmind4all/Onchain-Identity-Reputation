@@ -1,49 +1,70 @@
-import { SorobanRpc, Keypair } from "@stellar/stellar-sdk";
+import { Address, nativeToScVal } from "@stellar/stellar-sdk";
+import { SorobanClientBase, type TransactionSigner } from "./client-base";
 import type { Signals, StellarIdentityConfig } from "./types";
 
 /**
  * Client for the reputation-score Soroban contract.
- *
- * ## Usage
- * ```ts
- * const client = new ReputationScoreClient(config);
- * const score = await client.score("G...");
- * ```
  */
-export class ReputationScoreClient {
-  private server: SorobanRpc.Server;
-  private contractId: string;
-
-  constructor(private config: StellarIdentityConfig) {
-    this.server = new SorobanRpc.Server(config.rpcUrl);
-    this.contractId = config.contracts.reputationScore;
+export class ReputationScoreClient extends SorobanClientBase {
+  constructor(config: StellarIdentityConfig) {
+    super(config, config.contracts.reputationScore);
   }
 
   /**
    * Returns the reputation score [0, 1000] for `subject`.
-   * TODO: simulate `score` invocation and parse u32 result.
    */
-  async score(_subject: string): Promise<number> {
-    throw new Error("not implemented");
+  async score(subject: string): Promise<number> {
+    return this.simulateRead<number>(
+      "score",
+      [new Address(subject).toScVal()],
+      subject
+    );
   }
 
   /**
    * Returns the raw signal breakdown for `subject`.
-   * TODO: simulate `signals` invocation and parse Signals struct.
    */
-  async signals(_subject: string): Promise<Signals> {
-    throw new Error("not implemented");
+  async signals(subject: string): Promise<Signals> {
+    const raw = await this.simulateRead<{
+      tx_volume: number;
+      credential_count: number;
+      governance_votes: number;
+      account_age_days: number;
+      defi_interactions: number;
+      updated_at: bigint | number;
+    }>("signals", [new Address(subject).toScVal()], subject);
+
+    return {
+      txVolume: Number(raw.tx_volume),
+      credentialCount: Number(raw.credential_count),
+      governanceVotes: Number(raw.governance_votes),
+      accountAgeDays: Number(raw.account_age_days),
+      defiInteractions: Number(raw.defi_interactions),
+      updatedAt: BigInt(raw.updated_at),
+    };
   }
 
   /**
-   * Submit signal data. Requires oracle keypair.
-   * TODO: build and submit `submit_signals` transaction.
+   * Submit signal data. Requires whitelisted oracle signer.
    */
   async submitSignals(
-    _oracleKeypair: Keypair,
-    _subject: string,
-    _signals: Omit<Signals, "updatedAt">
+    signer: TransactionSigner,
+    subject: string,
+    signals: Omit<Signals, "updatedAt">
   ): Promise<string> {
-    throw new Error("not implemented");
+    const oraclePub =
+      "publicKey" in signer && typeof signer.publicKey === "string"
+        ? signer.publicKey
+        : (signer as { publicKey(): string }).publicKey();
+
+    return this.submitWrite(signer, "submit_signals", [
+      new Address(oraclePub).toScVal(),
+      new Address(subject).toScVal(),
+      nativeToScVal(signals.txVolume, { type: "u32" }),
+      nativeToScVal(signals.credentialCount, { type: "u32" }),
+      nativeToScVal(signals.governanceVotes, { type: "u32" }),
+      nativeToScVal(signals.accountAgeDays, { type: "u32" }),
+      nativeToScVal(signals.defiInteractions, { type: "u32" }),
+    ]);
   }
 }
