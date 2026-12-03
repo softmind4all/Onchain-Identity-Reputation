@@ -9,6 +9,7 @@ describe("computeSignals", () => {
     const s = computeSignals(account(0), [], []);
     expect(s.txVolume).toBe(0);
     expect(s.defiInteractions).toBe(0);
+    expect(s.estimatedScore).toBe(0);
   });
 
   it("caps txVolume at 100", () => {
@@ -20,16 +21,28 @@ describe("computeSignals", () => {
   it("counts only DeFi operation types", () => {
     const ops = [
       { type: "invoke_host_function" },
-      { type: "payment" }, // not DeFi
+      { type: "payment" },
       { type: "manage_sell_offer" },
     ];
     const s = computeSignals(account(30), [], ops);
-    expect(s.defiInteractions).toBe(1); // 2/200 * 100 = 1
+    expect(s.defiInteractions).toBe(1);
   });
 
-  it("normalizes account age correctly", () => {
-    // 365 days = 50% of 2-year cap
-    const s = computeSignals(account(365), [], []);
+  it("prefers createdAt over last_modified_time for account age", () => {
+    const createdAt = new Date(Date.now() - 86_400_000 * 365).toISOString();
+    const s = computeSignals(account(0), [], [], { createdAt });
     expect(s.accountAgeDays).toBe(50);
+  });
+
+  it("computes estimatedScore within [0, 1000]", () => {
+    const createdAt = new Date(Date.now() - 86_400_000 * 730).toISOString();
+    const txs = new Array(500).fill({});
+    const ops = new Array(200).fill({ type: "invoke_host_function" });
+    const s = computeSignals(account(0), txs, ops, {
+      createdAt,
+      activeCredentials: 10,
+      governanceVotes: 20,
+    });
+    expect(s.estimatedScore).toBe(1000);
   });
 });
