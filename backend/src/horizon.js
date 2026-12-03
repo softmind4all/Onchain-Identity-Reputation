@@ -4,6 +4,31 @@
  */
 
 const HORIZON_URL = process.env.HORIZON_URL ?? "https://horizon-testnet.stellar.org";
+const REQUEST_TIMEOUT_MS = 10_000;
+
+async function fetchJson(url) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Horizon error ${res.status}`);
+  return res.json();
+}
+
+async function fetchPaginated(initialUrl, maxRecords) {
+  const records = [];
+  let nextUrl = initialUrl;
+
+  while (nextUrl && records.length < maxRecords) {
+    const data = await fetchJson(nextUrl);
+    if (!data) break;
+    const page = data._embedded?.records ?? [];
+    if (page.length === 0) break;
+    records.push(...page);
+    if (page.length < 200) break;
+    nextUrl = data._links?.next?.href ?? null;
+  }
+
+  return records.slice(0, maxRecords);
+}
 
 /**
  * Fetch account details from Horizon.
@@ -11,38 +36,43 @@ const HORIZON_URL = process.env.HORIZON_URL ?? "https://horizon-testnet.stellar.
  * @returns {Promise<object|null>}
  */
 export async function fetchAccount(address) {
-  const res = await fetch(`${HORIZON_URL}/accounts/${address}`);
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`Horizon error ${res.status}`);
-  return res.json();
+  return fetchJson(`${HORIZON_URL}/accounts/${address}`);
 }
 
 /**
- * Fetch recent transactions for an account.
+ * Fetch the earliest transaction timestamp as a proxy for account creation time.
  * @param {string} address
- * @param {number} limit
+ * @returns {Promise<string|null>}
+ */
+export async function fetchAccountCreationTime(address) {
+  const data = await fetchJson(
+    `${HORIZON_URL}/accounts/${address}/transactions?limit=1&order=asc`
+  );
+  return data?._embedded?.records?.[0]?.created_at ?? null;
+}
+
+/**
+ * Fetch recent transactions for an account (paginated up to `maxRecords`).
+ * @param {string} address
+ * @param {number} maxRecords
  * @returns {Promise<object[]>}
  */
-export async function fetchTransactions(address, limit = 200) {
-  const res = await fetch(
-    `${HORIZON_URL}/accounts/${address}/transactions?limit=${limit}&order=desc`
+export async function fetchTransactions(address, maxRecords = 500) {
+  return fetchPaginated(
+    `${HORIZON_URL}/accounts/${address}/transactions?limit=200&order=desc`,
+    maxRecords
   );
-  if (!res.ok) throw new Error(`Horizon error ${res.status}`);
-  const data = await res.json();
-  return data._embedded?.records ?? [];
 }
 
 /**
  * Fetch operations (DeFi interactions proxy) for an account.
  * @param {string} address
- * @param {number} limit
+ * @param {number} maxRecords
  * @returns {Promise<object[]>}
  */
-export async function fetchOperations(address, limit = 200) {
-  const res = await fetch(
-    `${HORIZON_URL}/accounts/${address}/operations?limit=${limit}&order=desc`
+export async function fetchOperations(address, maxRecords = 200) {
+  return fetchPaginated(
+    `${HORIZON_URL}/accounts/${address}/operations?limit=200&order=desc`,
+    maxRecords
   );
-  if (!res.ok) throw new Error(`Horizon error ${res.status}`);
-  const data = await res.json();
-  return data._embedded?.records ?? [];
 }

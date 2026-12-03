@@ -6,11 +6,11 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "test": "node --experimental-vm-modules node_modules/.bin/jest --forceExit"
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --forceExit"
   },
   "dependencies": {
-    "express": "4.19.2",
-    "node-fetch": "3.3.2"
+    "@stellar/stellar-sdk": "^12.3.0",
+    "express": "4.19.2"
   },
   "devDependencies": {
     "jest": "29.7.0",
