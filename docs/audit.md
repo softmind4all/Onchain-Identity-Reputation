@@ -278,9 +278,12 @@ Soroban authorization prevents replay of a signed invocation.
 | Backend `npm test` | 21 passed |
 | Frontend `npm test` | 10 passed |
 | Frontend `npm run build` | Pass |
-| GitHub Actions | 4 workflows passed remotely on commit `68f1d11` |
+| GitHub Actions | Contracts passed on `68f1d11`; SDK/backend/frontend passed on `b264788`. The ops/docs commit did not retrigger Contracts because no contract paths changed. |
 
-The CI workflows mirror the local commands and passed remotely on `68f1d11`.
+The CI workflows mirror the local commands. Contracts passed remotely on
+`68f1d11`. SDK, backend, and frontend passed remotely on `b264788`; the
+docs/ops-only commit did not retrigger Contracts because no contract paths
+changed, and contract code is unchanged since its last run.
 The ops scripts were also exercised on Testnet: a throwaway 2-of-3 admin was
 created (thresholds 2/2/2, master weight 0), a 2-signer transaction was accepted,
 and `scripts/deploy-testnet.sh` deployed and initialized a fresh four-contract
