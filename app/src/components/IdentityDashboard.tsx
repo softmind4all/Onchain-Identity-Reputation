@@ -1,0 +1,405 @@
+"use client";
+
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import {
+  CredentialRegistryClient,
+  IdentityAggregatorClient,
+  ReputationScoreClient,
+  SoulboundTokenClient,
+  type IdentityProfile,
+  type Signals,
+  type TransactionResult,
+} from "@stellar-identity/sdk";
+import { getSdkConfig } from "@/lib/config";
+import {
+  FreighterSigner,
+  type WalletConnection,
+} from "@/lib/freighter";
+import {
+  formatError,
+  formatScore,
+  parseContentHash,
+} from "@/lib/format";
+import { IdentityCard } from "./IdentityCard";
+import { WalletConnect } from "./WalletConnect";
+
+interface TxState {
+  status: "idle" | "pending" | "success" | "error";
+  label?: string;
+  hash?: string;
+  ledger?: number;
+  error?: string;
+}
+
+const expectedPassphrase =
+  process.env.NEXT_PUBLIC_NETWORK_PASSPHRASE ??
+  "Test SDF Network ; September 2015";
+
+export function IdentityDashboard() {
+  const [wallet, setWallet] = useState<WalletConnection | null>(null);
+  const [profile, setProfile] = useState<IdentityProfile | null>(null);
+  const [signals, setSignals] = useState<Signals | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [tx, setTx] = useState<TxState>({ status: "idle" });
+
+  const [uri, setUri] = useState("ipfs://");
+  const [subject, setSubject] = useState("");
+  const [credentialType, setCredentialType] = useState("KYC");
+  const [contentHash, setContentHash] = useState("");
+  const [expiryDays, setExpiryDays] = useState(0);
+  const [verification, setVerification] = useState<boolean | null>(
+    null
+  );
+
+  const clients = useMemo(() => {
+    if (!wallet) return null;
+    const config = getSdkConfig(wallet.address);
+    return {
+      config,
+      signer: new FreighterSigner(wallet.address),
+      soulbound: new SoulboundTokenClient(config),
+      credentials: new CredentialRegistryClient(config),
+      reputation: new ReputationScoreClient(config),
+      aggregator: new IdentityAggregatorClient(config),
+    };
+  }, [wallet]);
+
+  const refresh = useCallback(async () => {
+    if (!clients || !wallet) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const [nextProfile, nextSignals] = await Promise.all([
+        clients.aggregator.profile(wallet.address),
+        clients.reputation.signals(wallet.address),
+      ]);
+      setProfile(nextProfile);
+      setSignals(nextSignals);
+    } catch (err) {
+      setError(formatError(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [clients, wallet]);
+
+  useEffect(() => {
+    if (wallet) setSubject(wallet.address);
+    void refresh();
+  }, [refresh, wallet]);
+
+  const run = useCallback(
+    async (
+      label: string,
+      action: () => Promise<TransactionResult<unknown>>
+    ) => {
+      setTx({ status: "pending", label });
+      try {
+        const result = await action();
+        setTx({
+          status: "success",
+          label,
+          hash: result.hash,
+          ledger: result.ledger,
+        });
+        await refresh();
+      } catch (err) {
+        setTx({
+          status: "error",
+          label,
+          error: formatError(err),
+        });
+      }
+    },
+    [refresh]
+  );
+
+  function handleDisconnect() {
+    setWallet(null);
+    setProfile(null);
+    setSignals(null);
+    setVerification(null);
+    setTx({ status: "idle" });
+  }
+
+  async function handleMint(e: React.FormEvent) {
+    e.preventDefault();
+    if (!clients || !wallet) return;
+    await run("Register identity", () =>
+      clients.soulbound.mint(clients.signer, wallet.address, uri.trim())
+    );
+  }
+
+  async function handleIssue(e: React.FormEvent) {
+    e.preventDefault();
+    if (!clients || !wallet) return;
+    let hash: Uint8Array;
+    try {
+      hash = parseContentHash(contentHash);
+    } catch (err) {
+      setTx({
+        status: "error",
+        label: "Issue credential",
+        error: formatError(err),
+      });
+      return;
+    }
+    const expiresAt =
+      expiryDays > 0
+        ? BigInt(
+            Math.floor(Date.now() / 1000) + expiryDays * 86_400
+          )
+        : 0n;
+    await run("Issue credential", () =>
+      clients.credentials.issue(
+        clients.signer,
+        wallet.address,
+        subject.trim(),
+        credentialType.trim(),
+        hash,
+        expiresAt
+      )
+    );
+  }
+
+  async function handleVerify(e: React.FormEvent) {
+    e.preventDefault();
+    if (!clients) return;
+    try {
+      setVerification(
+        await clients.credentials.verify(
+          subject.trim(),
+          credentialType.trim()
+        )
+      );
+    } catch (err) {
+      setTx({
+        status: "error",
+        label: "Verify credential",
+        error: formatError(err),
+      });
+    }
+  }
+
+  async function handleRevokeCredential() {
+    if (!clients || !wallet) return;
+    await run("Revoke credential", () =>
+      clients.credentials.revoke(
+        clients.signer,
+        wallet.address,
+        subject.trim(),
+        credentialType.trim()
+      )
+    );
+  }
+
+  async function handleRevokeIdentity() {
+    if (!clients || !wallet) return;
+    await run("Revoke identity", () =>
+      clients.soulbound.revoke(clients.signer, wallet.address)
+    );
+  }
+
+  const inputStyle = {
+    display: "block",
+    width: "100%",
+    padding: 8,
+    marginTop: 4,
+    marginBottom: 12,
+  } as const;
+
+  return (
+    <div>
+      <WalletConnect
+        expectedPassphrase={expectedPassphrase}
+        onConnect={setWallet}
+        onDisconnect={handleDisconnect}
+      />
+
+      {wallet && (
+        <>
+          {loading && <p>Loading identity profile…</p>}
+          {error && (
+            <p role="alert" style={{ color: "#b42318" }}>
+              {error}
+            </p>
+          )}
+
+          {profile && (
+            <section style={{ marginBottom: 24 }}>
+              <IdentityCard profile={profile} />
+              {signals && (
+                <div style={{ marginTop: 12 }}>
+                  <p>
+                    <strong>Score:</strong>{" "}
+                    {formatScore(profile.reputationScore)}
+                  </p>
+                  <ul>
+                    <li>Tx volume: {signals.txVolume}</li>
+                    <li>
+                      Credentials: {signals.credentialCount}
+                    </li>
+                    <li>
+                      Governance signal: {signals.governanceVotes}
+                    </li>
+                    <li>Account age: {signals.accountAgeDays}</li>
+                    <li>
+                      DeFi interactions: {signals.defiInteractions}
+                    </li>
+                  </ul>
+                </div>
+              )}
+            </section>
+          )}
+
+          {tx.status !== "idle" && (
+            <div
+              role="status"
+              style={{
+                padding: 12,
+                borderRadius: 8,
+                background:
+                  tx.status === "error" ? "#fef3f2" : "#f2f6ff",
+                marginBottom: 16,
+              }}
+            >
+              <strong>{tx.label}</strong>:{" "}
+              {tx.status === "pending" && "pending…"}
+              {tx.status === "success" && "confirmed"}
+              {tx.status === "error" && tx.error}
+              {tx.hash && (
+                <div style={{ marginTop: 4 }}>
+                  <code>{tx.hash}</code>
+                  {tx.ledger ? ` (ledger ${tx.ledger})` : ""}
+                </div>
+              )}
+            </div>
+          )}
+
+          <section
+            style={{
+              border: "1px solid #d6d9e0",
+              borderRadius: 12,
+              padding: 16,
+              marginBottom: 24,
+            }}
+          >
+            <h2 style={{ marginTop: 0 }}>
+              Identity registration (admin key required)
+            </h2>
+            <form onSubmit={handleMint}>
+              <label>
+                DID / metadata URI
+                <input
+                  style={inputStyle}
+                  value={uri}
+                  onChange={(e) => setUri(e.target.value)}
+                  required
+                />
+              </label>
+              <button type="submit">Mint soulbound identity</button>
+            </form>
+            {profile?.hasSoulbound && (
+              <button
+                type="button"
+                onClick={handleRevokeIdentity}
+                style={{ marginTop: 8 }}
+              >
+                Revoke my soulbound identity
+              </button>
+            )}
+          </section>
+
+          <section
+            style={{
+              border: "1px solid #d6d9e0",
+              borderRadius: 12,
+              padding: 16,
+              marginBottom: 24,
+            }}
+          >
+            <h2 style={{ marginTop: 0 }}>
+              Credential issuance (issuer key required)
+            </h2>
+            <form onSubmit={handleIssue}>
+              <label>
+                Subject address
+                <input
+                  style={inputStyle}
+                  value={subject}
+                  onChange={(e) => setSubject(e.target.value)}
+                  required
+                />
+              </label>
+              <label>
+                Credential type
+                <input
+                  style={inputStyle}
+                  value={credentialType}
+                  onChange={(e) => setCredentialType(e.target.value)}
+                  required
+                />
+              </label>
+              <label>
+                Content hash (64 hex characters)
+                <input
+                  style={inputStyle}
+                  value={contentHash}
+                  onChange={(e) => setContentHash(e.target.value)}
+                  placeholder="SHA-256 of the off-chain credential"
+                  required
+                />
+              </label>
+              <label>
+                Expiry in days (0 = never)
+                <input
+                  style={inputStyle}
+                  type="number"
+                  min={0}
+                  value={expiryDays}
+                  onChange={(e) =>
+                    setExpiryDays(Number(e.target.value))
+                  }
+                />
+              </label>
+              <button type="submit">Issue credential</button>
+            </form>
+            <button
+              type="button"
+              onClick={handleRevokeCredential}
+              style={{ marginTop: 8 }}
+            >
+              Revoke credential
+            </button>
+          </section>
+
+          <section
+            style={{
+              border: "1px solid #d6d9e0",
+              borderRadius: 12,
+              padding: 16,
+            }}
+          >
+            <h2 style={{ marginTop: 0 }}>Verify a credential</h2>
+            <form onSubmit={handleVerify}>
+              <button type="submit">Verify credential</button>
+            </form>
+            {verification !== null && (
+              <p>
+                Result:{" "}
+                <strong>
+                  {verification ? "valid" : "not valid"}
+                </strong>
+              </p>
+            )}
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
