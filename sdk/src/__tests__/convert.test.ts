@@ -42,6 +42,7 @@ describe("value conversion", () => {
       account_age_days: 75,
       defi_interactions: 25,
       updated_at: 1234n,
+      oracle_count: 3,
     });
     expect(signals).toEqual({
       txVolume: 100,
@@ -50,6 +51,7 @@ describe("value conversion", () => {
       accountAgeDays: 75,
       defiInteractions: 25,
       updatedAt: 1234n,
+      oracleCount: 3,
     });
   });
 

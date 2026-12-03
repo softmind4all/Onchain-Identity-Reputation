@@ -12,16 +12,20 @@
 //! - Final score = weighted sum / 100, explicitly clamped to [0, 1000]
 //!
 //! ## Trust model
-//! Oracles are admin-whitelisted. A compromised oracle can push arbitrary
-//! values for any subject, so the oracle set must be minimized and monitored.
-//! This is documented as a residual risk; a multi-oracle quorum is a future
-//! hardening step.
+//! Oracles are admin-whitelisted, and every subject's score is the median of
+//! the most recent submission from each authorized oracle. A minimum number of
+//! oracle submissions (`min_oracles`, default 1) is required before a subject
+//! has a score. This removes single-oracle control once the admin configures a
+//! quorum, but a compromised majority of oracles can still move the median.
 //!
 //! ## Contributor Guide
 //! - `add_oracle` / `remove_oracle` → admin manages the oracle set
-//! - `submit_signals` → oracle pushes raw signal values for a subject
-//! - `score`          → read the current score for an address
-//! - `signals`        → read raw signal breakdown for an address
+//! - `set_min_oracles`             → admin sets the quorum size
+//! - `submit_signals`              → one oracle pushes raw signals for a subject
+//! - `score`                       → read the quorum-median score
+//! - `signals`                     → read the quorum-median signal breakdown
+//! - `submission_count`            → number of oracles in the current median
+//! - `transfer_admin`              → rotate admin (e.g. to a multisig account)
 
 #![no_std]
 // The signal vector is part of the public contract ABI; keeping it flat is
@@ -33,7 +37,7 @@
 #[cfg(not(target_family = "wasm"))]
 extern crate std;
 
-use soroban_sdk::{contract, contractimpl, contracttype, symbol_short, Address, Env};
+use soroban_sdk::{contract, contractimpl, contracttype, symbol_short, Address, Env, Vec};
 
 // ── TTL policy ───────────────────────────────────────────────────────────────
 const TTL_THRESHOLD: u32 = 100;
@@ -56,7 +60,10 @@ const W_DEFI: u32 = 150;
 pub enum DataKey {
     Admin,
     Oracle(Address),
-    Signals(Address),
+    Oracles,
+    MinOracles,
+    OracleSignals(Address, Address),
+    OracleSubjects(Address),
 }
 
 // ── Data types ────────────────────────────────────────────────────────────────
@@ -77,6 +84,8 @@ pub struct Signals {
     pub defi_interactions: u32,
     /// Last updated ledger timestamp
     pub updated_at: u64,
+    /// Number of oracle submissions represented by this aggregate
+    pub oracle_count: u32,
 }
 
 // ── Contract ──────────────────────────────────────────────────────────────────
@@ -88,7 +97,8 @@ pub struct ReputationScore;
 impl ReputationScore {
     /// Initialize the contract with an admin address.
     ///
-    /// The admin must authorize initialization; deploy and initialize atomically.
+    /// The admin must authorize initialization; deploy and initialize
+    /// back-to-back, and use a multisig admin account in production.
     pub fn initialize(env: Env, admin: Address) {
         admin.require_auth();
         if env.storage().instance().has(&DataKey::Admin) {
@@ -102,22 +112,55 @@ impl ReputationScore {
     pub fn add_oracle(env: Env, oracle: Address) {
         let admin = read_admin(&env);
         admin.require_auth();
-        env.storage()
-            .instance()
-            .set(&DataKey::Oracle(oracle.clone()), &true);
+
+        let key = DataKey::Oracle(oracle.clone());
+        if env.storage().instance().get(&key).unwrap_or(false) {
+            return;
+        }
+        env.storage().instance().set(&key, &true);
+
+        let mut oracles = read_oracles(&env);
+        oracles.push_back(oracle.clone());
+        env.storage().instance().set(&DataKey::Oracles, &oracles);
+
         bump_instance(&env);
         env.events()
             .publish((symbol_short!("addoracle"),), (oracle,));
     }
 
-    /// Remove an oracle. Existing scores remain until replaced by another
-    /// authorized oracle or admin action.
+    /// Remove an oracle and all of its stored signals.
     pub fn remove_oracle(env: Env, oracle: Address) {
         let admin = read_admin(&env);
         admin.require_auth();
+
+        let subjects_key = DataKey::OracleSubjects(oracle.clone());
+        if let Some(subjects) = env
+            .storage()
+            .persistent()
+            .get::<DataKey, Vec<Address>>(&subjects_key)
+        {
+            for i in 0..subjects.len() {
+                let subject = subjects.get(i).unwrap();
+                let signal_key = DataKey::OracleSignals(subject, oracle.clone());
+                env.storage().persistent().remove(&signal_key);
+            }
+            env.storage().persistent().remove(&subjects_key);
+        }
+
         env.storage()
             .instance()
             .remove(&DataKey::Oracle(oracle.clone()));
+
+        let oracles = read_oracles(&env);
+        let mut remaining = Vec::new(&env);
+        for i in 0..oracles.len() {
+            let candidate = oracles.get(i).unwrap();
+            if candidate != oracle {
+                remaining.push_back(candidate);
+            }
+        }
+        env.storage().instance().set(&DataKey::Oracles, &remaining);
+
         bump_instance(&env);
         env.events()
             .publish((symbol_short!("rmoracle"),), (oracle,));
@@ -136,11 +179,48 @@ impl ReputationScore {
         trusted
     }
 
+    /// Returns the registered oracle set.
+    pub fn oracles(env: Env) -> Vec<Address> {
+        bump_instance(&env);
+        read_oracles(&env)
+    }
+
+    /// Set the minimum number of oracle submissions required for a score.
+    pub fn set_min_oracles(env: Env, min_oracles: u32) {
+        let admin = read_admin(&env);
+        admin.require_auth();
+        if min_oracles == 0 {
+            panic!("min_oracles must be positive");
+        }
+        env.storage()
+            .instance()
+            .set(&DataKey::MinOracles, &min_oracles);
+        bump_instance(&env);
+        env.events()
+            .publish((symbol_short!("setmin"),), (min_oracles,));
+    }
+
+    /// Returns the configured quorum size.
+    pub fn min_oracles(env: Env) -> u32 {
+        bump_instance(&env);
+        read_min_oracles(&env)
+    }
+
+    /// Rotate the admin address. The current admin must authorize.
+    pub fn transfer_admin(env: Env, new_admin: Address) {
+        let admin = read_admin(&env);
+        admin.require_auth();
+        env.storage().instance().set(&DataKey::Admin, &new_admin);
+        bump_instance(&env);
+        env.events()
+            .publish((symbol_short!("setadmin"),), (new_admin,));
+    }
+
     /// Oracle submits updated signals for a subject address.
     ///
     /// Each input is clamped to [0, 100] before storage. The oracle must be
-    /// whitelisted and must authorize the call. Replay of signed invocations
-    /// is prevented by Soroban's authorization nonce.
+    /// whitelisted and must authorize the call. Each oracle's latest
+    /// submission is stored separately; the aggregate is the median per signal.
     pub fn submit_signals(
         env: Env,
         oracle: Address,
@@ -168,42 +248,44 @@ impl ReputationScore {
             account_age_days: account_age_days.min(SIGNAL_MAX),
             defi_interactions: defi_interactions.min(SIGNAL_MAX),
             updated_at: env.ledger().timestamp(),
+            oracle_count: 1,
         };
-        let key = DataKey::Signals(subject.clone());
+
+        let key = DataKey::OracleSignals(subject.clone(), oracle.clone());
         env.storage().persistent().set(&key, &signals);
         bump_persistent(&env, &key);
+
+        add_oracle_subject(&env, &oracle, &subject);
+
         env.events().publish(
             (symbol_short!("update"),),
-            (subject, Self::compute(&signals)),
+            (subject, oracle, Self::compute(&signals)),
         );
     }
 
-    /// Returns the computed reputation score [0, 1000].
+    /// Returns the quorum-median reputation score [0, 1000].
+    ///
+    /// Returns 0 until at least `min_oracles` authorized oracles have
+    /// submitted for the subject.
     pub fn score(env: Env, subject: Address) -> u32 {
-        let key = DataKey::Signals(subject);
-        let signals: Signals = match env.storage().persistent().get(&key) {
-            Some(signals) => {
-                bump_persistent(&env, &key);
-                signals
-            }
-            None => return SCORE_MIN,
-        };
+        let (signals, submissions) = aggregate(&env, &subject);
+        if submissions < read_min_oracles(&env) {
+            return SCORE_MIN;
+        }
         Self::compute(&signals).min(SCORE_MAX)
     }
 
-    /// Returns the raw signal breakdown for a subject.
+    /// Returns the quorum-median signal breakdown for a subject.
     pub fn signals(env: Env, subject: Address) -> Signals {
-        let key = DataKey::Signals(subject);
-        match env.storage().persistent().get(&key) {
-            Some(signals) => {
-                bump_persistent(&env, &key);
-                signals
-            }
-            None => Signals::default(),
-        }
+        aggregate(&env, &subject).0
     }
 
-    // ── Internal ──────────────────────────────────────────────────────────────
+    /// Returns the number of oracle submissions in the current aggregate.
+    pub fn submission_count(env: Env, subject: Address) -> u32 {
+        aggregate(&env, &subject).1
+    }
+
+    // ── Internal ─────────────────────────────────────────────────────────────
 
     fn compute(s: &Signals) -> u32 {
         let weighted = s.tx_volume * W_TX_VOLUME
@@ -213,6 +295,126 @@ impl ReputationScore {
             + s.defi_interactions * W_DEFI;
         (weighted / 100).min(SCORE_MAX)
     }
+}
+
+// ── Aggregation ──────────────────────────────────────────────────────────────
+
+fn aggregate(env: &Env, subject: &Address) -> (Signals, u32) {
+    let oracles = read_oracles(env);
+    let mut tx_values = Vec::new(env);
+    let mut cred_values = Vec::new(env);
+    let mut gov_values = Vec::new(env);
+    let mut age_values = Vec::new(env);
+    let mut defi_values = Vec::new(env);
+    let mut submissions: u32 = 0;
+    let mut latest: u64 = 0;
+
+    for i in 0..oracles.len() {
+        let oracle = oracles.get(i).unwrap();
+        let key = DataKey::OracleSignals(subject.clone(), oracle);
+        if let Some(s) = env.storage().persistent().get::<DataKey, Signals>(&key) {
+            bump_persistent(env, &key);
+            tx_values.push_back(s.tx_volume);
+            cred_values.push_back(s.credential_count);
+            gov_values.push_back(s.governance_votes);
+            age_values.push_back(s.account_age_days);
+            defi_values.push_back(s.defi_interactions);
+            if s.updated_at > latest {
+                latest = s.updated_at;
+            }
+            submissions += 1;
+        }
+    }
+
+    if submissions == 0 {
+        return (
+            Signals {
+                tx_volume: 0,
+                credential_count: 0,
+                governance_votes: 0,
+                account_age_days: 0,
+                defi_interactions: 0,
+                updated_at: 0,
+                oracle_count: 0,
+            },
+            0,
+        );
+    }
+
+    (
+        Signals {
+            tx_volume: median(env, &tx_values),
+            credential_count: median(env, &cred_values),
+            governance_votes: median(env, &gov_values),
+            account_age_days: median(env, &age_values),
+            defi_interactions: median(env, &defi_values),
+            updated_at: latest,
+            oracle_count: submissions,
+        },
+        submissions,
+    )
+}
+
+/// Median of up to a small number of u32 signal values.
+fn median(env: &Env, values: &Vec<u32>) -> u32 {
+    let mut sorted = Vec::new(env);
+    for i in 0..values.len() {
+        let value = values.get(i).unwrap();
+        let mut pos = sorted.len();
+        for j in 0..sorted.len() {
+            if value < sorted.get(j).unwrap() {
+                pos = j;
+                break;
+            }
+        }
+        sorted.insert(pos, value);
+    }
+
+    let n = sorted.len();
+    if n == 0 {
+        0
+    } else if n % 2 == 1 {
+        sorted.get(n / 2).unwrap()
+    } else {
+        (sorted.get(n / 2 - 1).unwrap() + sorted.get(n / 2).unwrap()) / 2
+    }
+}
+
+fn add_oracle_subject(env: &Env, oracle: &Address, subject: &Address) {
+    let key = DataKey::OracleSubjects(oracle.clone());
+    let mut subjects = env
+        .storage()
+        .persistent()
+        .get::<DataKey, Vec<Address>>(&key)
+        .unwrap_or(Vec::new(env));
+    if !vec_contains(&subjects, subject) {
+        subjects.push_back(subject.clone());
+        env.storage().persistent().set(&key, &subjects);
+        bump_persistent(env, &key);
+    }
+}
+
+fn vec_contains(values: &Vec<Address>, needle: &Address) -> bool {
+    for i in 0..values.len() {
+        if &values.get(i).unwrap() == needle {
+            return true;
+        }
+    }
+    false
+}
+
+fn read_oracles(env: &Env) -> Vec<Address> {
+    env.storage()
+        .instance()
+        .get(&DataKey::Oracles)
+        .unwrap_or(Vec::new(env))
+}
+
+fn read_min_oracles(env: &Env) -> u32 {
+    env.storage()
+        .instance()
+        .get(&DataKey::MinOracles)
+        .unwrap_or(1)
 }
 
 // ── Internal helpers ─────────────────────────────────────────────────────────
@@ -316,5 +518,94 @@ mod tests {
         let (env, _admin, _oracle, client) = setup();
         env.mock_auths(&[]);
         assert!(client.try_add_oracle(&Address::generate(&env)).is_err());
+    }
+
+    #[test]
+    fn quorum_requires_minimum_submissions() {
+        let (env, _admin, first, client) = setup();
+        let second = Address::generate(&env);
+        client.add_oracle(&second);
+        client.set_min_oracles(&2);
+        let user = Address::generate(&env);
+
+        client.submit_signals(&first, &user, &100, &100, &100, &100, &100);
+        assert_eq!(client.submission_count(&user), 1);
+        assert_eq!(client.score(&user), 0);
+
+        client.submit_signals(&second, &user, &100, &100, &100, &100, &100);
+        assert_eq!(client.submission_count(&user), 2);
+        assert_eq!(client.score(&user), 1000);
+    }
+
+    #[test]
+    fn quorum_uses_median_not_average_or_single_oracle() {
+        let (env, _admin, first, client) = setup();
+        let second = Address::generate(&env);
+        let third = Address::generate(&env);
+        client.add_oracle(&second);
+        client.add_oracle(&third);
+        client.set_min_oracles(&3);
+        let user = Address::generate(&env);
+
+        // A compromised high oracle cannot drag the median with an outlier.
+        client.submit_signals(&first, &user, &100, &0, &0, &0, &0);
+        client.submit_signals(&second, &user, &0, &0, &0, &0, &0);
+        client.submit_signals(&third, &user, &0, &0, &0, &0, &0);
+
+        let signals = client.signals(&user);
+        assert_eq!(signals.tx_volume, 0);
+        assert_eq!(signals.oracle_count, 3);
+        assert_eq!(client.score(&user), 0);
+    }
+
+    #[test]
+    fn even_number_of_oracles_uses_mean_of_two_middle_values() {
+        let (env, _admin, first, client) = setup();
+        let second = Address::generate(&env);
+        client.add_oracle(&second);
+        client.set_min_oracles(&2);
+        let user = Address::generate(&env);
+
+        client.submit_signals(&first, &user, &40, &0, &0, &0, &0);
+        client.submit_signals(&second, &user, &60, &0, &0, &0, &0);
+
+        let signals = client.signals(&user);
+        assert_eq!(signals.tx_volume, 50);
+        // 50 * 250 / 100 = 125
+        assert_eq!(client.score(&user), 125);
+    }
+
+    #[test]
+    fn replacing_an_oracle_drops_its_old_submission() {
+        let (env, _admin, first, client) = setup();
+        let second = Address::generate(&env);
+        client.add_oracle(&second);
+        client.set_min_oracles(&2);
+        let user = Address::generate(&env);
+
+        client.submit_signals(&first, &user, &100, &100, &100, &100, &100);
+        client.submit_signals(&second, &user, &0, &0, &0, &0, &0);
+        client.remove_oracle(&first);
+
+        assert_eq!(client.submission_count(&user), 1);
+        assert_eq!(client.score(&user), 0);
+        assert_eq!(client.signals(&user).tx_volume, 0);
+    }
+
+    #[test]
+    fn admin_transfer_rotates_control() {
+        let (env, _admin, _oracle, client) = setup();
+        let new_admin = Address::generate(&env);
+        client.transfer_admin(&new_admin);
+        let next_oracle = Address::generate(&env);
+        client.add_oracle(&next_oracle);
+        assert!(client.is_oracle(&next_oracle));
+    }
+
+    #[test]
+    fn unauthorized_admin_transfer_is_rejected() {
+        let (env, _admin, _oracle, client) = setup();
+        env.mock_auths(&[]);
+        assert!(client.try_transfer_admin(&Address::generate(&env)).is_err());
     }
 }

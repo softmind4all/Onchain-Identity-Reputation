@@ -2,6 +2,7 @@ import { SorobanContractClient } from "./client";
 import { toSignals } from "./convert";
 import type { SignerLike } from "./signer";
 import type {
+  SignalInput,
   Signals,
   StellarIdentityConfig,
   TransactionResult,
@@ -46,6 +47,35 @@ export class ReputationScoreClient extends SorobanContractClient {
     return this.simulate<boolean>("is_oracle", [this.addressArg(oracle)]);
   }
 
+  /** Returns the registered oracle set. */
+  async oracles(): Promise<string[]> {
+    return this.simulate<string[]>("oracles", []);
+  }
+
+  /** Returns the configured minimum oracle submission count. */
+  async minOracles(): Promise<number> {
+    return this.simulate<number>("min_oracles", []);
+  }
+
+  /** Set the quorum size. Requires the admin signer. */
+  async setMinOracles(
+    signer: SignerLike,
+    minOracles: number
+  ): Promise<TransactionResult> {
+    return this.submit(
+      "set_min_oracles",
+      [this.u32Arg(minOracles)],
+      signer
+    );
+  }
+
+  /** Number of oracle submissions represented by the current aggregate. */
+  async submissionCount(subject: string): Promise<number> {
+    return this.simulate<number>("submission_count", [
+      this.addressArg(subject),
+    ]);
+  }
+
   /** Returns the reputation score [0, 1000] for `subject`. */
   async score(subject: string): Promise<number> {
     return this.simulate<number>("score", [this.addressArg(subject)]);
@@ -63,7 +93,7 @@ export class ReputationScoreClient extends SorobanContractClient {
     signer: SignerLike,
     oracle: string,
     subject: string,
-    signals: Omit<Signals, "updatedAt">
+    signals: SignalInput
   ): Promise<TransactionResult> {
     return this.submit(
       "submit_signals",
