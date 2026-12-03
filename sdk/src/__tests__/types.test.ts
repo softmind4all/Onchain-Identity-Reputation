@@ -5,6 +5,7 @@ describe("SDK types", () => {
     const config: StellarIdentityConfig = {
       rpcUrl: "https://soroban-testnet.stellar.org",
       networkPassphrase: "Test SDF Network ; September 2015",
+      sourceAccount: "G...",
       contracts: {
         soulboundToken: "C...",
         credentialRegistry: "C...",
