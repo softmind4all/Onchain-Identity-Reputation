@@ -104,11 +104,15 @@ Final score = Σ(signal × weight) / 100 → **range [0, 1000]**
 
 ---
 
-## Contributing
+## Documentation & Audit Reports
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/architecture.md](docs/architecture.md).
+- [docs/architecture.md](docs/architecture.md) — Protocol architecture and scoring model
+- [TESTNET_DEPLOYMENT_EVIDENCE.md](TESTNET_DEPLOYMENT_EVIDENCE.md) — Live Testnet contract IDs, WASM hashes, and E2E tx hashes
+- [SECURITY_REVIEW.md](SECURITY_REVIEW.md) — Internal engineering security review and dependency advisories
+- [TESTING.md](TESTING.md) — Automated test suite and Testnet verification matrix
+- [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) — Mainnet blockers and readiness assessment
 
-All contract functions have `TODO` comments marking the next implementation step — these are the primary contribution targets.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for contributor guidelines.
 
 ---
 
