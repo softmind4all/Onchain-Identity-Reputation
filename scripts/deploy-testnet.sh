@@ -13,106 +13,117 @@ set -euo pipefail
 : "${DEPLOYER:?set DEPLOYER to the funded deployer identity}"
 
 NETWORK="${NETWORK:-testnet}"
-ADMIN_SIGNER_ARGS=()
+ADMIN_SIGNERS=()
 if [[ -n "${ADMIN_SIGNER_1:-}" ]]; then
-  ADMIN_SIGNER_ARGS+=(--sign-with-key "$ADMIN_SIGNER_1")
+  ADMIN_SIGNERS+=("$ADMIN_SIGNER_1")
 fi
 if [[ -n "${ADMIN_SIGNER_2:-}" ]]; then
-  ADMIN_SIGNER_ARGS+=(--sign-with-key "$ADMIN_SIGNER_2")
+  ADMIN_SIGNERS+=("$ADMIN_SIGNER_2")
+fi
+if [[ ${#ADMIN_SIGNERS[@]} -eq 0 ]]; then
+  echo "set ADMIN_SIGNER_1 (and ADMIN_SIGNER_2 for multisig)" >&2
+  exit 1
+fi
+
+DEPLOYER_PK="$(stellar keys public-key "$DEPLOYER")"
+if [[ -z "$DEPLOYER_PK" ]]; then
+  echo "DEPLOYER must be a local identity" >&2
+  exit 1
 fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WASM_DIR="$ROOT/target/wasm32v1-none/release"
+IDS="$ROOT/deployments/testnet.ids"
 
 echo "Building contracts..."
 (cd "$ROOT" && stellar contract build)
 
-deploy_and_init() {
-  local name="$1" wasm="$2" init_fn="$3"
-  shift 3
-  local init_args=("$@")
-
+deploy_contract() {
+  local name="$1" wasm="$2"
   if [[ ! -f "$WASM_DIR/$wasm" ]]; then
     echo "missing WASM: $WASM_DIR/$wasm" >&2
     exit 1
   fi
 
-  echo "Deploying $name..."
+  echo "Deploying $name..." >&2
   local contract_id
   contract_id="$(
     stellar contract deploy \
       --wasm "$WASM_DIR/$wasm" \
       --source-account "$DEPLOYER" \
-      --network "$NETWORK"
+      --network "$NETWORK" | tail -n 1 | tr -d '[:space:]'
   )"
-  contract_id="$(printf '%s' "$contract_id" | tail -n 1 | tr -d '[:space:]')"
   if [[ -z "$contract_id" ]]; then
     echo "could not read $name contract id" >&2
     exit 1
   fi
-  echo "$name: $contract_id"
+  printf '%s=%s\n' "$name" "$contract_id" >> "$IDS"
+  echo "$name: $contract_id" >&2
+  printf '%s' "$contract_id"
+}
 
+init_contract() {
+  local name="$1" contract_id="$2" init_fn="$3"
+  shift 3
   echo "Initializing $name (requires admin authorization)..."
-  stellar contract invoke \
-    --id "$contract_id" \
-    --source-account "$DEPLOYER" \
-    --network "$NETWORK" \
-    "${ADMIN_SIGNER_ARGS[@]}" \
-    -- "$init_fn" "${init_args[@]}"
 
-  printf '%s=%s\n' "$name" "$contract_id" >> "$ROOT/deployments/testnet.ids"
+  local xdr
+  xdr="$(stellar contract invoke \
+    --id "$contract_id" \
+    --source-account "$ADMIN_ADDRESS" \
+    --network "$NETWORK" \
+    --build-only \
+    -- "$init_fn" "$@")"
+
+  # build-only does not attach Soroban auth entries. Simulate in root mode so
+  # the admin's require_auth entry is recorded, then sign it with the admin
+  # signer(s). The CLI accepts one --sign-with-key per invocation.
+  xdr="$(printf '%s' "$xdr" | stellar tx simulate \
+    --source-account "$ADMIN_ADDRESS" \
+    --network "$NETWORK" \
+    --auth-mode root)"
+
+  local signed_pks=" "
+  local key pk
+  for key in "${ADMIN_SIGNERS[@]}"; do
+    pk="$(stellar keys public-key "$key")"
+    if [[ "$signed_pks" == *" $pk "* ]]; then
+      continue
+    fi
+    xdr="$(printf '%s' "$xdr" | stellar tx sign \
+      --network "$NETWORK" --sign-with-key "$key" --auto-sign)"
+    signed_pks+="$pk "
+  done
+
+  printf '%s' "$xdr" | stellar tx send --network "$NETWORK"
   echo
 }
 
 mkdir -p "$ROOT/deployments"
-: > "$ROOT/deployments/testnet.ids"
+: > "$IDS"
 
-deploy_and_init \
-  "soulbound-token" "soulbound_token.wasm" "initialize" \
-  --admin "$ADMIN_ADDRESS"
+SB_ID="$(deploy_contract "soulbound-token" "soulbound_token.wasm")"
+init_contract "soulbound-token" "$SB_ID" "initialize" --admin "$ADMIN_ADDRESS"
 
-deploy_and_init \
-  "credential-registry" "credential_registry.wasm" "initialize" \
-  --admin "$ADMIN_ADDRESS"
+CR_ID="$(deploy_contract "credential-registry" "credential_registry.wasm")"
+init_contract "credential-registry" "$CR_ID" "initialize" --admin "$ADMIN_ADDRESS"
 
-deploy_and_init \
-  "reputation-score" "reputation_score.wasm" "initialize" \
-  --admin "$ADMIN_ADDRESS"
+REP_ID="$(deploy_contract "reputation-score" "reputation_score.wasm")"
+init_contract "reputation-score" "$REP_ID" "initialize" --admin "$ADMIN_ADDRESS"
 
-deploy_and_init \
-  "identity-aggregator" "identity_aggregator.wasm" "initialize" \
-  --admin "$ADMIN_ADDRESS"
+AGG_ID="$(deploy_contract "identity-aggregator" "identity_aggregator.wasm")"
+init_contract "identity-aggregator" "$AGG_ID" "initialize" \
+  --admin "$ADMIN_ADDRESS" \
+  --soulbound_contract "$SB_ID" \
+  --credential_contract "$CR_ID" \
+  --reputation_contract "$REP_ID"
 
-echo "Configuring aggregator contract pointers..."
-stellar contract invoke \
-  --id "$(grep '^identity-aggregator=' "$ROOT/deployments/testnet.ids" | cut -d= -f2)" \
-  --source-account "$DEPLOYER" \
-  --network "$NETWORK" \
-  "${ADMIN_SIGNER_ARGS[@]}" \
-  -- set_soulbound \
-  --soulbound "$(grep '^soulbound-token=' "$ROOT/deployments/testnet.ids" | cut -d= -f2)"
-
-stellar contract invoke \
-  --id "$(grep '^identity-aggregator=' "$ROOT/deployments/testnet.ids" | cut -d= -f2)" \
-  --source-account "$DEPLOYER" \
-  --network "$NETWORK" \
-  "${ADMIN_SIGNER_ARGS[@]}" \
-  -- set_credential_registry \
-  --credential_registry "$(grep '^credential-registry=' "$ROOT/deployments/testnet.ids" | cut -d= -f2)"
-
-stellar contract invoke \
-  --id "$(grep '^identity-aggregator=' "$ROOT/deployments/testnet.ids" | cut -d= -f2)" \
-  --source-account "$DEPLOYER" \
-  --network "$NETWORK" \
-  "${ADMIN_SIGNER_ARGS[@]}" \
-  -- set_reputation \
-  --reputation "$(grep '^reputation-score=' "$ROOT/deployments/testnet.ids" | cut -d= -f2)"
-
-echo
 echo "Done. Contract IDs:"
-cat "$ROOT/deployments/testnet.ids"
+cat "$IDS"
 echo
-echo "Run the oracle separately. Configure at least two independent oracle"
-echo "operators and set the quorum:"
-echo "  stellar contract invoke --id \$REPUTATION_ID --source-account \$ADMIN \\"
+echo "Admin: $ADMIN_ADDRESS"
+echo
+echo "Run at least two independent oracle operators, then set the quorum with"
+echo "the same build -> simulate -> sign -> send flow:"
+echo "  stellar contract invoke --id $REP_ID --source-account \$ADMIN \\"
 echo "    --network $NETWORK -- set_min_oracles --min_oracles 2"
