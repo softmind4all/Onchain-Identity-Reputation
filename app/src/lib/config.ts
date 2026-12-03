@@ -1,14 +1,6 @@
-// Inline config type — mirrors StellarIdentityConfig from the SDK
-export interface StellarIdentityConfig {
-  rpcUrl: string;
-  networkPassphrase: string;
-  contracts: {
-    soulboundToken: string;
-    credentialRegistry: string;
-    reputationScore: string;
-    identityAggregator: string;
-  };
-}
+import type { StellarIdentityConfig } from "@stellar-identity/sdk";
+
+export type { StellarIdentityConfig };
 
 /**
  * Returns the SDK config for the current environment.
@@ -27,4 +19,13 @@ export function getSdkConfig(): StellarIdentityConfig {
       identityAggregator: process.env.NEXT_PUBLIC_AGGREGATOR_CONTRACT ?? "",
     },
   };
+}
+
+export function hasConfiguredContracts(config: StellarIdentityConfig): boolean {
+  return Boolean(
+    config.contracts.soulboundToken &&
+      config.contracts.credentialRegistry &&
+      config.contracts.reputationScore &&
+      config.contracts.identityAggregator
+  );
 }
