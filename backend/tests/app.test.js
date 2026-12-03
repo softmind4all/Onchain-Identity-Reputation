@@ -1,23 +1,48 @@
 import request from "supertest";
 import { jest } from "@jest/globals";
 
-// Mock horizon module before importing app
 jest.unstable_mockModule("../src/horizon.js", () => ({
   fetchAccount: jest.fn(),
   fetchTransactions: jest.fn(),
   fetchOperations: jest.fn(),
+  fetchFirstTransactionTime: jest.fn(),
 }));
 
-const { app } = await import("../src/app.js");
-const { fetchAccount, fetchTransactions, fetchOperations } = await import("../src/horizon.js");
+jest.unstable_mockModule("../src/soroban.js", () => ({
+  readCredentialCount: jest.fn(),
+  submitSignals: jest.fn(),
+  addIssuer: jest.fn(),
+  removeIssuer: jest.fn(),
+  addOracle: jest.fn(),
+  removeOracle: jest.fn(),
+}));
 
-const VALID_ADDRESS = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
+process.env.ORACLE_API_KEY = "oracle-test-key";
+process.env.ADMIN_API_KEY = "admin-test-key";
+
+const { app } = await import("../src/app.js");
+const horizon = await import("../src/horizon.js");
+const soroban = await import("../src/soroban.js");
+
+const VALID_ADDRESS =
+  "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
+
+const daysAgo = (days) =>
+  new Date(Date.now() - 86_400_000 * days).toISOString();
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  horizon.fetchFirstTransactionTime.mockResolvedValue(daysAgo(100));
+  soroban.readCredentialCount.mockResolvedValue(0);
+});
 
 describe("GET /health", () => {
-  it("returns ok", async () => {
+  it("returns ok and readiness flags", async () => {
     const res = await request(app).get("/health");
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("ok");
+    expect(res.body.oracleSubmission).toBe(false);
+    expect(res.body.issuerManagement).toBe(false);
   });
 });
 
@@ -28,25 +53,137 @@ describe("GET /signals/:address", () => {
   });
 
   it("returns 404 when account not found", async () => {
-    fetchAccount.mockResolvedValue(null);
-    fetchTransactions.mockResolvedValue([]);
-    fetchOperations.mockResolvedValue([]);
+    horizon.fetchAccount.mockResolvedValue(null);
+    horizon.fetchTransactions.mockResolvedValue([]);
+    horizon.fetchOperations.mockResolvedValue([]);
     const res = await request(app).get(`/signals/${VALID_ADDRESS}`);
     expect(res.status).toBe(404);
   });
 
-  it("returns signals for a valid account", async () => {
-    fetchAccount.mockResolvedValue({ last_modified_time: new Date(Date.now() - 86_400_000 * 100).toISOString() });
-    fetchTransactions.mockResolvedValue(new Array(50).fill({}));
-    fetchOperations.mockResolvedValue([
+  it("returns all five signals for a valid account", async () => {
+    horizon.fetchAccount.mockResolvedValue({
+      last_modified_time: daysAgo(100),
+    });
+    horizon.fetchTransactions.mockResolvedValue(new Array(50).fill({}));
+    horizon.fetchOperations.mockResolvedValue([
       { type: "invoke_host_function" },
       { type: "payment" },
+      { type: "manage_data", name: "gov:1" },
     ]);
+    soroban.readCredentialCount.mockResolvedValue(3);
+
     const res = await request(app).get(`/signals/${VALID_ADDRESS}`);
     expect(res.status).toBe(200);
     expect(res.body.address).toBe(VALID_ADDRESS);
-    expect(res.body.signals.txVolume).toBe(10); // 50/500 * 100
-    expect(res.body.signals.defiInteractions).toBe(1); // 1/200 * 100 = 0.5 → 1
+    expect(res.body.signals.txVolume).toBe(10); // 50/500
+    expect(res.body.signals.credentialCount).toBe(3);
+    expect(res.body.signals.governanceVotes).toBe(1);
+    expect(res.body.signals.defiInteractions).toBe(1); // 2/200
     expect(res.body.signals.accountAgeDays).toBeGreaterThan(0);
+    expect(soroban.readCredentialCount).toHaveBeenCalledWith(
+      VALID_ADDRESS
+    );
+  });
+
+  it("returns 502 when the on-chain credential read fails", async () => {
+    horizon.fetchAccount.mockResolvedValue({
+      last_modified_time: daysAgo(10),
+    });
+    horizon.fetchTransactions.mockResolvedValue([]);
+    horizon.fetchOperations.mockResolvedValue([]);
+    soroban.readCredentialCount.mockRejectedValue(
+      new Error("rpc unavailable")
+    );
+    const res = await request(app).get(`/signals/${VALID_ADDRESS}`);
+    expect(res.status).toBe(502);
+  });
+});
+
+describe("POST /signals/:address", () => {
+  it("rejects a missing API key", async () => {
+    const res = await request(app).post(`/signals/${VALID_ADDRESS}`);
+    expect(res.status).toBe(401);
+  });
+
+  it("submits signals with a valid API key", async () => {
+    horizon.fetchAccount.mockResolvedValue({
+      last_modified_time: daysAgo(100),
+    });
+    horizon.fetchTransactions.mockResolvedValue(new Array(50).fill({}));
+    horizon.fetchOperations.mockResolvedValue([
+      { type: "invoke_host_function" },
+    ]);
+    soroban.submitSignals.mockResolvedValue({
+      hash: "abc123",
+      ledger: 42,
+    });
+
+    const res = await request(app)
+      .post(`/signals/${VALID_ADDRESS}`)
+      .set("x-api-key", "oracle-test-key");
+
+    expect(res.status).toBe(200);
+    expect(res.body.transactionHash).toBe("abc123");
+    expect(res.body.signals.txVolume).toBe(10);
+    expect(soroban.submitSignals).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a submission failure as 502", async () => {
+    horizon.fetchAccount.mockResolvedValue({
+      last_modified_time: daysAgo(100),
+    });
+    horizon.fetchTransactions.mockResolvedValue([]);
+    horizon.fetchOperations.mockResolvedValue([]);
+    soroban.submitSignals.mockRejectedValue(new Error("tx failed"));
+
+    const res = await request(app)
+      .post(`/signals/${VALID_ADDRESS}`)
+      .set("x-api-key", "oracle-test-key");
+    expect(res.status).toBe(502);
+  });
+});
+
+describe("admin issuer and oracle management", () => {
+  it("rejects issuer updates without the admin key", async () => {
+    const res = await request(app)
+      .post("/issuers")
+      .send({ issuer: VALID_ADDRESS });
+    expect(res.status).toBe(401);
+  });
+
+  it("adds and removes an issuer with the admin key", async () => {
+    soroban.addIssuer.mockResolvedValue({ hash: "issuer-tx" });
+    soroban.removeIssuer.mockResolvedValue({ hash: "remove-tx" });
+
+    const add = await request(app)
+      .post("/issuers")
+      .set("x-api-key", "admin-test-key")
+      .send({ issuer: VALID_ADDRESS });
+    expect(add.status).toBe(201);
+    expect(add.body.transactionHash).toBe("issuer-tx");
+
+    const remove = await request(app)
+      .delete(`/issuers/${VALID_ADDRESS}`)
+      .set("x-api-key", "admin-test-key");
+    expect(remove.status).toBe(200);
+    expect(remove.body.transactionHash).toBe("remove-tx");
+  });
+
+  it("validates the issuer address", async () => {
+    const res = await request(app)
+      .post("/issuers")
+      .set("x-api-key", "admin-test-key")
+      .send({ issuer: "nope" });
+    expect(res.status).toBe(400);
+  });
+
+  it("adds an oracle with the admin key", async () => {
+    soroban.addOracle.mockResolvedValue({ hash: "oracle-tx" });
+    const res = await request(app)
+      .post("/oracles")
+      .set("x-api-key", "admin-test-key")
+      .send({ oracle: VALID_ADDRESS });
+    expect(res.status).toBe(201);
+    expect(res.body.transactionHash).toBe("oracle-tx");
   });
 });
