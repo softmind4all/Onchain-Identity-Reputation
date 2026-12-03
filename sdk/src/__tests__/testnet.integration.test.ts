@@ -99,16 +99,35 @@ describeE2E("Stellar Testnet identity workflow", () => {
     const credential = await credentials.get(user, credentialType);
     expect(credential?.issuer).toBe(adminAddress);
 
-    // 3. Reputation submission
+    // 3. Reputation submission. If the deployment requires a quorum, a second
+    // oracle is needed; set E2E_ORACLE_2_SECRET to exercise the median path.
+    const minOracles = await reputation.minOracles();
+    if (minOracles > 2) {
+      throw new Error(`unsupported E2E quorum size ${minOracles}`);
+    }
+    const signals = {
+      txVolume: 100,
+      credentialCount: 100,
+      governanceVotes: 0,
+      accountAgeDays: 50,
+      defiInteractions: 25,
+    };
+    evidence.minOracles = minOracles;
     evidence.submitSignals = (
-      await reputation.submitSignals(signer, adminAddress, user, {
-        txVolume: 100,
-        credentialCount: 100,
-        governanceVotes: 0,
-        accountAgeDays: 50,
-        defiInteractions: 25,
-      })
+      await reputation.submitSignals(signer, adminAddress, user, signals)
     ).hash;
+    if (minOracles > 1) {
+      const second = new KeypairSigner(
+        Keypair.fromSecret(required("E2E_ORACLE_2_SECRET"))
+      );
+      await reputation.addOracle(signer, second.publicKey());
+      evidence.submitSecondOracle = (
+        await reputation.submitSignals(second, second.publicKey(), user, signals)
+      ).hash;
+    }
+    expect(await reputation.submissionCount(user)).toBeGreaterThanOrEqual(
+      minOracles
+    );
     expect(await reputation.score(user)).toBe(662);
 
     // 4. Aggregated profile
