@@ -4,10 +4,13 @@ on:
   push:
     paths:
       - "backend/**"
+      - "sdk/**"
       - ".github/workflows/backend.yml"
   pull_request:
     paths:
       - "backend/**"
+      - "sdk/**"
+      - ".github/workflows/backend.yml"
 
 jobs:
   test:
@@ -23,6 +26,12 @@ jobs:
           node-version: "20"
           cache: "npm"
           cache-dependency-path: backend/package-lock.json
+
+      - name: Build local SDK
+        working-directory: sdk
+        run: |
+          npm ci
+          npm run build
 
       - run: npm ci
 

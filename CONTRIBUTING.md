@@ -5,42 +5,67 @@ Thank you for your interest in contributing to Stellar Onchain Identity & Reputa
 ## Project Structure
 
 ```
-contracts/          Soroban smart contracts (Rust)
-  soulbound-token/  Non-transferable identity token
-  credential-registry/ Verifiable credential issuance & verification
-  reputation-score/ Weighted scoring engine
-  identity-aggregator/ Unified profile API (cross-contract)
-  shared/           Shared constants and error codes
+contracts/            Soroban smart contracts (Rust)
+  soulbound-token/    Non-transferable identity token
+  credential-registry/ Credential issuance, verification, revocation
+  reputation-score/   Oracle-fed weighted scoring
+  identity-aggregator/ Cross-contract profile API
+  shared/             Reserved shared constants (currently unused)
 
-sdk/                TypeScript SDK for dApp integration
-app/                Next.js reference frontend
-docs/               Architecture and contributor guides
+sdk/                  TypeScript SDK for dApp integration
+backend/              Oracle REST service
+app/                  Next.js reference frontend
+docs/                 Architecture, audit, Testnet evidence
 ```
 
 ## Getting Started
 
 ### Prerequisites
 
-- Rust + `wasm32-unknown-unknown` target: `rustup target add wasm32-unknown-unknown`
-- Stellar CLI: `cargo install --locked stellar-cli`
+- Rust + targets: `rustup target add wasm32-unknown-unknown wasm32v1-none`
+- Rust components: `rustup component add rustfmt clippy`
+- Stellar CLI: `cargo install --locked stellar-cli` (or a release binary)
 - Node.js 20+
 
-### Build contracts
+### Verify the contracts
 
 ```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
 stellar contract build
 ```
 
-### Run contract tests
+### Verify the SDK
 
 ```bash
-cargo test
+cd sdk
+npm ci
+npm run build
+npm test
 ```
 
-### Run the frontend
+The Testnet integration test is skipped by default. It runs only with
+`STELLAR_IDENTITY_E2E=1` and deployed contract IDs. See
+[`docs/testnet-deployment.md`](docs/testnet-deployment.md).
+
+### Verify the backend
 
 ```bash
-cd app && npm install && npm run dev
+cd sdk && npm ci && npm run build
+cd ../backend
+npm ci
+npm test
+```
+
+### Verify the frontend
+
+```bash
+cd sdk && npm ci && npm run build
+cd ../app
+npm ci
+npm test
+npm run build
 ```
 
 ## How to Contribute
@@ -49,21 +74,41 @@ cd app && npm install && npm run dev
 2. Comment on the issue to claim it before starting work.
 3. Fork the repo and create a branch: `git checkout -b feat/your-feature`.
 4. Write code and tests. Every contract function must have at least one test.
-5. Open a pull request against `main`. Fill in the PR template.
+5. Run the relevant checks above before opening a PR.
+6. Open a pull request against `main`. Fill in the PR template.
 
 ## Contract Contribution Guidelines
 
 - Each contract function must have a doc comment explaining its purpose.
 - All new functions must include at least one `#[test]`.
 - Do not remove existing tests.
-- Keep `no_std` — do not add `std` dependencies to contracts.
+- Keep `no_std` — do not add `std` dependencies to contract logic.
+- Bump TTL on new persistent or instance state.
+- Require authorization for every privileged write.
+- Do not change the scoring weights or range without updating
+  [`docs/architecture.md`](docs/architecture.md) and the SDK tests.
 
 ## SDK Contribution Guidelines
 
-- Implement the `TODO` stubs in `sdk/src/` using `@stellar/stellar-sdk`.
-- Each client method should handle simulation + submission in one call.
-- Export any new public types from `sdk/src/index.ts`.
+- Use the typed clients; do not duplicate transaction-building or RPC logic.
+- Read calls must simulate; write calls must prepare, sign, submit, and confirm.
+- Keep contract value conversion in `sdk/src/convert.ts`.
+- Add a unit test for every conversion or signer change.
+- Run `npm run build && npm test` from `sdk/`.
+
+## Security and Privacy
+
+- Never commit secret keys, seed phrases, or `.env` files.
+- Do not deploy to Mainnet.
+- Report security issues privately to the maintainers.
+- Do not claim an independent audit has occurred.
+- Preserve the documented oracle and admin trust assumptions.
 
 ## Code of Conduct
 
 Be respectful. Constructive feedback only. See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+
+## License
+
+By contributing, you agree that your contributions are licensed under the MIT
+License in [LICENSE](LICENSE).
