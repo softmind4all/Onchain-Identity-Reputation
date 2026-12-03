@@ -4,10 +4,13 @@ on:
   push:
     paths:
       - "app/**"
+      - "sdk/**"
       - ".github/workflows/frontend.yml"
   pull_request:
     paths:
       - "app/**"
+      - "sdk/**"
+      - ".github/workflows/frontend.yml"
 
 jobs:
   test:
@@ -23,6 +26,12 @@ jobs:
           node-version: "20"
           cache: "npm"
           cache-dependency-path: app/package-lock.json
+
+      - name: Build local SDK
+        working-directory: sdk
+        run: |
+          npm ci
+          npm run build
 
       - run: npm ci
 

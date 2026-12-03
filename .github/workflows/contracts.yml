@@ -5,11 +5,14 @@ on:
     paths:
       - "contracts/**"
       - "Cargo.toml"
+      - "Cargo.lock"
       - ".github/workflows/contracts.yml"
   pull_request:
     paths:
       - "contracts/**"
       - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/contracts.yml"
 
 jobs:
   test:
@@ -20,7 +23,8 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: wasm32-unknown-unknown
+          targets: wasm32-unknown-unknown, wasm32v1-none
+          components: rustfmt, clippy
 
       - name: Cache cargo
         uses: actions/cache@v4
@@ -29,7 +33,16 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
 
-      - name: Run tests
+      - name: Formatting
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Tests
         run: cargo test --workspace
+
+      - name: WASM release build
+        run: cargo build --workspace --target wasm32v1-none --release

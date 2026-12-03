@@ -2,69 +2,143 @@
 
 ## Overview
 
-The system is composed of four Soroban smart contracts and a TypeScript SDK.
+The system is composed of four Soroban contracts, a TypeScript SDK, an oracle
+service, and a Next.js reference frontend.
 
-```
+```text
 ┌─────────────────────────────────────────────────────┐
-│                   dApp / Frontend                   │
-│              (Next.js + @stellar-identity/sdk)      │
+│                Next.js + Freighter                  │
+│         (profile, registration, issuance)           │
 └────────────────────────┬────────────────────────────┘
-                         │
+                         │  @stellar-identity/sdk
               ┌──────────▼──────────┐
-              │  identity-aggregator │  ← single entry point
+              │  identity-aggregator │  ← single read entry point
               └──┬──────┬──────┬───┘
                  │      │      │
     ┌────────────▼─┐ ┌──▼──────▼──────┐ ┌──────────────────┐
-    │  soulbound-  │ │  credential-   │ │  reputation-     │
-    │  token       │ │  registry      │ │  score           │
-    └──────────────┘ └────────────────┘ └──────────────────┘
+    │  soulbound-   │ │  credential-   │ │  reputation-     │
+    │  token        │ │  registry      │ │  score           │
+    └───────────────┘ └────────────────┘ └──────────────────┘
+              ▲               ▲                    ▲
+              │               │                    │
+        admin mint      whitelisted issuer   whitelisted oracle
 ```
 
 ## Contracts
 
 ### soulbound-token
-- One token per address, permanently non-transferable
-- Admin mints; admin can revoke (fraud/abuse)
-- Stores a URI pointing to the off-chain DID document
+
+- One token per address, enforced on mint.
+- Transfer is permanently disabled (`transfer` reverts, `locked` is true).
+- Admin-only mint and revoke.
+- Stores a DID/metadata URI and issuance timestamp.
+- `has(owner)` is the non-panicking existence check used by the aggregator.
+- `initialize` requires admin authorization and is single-use.
 
 ### credential-registry
-- Whitelisted issuers publish credentials for subjects
-- Credentials have a type, content hash, and optional expiry
-- Inspired by Gitcoin Passport "stamps" and W3C Verifiable Credentials
+
+- Admin whitelists issuers (`add_issuer`, `remove_issuer`).
+- Credentials are keyed by `(subject, credential_type)`.
+- A credential stores issuer, subject, type, 32-byte content hash, issuance
+  time, and optional expiry (0 = no expiry).
+- A different whitelisted issuer cannot overwrite an existing credential; only
+  the original issuer can update it.
+- Self-issued credentials are rejected.
+- `verify` returns true only for unexpired credentials.
+- `credential_count` counts only active (unexpired) credentials.
+- `revoke` is callable by the original issuer or admin.
+- Revocation removes the credential and the subject-type index entry.
 
 ### reputation-score
-- Trusted oracles push 5 normalized signals per address
-- Score = weighted sum of signals, range [0, 1000]
-- Weights: credentials 30%, tx volume 25%, account age 15%, governance 15%, DeFi 15%
-- Inspired by Nomis Protocol's multi-metric scoring
+
+- Admin whitelists oracles.
+- An oracle submits five values, each clamped to [0, 100].
+- Weights (basis points): credentials 300, tx volume 250, account age 150,
+  governance 150, DeFi 150 (sum 1000).
+- `score` clamps the weighted result to [0, 1000].
+- Unknown subjects return 0.
+- Duplicate submissions by the same oracle replace its previous values.
+- A single trusted oracle can still choose arbitrary values; multi-oracle
+  quorum is a documented residual risk.
 
 ### identity-aggregator
-- Stores references to the three sibling contracts
-- Provides a single `profile` query for dApps
-- Extension point for ZK proof verification and delegation
 
-## Scoring Model
+- Stores sibling contract addresses (admin can rotate them).
+- `profile(subject)` cross-calls:
+  - soulbound-token `has`
+  - credential-registry `credential_count`
+  - reputation-score `score`
+- `has_token(subject)` is a quick soulbound check.
+- Interfaces are declared locally with `#[contractclient]`, so sibling crates are
+  not linked into the aggregator WASM.
 
-| Signal             | Weight | Max raw value |
-|--------------------|--------|---------------|
-| Credential count   | 30%    | 100           |
-| Transaction volume | 25%    | 100           |
-| Account age (days) | 15%    | 100           |
-| Governance votes   | 15%    | 100           |
-| DeFi interactions  | 15%    | 100           |
+### Storage and TTL
 
-Final score = Σ(signal × weight) / 100 → range [0, 1000]
+All contracts use instance storage for admin/config and persistent storage for
+per-subject state. Reads and writes bump TTL with a 100-ledger threshold and
+100,000-ledger extension. If Soroban RPC reports that entries must be restored,
+the SDK fails with an explicit restore-required error rather than reporting a
+false zero.
 
-## Off-chain Components
+### Authorization
 
-- **Oracle service** (TODO): reads Stellar Horizon API, computes signals, calls `submit_signals`
-- **Issuer service** (TODO): KYC / credential issuance backend
-- **DID documents**: stored on IPFS, URI referenced in soulbound token
+- `initialize`, `add_issuer`, `remove_issuer`, `add_oracle`, `remove_oracle`,
+  `update_contract`, `mint`, `revoke`, `issue`, and `submit_signals` call
+  `require_auth` on the expected address.
+- Admin keys are single addresses; multisig/timelock is a production blocker.
 
-## Roadmap
+## Scoring model
 
-- [ ] Implement cross-contract calls in identity-aggregator
-- [ ] Build oracle service (Node.js + Horizon API)
-- [ ] Add ZK proof hook for private credential disclosure
-- [ ] Wallet connection in frontend (Freighter)
-- [ ] Mainnet deployment scripts
+```text
+weighted = tx*250 + credentials*300 + governance*150 + account_age*150 + defi*150
+score    = min(weighted / 100, 1000)
+```
+
+Every input is clamped to [0,100] before storage. Integer division truncates;
+this is intentional and documented.
+
+## SDK
+
+`@stellar-identity/sdk` exposes four typed clients and a shared base:
+
+- Reads use `simulateTransaction` with `config.sourceAccount`; no signature is
+  required.
+- Writes build a transaction, call `prepareTransaction` (simulation + footprint +
+  resource fees), ask a signer to sign, submit, then poll `getTransaction`
+  until `SUCCESS`/`FAILED` or timeout.
+- `KeypairSigner` is for backend/scripts. `FreighterSigner` is the browser
+  adapter.
+- Contract values use snake_case; the SDK converts them to camelCase types.
+- Simulation/submission/confirmation errors throw; `get` returns null when a
+  `has` pre-check says the record does not exist.
+
+## Oracle service
+
+- Horizon reads have timeouts and bounded retries with backoff.
+- Transactions paginate up to 500; operations up to 200.
+- Account age comes from the first transaction's `created_at`, not
+  `last_modified_time`.
+- Credential count is read from the credential registry via the SDK.
+- Governance is a `manage_data` prefix proxy (`gov`/`vote`), documented as a
+  heuristic.
+- Oracle writes require `ORACLE_API_KEY` and sign with `ORACLE_SECRET`.
+- Issuer/oracle management requires `ADMIN_API_KEY` and signs with
+  `ADMIN_SECRET`.
+- GET endpoints are read-only but unauthenticated; production needs rate limits.
+
+## Frontend
+
+- Freighter connect/restore/disconnect.
+- Reads the aggregated profile and signal breakdown.
+- Admin can mint an identity; issuer can issue/revoke a credential; any user can
+  verify.
+- Every write shows pending/success/error with transaction hash and ledger.
+- The admin/issuer role is enforced by the contracts, not the UI.
+- Node-only keypair signing is currently bundled into the frontend build; a
+  browser-only SDK entry point is a follow-up.
+
+## Testnet evidence
+
+See [`testnet-deployment.md`](./testnet-deployment.md). The final workflow ran
+`mint → issue → verify → submit → profile → revoke` and produced a 662 score,
+1 active credential, then 0 after revocation.
