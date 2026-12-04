@@ -1,0 +1,142 @@
+# Production Readiness Assessment
+
+**Assessment date:** 2026-12-04
+**Verdict: NOT PRODUCTION-READY. Do not deploy to Mainnet.**
+
+The protocol is functional and verified on Stellar Testnet. It is suitable for a
+reviewed Testnet pilot, not for Mainnet value. This assessment is deliberately
+conservative: the remaining blockers are architectural and governance-related,
+not fixable by more unit tests.
+
+No Mainnet deployment has been performed. The existing Testnet contracts are
+preserved as deployed.
+
+---
+
+## 1. Scorecard
+
+| Area | State | Gate to production |
+|---|---|---|
+| Contracts | Implemented; 39 tests; clippy/fmt clean; WASM builds | Independent audit, upgrade/migration plan |
+| SDK | Implemented; 11 tests; lint/build clean | Browser-only entry point; published package review |
+| Oracle backend | Implemented; 27 tests; rate limited; authenticated writes | Shared-store limits, trusted proxy, idempotency, observability, secret manager |
+| Frontend | Implemented; 10 tests; Next 16 production build passes | CSP, network guard, role-aware UI, browser E2E |
+| Testnet | Deployed and exercised end to end | Re-run E2E against final artifacts |
+| Dependencies | 0 npm vulnerabilities in all three packages | Add `cargo audit` and CI audit gates |
+| Admin controls | Multisig runbook + scripts exercised on a separate stack | Migrate live admin to 2-of-3 + timelock |
+| Oracle decentralization | 2-of-2 median implemented | Independent operators, provenance, dispute window |
+| Independent audit | **Not performed** | Mandatory before Mainnet |
+| Monitoring / incident response | **Not implemented** | Metrics, alerts, runbooks, on-call |
+
+---
+
+## 2. What is verified
+
+- **Contracts:** `cargo fmt --check`, `cargo clippy -- -D warnings`, and
+  `cargo test --workspace` (39 tests) pass; optimized `wasm32v1-none` builds
+  succeed for all four contracts.
+- **SDK:** TypeScript build, ESLint, and 11 unit tests pass; the Testnet
+  integration test is gated and skippable.
+- **Backend:** 27 tests pass, including six explicit rate-limiter tests that
+  assert HTTP 429, quota headers, window reset, per-client isolation, and the
+  `/health` exemption. Writes require API keys and confirm on chain.
+- **Frontend:** 10 tests pass and the Next.js 16.5.0 production build succeeds
+  under Turbopack.
+- **Dependencies:** `npm audit` reports 0 vulnerabilities in `sdk`, `backend`,
+  and `app`.
+- **Live workflow:** mint → issue → verify → submit signals → profile → revoke
+  credential → revoke token, plus a 2-of-2 median quorum run, with transaction
+  hashes recorded in
+  [`TESTNET_DEPLOYMENT_EVIDENCE.md`](TESTNET_DEPLOYMENT_EVIDENCE.md).
+
+---
+
+## 3. Blocking issues
+
+### P0 — must be resolved before any Mainnet consideration
+
+1. **Independent security audit** of the four contracts, the oracle trust model,
+   and admin flows. None has been performed.
+2. **Admin key migration to multisig + timelock.** The live Testnet admin is a
+   single key. The 2-of-3 runbook and deploy scripts were exercised on a
+   separate stack only.
+3. **Oracle decentralization.** The quorum is implemented, but both operators
+   are run by this project. A compromised majority can move the median.
+4. **Contract upgrade and migration strategy.** There is none; upgrades have
+   meant redeploying and rotating aggregator references.
+
+### P1 — required for a production service
+
+5. **Backend operability:** shared-store rate limiting, trusted proxy
+   configuration, idempotency keys for submissions, structured audit logs,
+   metrics/alerts, and secret management with rotation.
+6. **Frontend hardening:** Content Security Policy, explicit Testnet/Mainnet
+   network guard, role-aware UI, and a browser-only SDK entry point that avoids
+   Node crypto in the bundle.
+7. **Rust dependency scanning** (`cargo audit`) and automated audit gates in CI.
+8. **Load, gas, and WASM size budgets**, plus a sustained soak test.
+
+### P2 — quality and maintainability
+
+9. Remove or wire in the unused `contracts/shared` crate.
+10. Add browser-level end-to-end tests; today Freighter is mocked.
+11. Enforce coverage thresholds and add a release/versioning process.
+
+---
+
+## 4. Operational readiness checklist
+
+| Item | Status |
+|---|---|
+| Reproducible build instructions | Yes — [`TESTING.md`](TESTING.md) |
+| Automated tests for every layer | Yes (see counts above) |
+| CI workflows defined | Yes; remote runs have passed on prior commits |
+| Dependency audit clean | Yes (npm); Rust not scanned |
+| Rate limiting | Yes, process-local only |
+| Request authentication | Yes; API-key gated writes |
+| Secret management | No — environment variables only |
+| Structured logging / metrics | No |
+| Alerting / on-call | No |
+| Backup / disaster recovery | No — contract state is on chain; keys are the risk |
+| Upgrade / rollback procedure | No |
+| Incident response runbook | No |
+| Independent audit | No |
+| Mainnet deployment | Not performed and not authorized |
+
+---
+
+## 5. Deployment topology notes
+
+- The backend is designed as a single oracle instance. Its rate limiter and
+  in-memory counters do not coordinate across replicas.
+- If placed behind a reverse proxy, configure Express `trust proxy` with an
+  explicit trusted address list; otherwise `req.ip` is the proxy address and
+  all clients share one quota.
+- The SDK and backend expect Soroban RPC and Horizon URLs plus contract IDs;
+  the frontend uses `NEXT_PUBLIC_*` variables. See the README for the full
+  variable list.
+- The frontend must never hold `ORACLE_SECRET` or `ADMIN_SECRET`; signing is
+  delegated to Freighter.
+
+---
+
+## 6. Go / no-go criteria for Mainnet
+
+All of the following must be true:
+
+- [ ] Independent audit completed; critical/high findings resolved or formally
+      accepted with compensating controls.
+- [ ] Live admin is a 2-of-3 (or stronger) multisig with a timelock.
+- [ ] At least three independently operated oracles with documented provenance
+      and a dispute window.
+- [ ] Tested upgrade/migration and rollback procedure.
+- [ ] Backend: shared-store rate limiting, trusted proxy config, idempotency,
+      audit logs, metrics, alerts, and a secret manager.
+- [ ] Frontend: CSP, network guard, and a browser-only SDK entry point.
+- [ ] `cargo audit` and `npm audit --audit-level=high` gates are green in CI.
+- [ ] Load and soak tests meet agreed budgets.
+- [ ] Incident response and key-compromise runbooks are rehearsed.
+- [ ] A full Testnet rehearsal of the final artifacts passes end to end.
+
+Until then, keep the project on Testnet. The Mainnet step remains explicitly out
+of scope and unauthorized.
