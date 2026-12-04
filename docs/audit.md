@@ -10,6 +10,12 @@ Testnet workflow run.
 This is an internal engineering audit. It is **not** an independent security
 audit.
 
+> **Historical snapshot.** The counts and status in this document describe the
+> state on 2026-12-03. Current test counts, live state and outstanding work are
+> tracked in [`SECURITY_REVIEW.md`](../SECURITY_REVIEW.md),
+> [`TESTING.md`](../TESTING.md) and [`PRODUCTION_READINESS.md`](../PRODUCTION_READINESS.md).
+> Do not cite this file for the current baseline.
+
 ---
 
 ## 1. Executive summary
