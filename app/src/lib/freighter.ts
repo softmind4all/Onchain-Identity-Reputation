@@ -5,7 +5,7 @@ import {
   requestAccess,
   signTransaction,
 } from "@stellar/freighter-api";
-import type { Signer } from "@stellar-identity/sdk";
+import type { Signer } from "@stellar-identity/sdk/browser";
 
 export interface WalletConnection {
   address: string;

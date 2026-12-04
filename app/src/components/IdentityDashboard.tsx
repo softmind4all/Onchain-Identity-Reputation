@@ -14,7 +14,7 @@ import {
   type IdentityProfile,
   type Signals,
   type TransactionResult,
-} from "@stellar-identity/sdk";
+} from "@stellar-identity/sdk/browser";
 import { getSdkConfig } from "@/lib/config";
 import {
   FreighterSigner,

@@ -1,4 +1,4 @@
-import type { IdentityProfile } from "@stellar-identity/sdk";
+import type { IdentityProfile } from "@stellar-identity/sdk/browser";
 
 interface Props {
   profile: IdentityProfile;
