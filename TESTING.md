@@ -73,7 +73,7 @@ npm test
 |---|---|
 | `npm run lint` | Pass (ESLint 10 flat config, 0 errors) |
 | `npm run build` | Pass (`tsc`) |
-| `npm test` | **11 passed**, 1 skipped (Testnet E2E) |
+| `npm test` | **15 passed**, 1 skipped (Testnet E2E) |
 
 The SDK Jest config transpiles `@stellar/stellar-sdk`'s ESM-only dependencies
 with Babel so the real packages are exercised rather than mocked.

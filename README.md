@@ -11,11 +11,11 @@ Soulbound tokens, verifiable credentials, and on-chain reputation combine into a
 | Layer | State |
 |---|---|
 | Soroban contracts | Implemented, 39 tests passing, clippy/fmt clean, optimized WASM |
-| TypeScript SDK | Implemented: simulation, signing, submission, confirmation, typed parsing; ESLint clean, 11 unit tests |
+| TypeScript SDK | Implemented: simulation, signing, submission, confirmation, typed parsing; browser entry point without keypair code; ESLint clean, 15 unit tests |
 | Oracle backend | Implemented: paginated Horizon pipeline, 5 signals, API-key-gated writes, rate limiting; 27 tests |
 | Next.js frontend | Next.js 16.5.0 / React 19, production build passes; 10 tests |
 | Testnet | Deployed and exercised end to end |
-| npm dependencies | **0 vulnerabilities** in SDK, backend, and frontend |
+| npm dependencies | **0 vulnerabilities** in SDK, backend, and frontend; `npm audit` and `cargo audit` CI gates added |
 | Independent audit | **Not performed** |
 | Mainnet | **Not deployed** |
 
@@ -178,6 +178,16 @@ Writes take a signer: `KeypairSigner` for services, or the frontend's
 `FreighterSigner` adapter. The SDK simulates, prepares, signs, submits, and
 polls until confirmed; it throws on simulation, submission, or ledger failure.
 
+Browsers should import the wallet-safe entry point:
+
+```ts
+import { IdentityAggregatorClient } from "@stellar-identity/sdk/browser";
+```
+
+`/browser` exports the clients, converters, and types but not `KeypairSigner`,
+so keypair-signing code stays out of the browser bundle. The root entry point
+remains the Node entry for services and scripts.
+
 The Testnet integration test is skipped unless `STELLAR_IDENTITY_E2E=1`:
 
 ```bash
@@ -280,7 +290,10 @@ Express 4.22.3).
 - [x] Multisig admin runbook and scripts
 - [x] Backend rate limiting with 429 tests
 - [x] Dependency audit and Next.js 16 / React 19 upgrade
-- [ ] Live multisig migration and timelock
+- [x] Live admin migration tooling: staged 2-of-3 with a timelock window
+- [x] `cargo audit` and `npm audit --audit-level=high` CI gates
+- [x] Browser-only SDK entry point
+- [ ] Apply the multisig migration to the live Testnet admin
 - [ ] ZK proof hook for private credential disclosure
 - [ ] Mainnet deployment (only after the above)
 

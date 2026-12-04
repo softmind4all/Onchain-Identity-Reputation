@@ -18,12 +18,12 @@ preserved as deployed.
 | Area | State | Gate to production |
 |---|---|---|
 | Contracts | Implemented; 39 tests; clippy/fmt clean; WASM builds | Independent audit, upgrade/migration plan |
-| SDK | Implemented; 11 tests; lint/build clean | Browser-only entry point; published package review |
+| SDK | Implemented; 15 tests; lint/build clean; browser entry without keypair code | Published package review |
 | Oracle backend | Implemented; 27 tests; rate limited; authenticated writes | Shared-store limits, trusted proxy, idempotency, observability, secret manager |
 | Frontend | Implemented; 10 tests; Next 16 production build passes | CSP, network guard, role-aware UI, browser E2E |
 | Testnet | Deployed and exercised end to end | Re-run E2E against final artifacts |
-| Dependencies | 0 npm vulnerabilities in all three packages | Add `cargo audit` and CI audit gates |
-| Admin controls | Multisig runbook + scripts exercised on a separate stack | Migrate live admin to 2-of-3 + timelock |
+| Dependencies | 0 npm vulnerabilities in all three packages; audit CI gates added | Green CI audit run on the default branch |
+| Admin controls | Staged 2-of-3 migration script with timelock window; runbook exercised on a separate stack | Apply it to the live admin; add an on-chain timelock controller |
 | Oracle decentralization | 2-of-2 median implemented | Independent operators, provenance, dispute window |
 | Independent audit | **Not performed** | Mandatory before Mainnet |
 | Monitoring / incident response | **Not implemented** | Metrics, alerts, runbooks, on-call |
@@ -35,7 +35,7 @@ preserved as deployed.
 - **Contracts:** `cargo fmt --check`, `cargo clippy -- -D warnings`, and
   `cargo test --workspace` (39 tests) pass; optimized `wasm32v1-none` builds
   succeed for all four contracts.
-- **SDK:** TypeScript build, ESLint, and 11 unit tests pass; the Testnet
+- **SDK:** TypeScript build, ESLint, and 15 unit tests pass; the Testnet
   integration test is gated and skippable.
 - **Backend:** 27 tests pass, including six explicit rate-limiter tests that
   assert HTTP 429, quota headers, window reset, per-client isolation, and the
@@ -43,7 +43,9 @@ preserved as deployed.
 - **Frontend:** 10 tests pass and the Next.js 16.5.0 production build succeeds
   under Turbopack.
 - **Dependencies:** `npm audit` reports 0 vulnerabilities in `sdk`, `backend`,
-  and `app`.
+  and `app`; `cargo audit` reports 2 advisories, both in the host-only
+  `soroban-env-host` test runtime with no compatible fix inside `soroban-sdk`
+  21.x (accepted and documented in [`.cargo/audit.toml`](.cargo/audit.toml)).
 - **Live workflow:** mint → issue → verify → submit signals → profile → revoke
   credential → revoke token, plus a 2-of-2 median quorum run, with transaction
   hashes recorded in
@@ -58,8 +60,11 @@ preserved as deployed.
 1. **Independent security audit** of the four contracts, the oracle trust model,
    and admin flows. None has been performed.
 2. **Admin key migration to multisig + timelock.** The live Testnet admin is a
-   single key. The 2-of-3 runbook and deploy scripts were exercised on a
-   separate stack only.
+   single key. A staged 2-of-3 migration script with a waiting window now exists
+   ([`scripts/migrate-admin-to-multisig.sh`](scripts/migrate-admin-to-multisig.sh)),
+   but it has not been applied to the live account, and Stellar account
+   multisig cannot enforce a delay on future admin calls. An on-chain timelock
+   requires a controller contract and a contract redeploy.
 3. **Oracle decentralization.** The quorum is implemented, but both operators
    are run by this project. A compromised majority can move the median.
 4. **Contract upgrade and migration strategy.** There is none; upgrades have
@@ -71,9 +76,11 @@ preserved as deployed.
    configuration, idempotency keys for submissions, structured audit logs,
    metrics/alerts, and secret management with rotation.
 6. **Frontend hardening:** Content Security Policy, explicit Testnet/Mainnet
-   network guard, role-aware UI, and a browser-only SDK entry point that avoids
-   Node crypto in the bundle.
-7. **Rust dependency scanning** (`cargo audit`) and automated audit gates in CI.
+   network guard, and role-aware UI. (The browser-only SDK entry point is now
+   in place.)
+7. **Dependency audit gates:** `cargo audit` and `npm audit --audit-level=high`
+   now run in [`.github/workflows/security.yml`](.github/workflows/security.yml);
+   confirm the first run on the default branch is green.
 8. **Load, gas, and WASM size budgets**, plus a sustained soak test.
 
 ### P2 — quality and maintainability
@@ -91,7 +98,7 @@ preserved as deployed.
 | Reproducible build instructions | Yes — [`TESTING.md`](TESTING.md) |
 | Automated tests for every layer | Yes (see counts above) |
 | CI workflows defined | Yes; remote runs have passed on prior commits |
-| Dependency audit clean | Yes (npm); Rust not scanned |
+| Dependency audit clean | Yes (npm); Rust host-only advisories accepted and documented |
 | Rate limiting | Yes, process-local only |
 | Request authentication | Yes; API-key gated writes |
 | Secret management | No — environment variables only |
@@ -132,7 +139,7 @@ All of the following must be true:
 - [ ] Tested upgrade/migration and rollback procedure.
 - [ ] Backend: shared-store rate limiting, trusted proxy config, idempotency,
       audit logs, metrics, alerts, and a secret manager.
-- [ ] Frontend: CSP, network guard, and a browser-only SDK entry point.
+- [ ] Frontend: CSP, network guard, and role-aware UI.
 - [ ] `cargo audit` and `npm audit --audit-level=high` gates are green in CI.
 - [ ] Load and soak tests meet agreed budgets.
 - [ ] Incident response and key-compromise runbooks are rehearsed.
