@@ -138,9 +138,14 @@ submission, so **scores return 0**. Sequence the migration as:
    `ADMIN_SECRET` can no longer authorize them.
 
 ```bash
-# Read-only: current thresholds, master weight, signers
-ADMIN_ADDRESS=G... SIGNER_1=G... SIGNER_2=G... SIGNER_3=G... \
-  ./scripts/migrate-admin-to-multisig.sh status
+# Read-only preflight: tools, identity, balance, signer keys, timelock state.
+# Missing values are reported, not fatal; hard requirements exit non-zero.
+ADMIN_ADDRESS=G... ADMIN_IDENTITY=live-admin \
+SIGNER_1=G... SIGNER_2=G... SIGNER_3=G... \
+  ./scripts/migrate-admin-to-multisig.sh doctor
+
+# Read-only: current thresholds, master weight, signers (ADMIN_ADDRESS only)
+ADMIN_ADDRESS=G... ./scripts/migrate-admin-to-multisig.sh status
 
 # Stage 1: grant the three signers, record the timelock start
 ADMIN_ADDRESS=G... ADMIN_IDENTITY=live-admin \
@@ -153,12 +158,14 @@ ADMIN_ADDRESS=G... ADMIN_IDENTITY=live-admin \
 SIGNER_1=G... SIGNER_2=G... SIGNER_3=G... \
   ./scripts/migrate-admin-to-multisig.sh finalize
 
-# Read-only: assert 2/2/2, master weight 0, three signers
-ADMIN_ADDRESS=G... SIGNER_1=G... SIGNER_2=G... SIGNER_3=G... \
-  ./scripts/migrate-admin-to-multisig.sh verify
+# Read-only: assert 2/2/2, master weight 0, three signers.
+# SIGNER_* are optional; without them the check asserts the count of three.
+ADMIN_ADDRESS=G... ./scripts/migrate-admin-to-multisig.sh verify
 ```
 
-The script reads public keys from the environment, prints only public data,
+`doctor`, `status` and `verify` never read a secret. Only `add-signers` and
+`finalize` need `ADMIN_IDENTITY`, a local identity holding the current master
+key. The script reads public keys from the environment, prints only public data,
 records the timelock window in the git-ignored `deployments/admin-multisig.state`,
 and refuses to finalize early or while a signer is missing.
 
