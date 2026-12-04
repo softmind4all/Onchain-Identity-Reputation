@@ -18,7 +18,7 @@ import {
   fetchTransactions,
 } from "./horizon.js";
 import { computeSignals } from "./signals.js";
-import { createRateLimiter } from "./rate-limit.js";
+import { createRateLimiter, parseTrustProxy } from "./rate-limit.js";
 import {
   addIssuer,
   addOracle,
@@ -28,8 +28,20 @@ import {
   submitSignals,
 } from "./soroban.js";
 
-export function createApp({ rateLimit } = {}) {
+export function createApp({
+  rateLimit,
+  trustProxy = process.env.TRUST_PROXY,
+  rateLimitStore = process.env.RATE_LIMIT_STORE ?? "memory",
+} = {}) {
   const app = express();
+
+  // Only trust forwarded client addresses from proxies we configure. Without
+  // this, a caller could spoof X-Forwarded-For and evade rate limiting.
+  const trustedProxies = parseTrustProxy(trustProxy);
+  if (trustedProxies !== false) {
+    app.set("trust proxy", trustedProxies);
+  }
+
   app.use(express.json({ limit: "64kb" }));
   // Throttle every endpoint except the unauthenticated liveness probe.
   app.use(rateLimit ?? createRateLimiter());
@@ -85,6 +97,7 @@ export function createApp({ rateLimit } = {}) {
       issuerManagement: Boolean(
         process.env.ADMIN_SECRET && process.env.CREDENTIAL_CONTRACT
       ),
+      rateLimitStore: rateLimitStore === "redis" ? "redis" : "memory",
     });
   });
 
