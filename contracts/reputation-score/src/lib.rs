@@ -613,4 +613,122 @@ mod tests {
         env.mock_auths(&[]);
         assert!(client.try_transfer_admin(&Address::generate(&env)).is_err());
     }
+
+    #[test]
+    fn duplicate_submission_replaces_and_counts_once() {
+        let (env, _admin, oracle, client) = setup();
+        let second = Address::generate(&env);
+        client.add_oracle(&second);
+        client.set_min_oracles(&2);
+        let user = Address::generate(&env);
+
+        client.submit_signals(&oracle, &user, &10, &0, &0, &0, &0);
+        client.submit_signals(&oracle, &user, &90, &0, &0, &0, &0);
+
+        // Resubmitting is an update, not an extra oracle vote.
+        assert_eq!(client.submission_count(&user), 1);
+        assert_eq!(client.score(&user), 0);
+        assert_eq!(client.signals(&user).tx_volume, 90);
+
+        client.submit_signals(&second, &user, &10, &0, &0, &0, &0);
+        assert_eq!(client.submission_count(&user), 2);
+        // Median of [10, 90] = 50 → 50 * 250 / 100 = 125.
+        assert_eq!(client.score(&user), 125);
+    }
+
+    #[test]
+    fn duplicate_add_oracle_does_not_duplicate_the_set() {
+        let (_env, _admin, oracle, client) = setup();
+        client.add_oracle(&oracle);
+        assert_eq!(client.oracles().len(), 1);
+    }
+
+    #[test]
+    fn removing_oracle_drops_every_submission_it_made() {
+        let (env, _admin, first, client) = setup();
+        let second = Address::generate(&env);
+        client.add_oracle(&second);
+        let subject_a = Address::generate(&env);
+        let subject_b = Address::generate(&env);
+
+        client.submit_signals(&first, &subject_a, &100, &100, &100, &100, &100);
+        client.submit_signals(&first, &subject_b, &50, &0, &0, &0, &0);
+        client.submit_signals(&second, &subject_a, &0, &0, &0, &0, &0);
+
+        client.remove_oracle(&first);
+
+        assert_eq!(client.submission_count(&subject_a), 1);
+        assert_eq!(client.signals(&subject_a).tx_volume, 0);
+        assert_eq!(client.submission_count(&subject_b), 0);
+        assert_eq!(client.score(&subject_b), 0);
+    }
+
+    #[test]
+    fn readding_an_oracle_does_not_restore_old_submissions() {
+        let (env, _admin, oracle, client) = setup();
+        let user = Address::generate(&env);
+        client.submit_signals(&oracle, &user, &100, &100, &100, &100, &100);
+        assert_eq!(client.score(&user), 1000);
+
+        client.remove_oracle(&oracle);
+        client.add_oracle(&oracle);
+
+        assert_eq!(client.submission_count(&user), 0);
+        assert_eq!(client.score(&user), 0);
+    }
+
+    #[test]
+    fn removing_an_unknown_oracle_is_safe() {
+        let (env, _admin, _oracle, client) = setup();
+        let rogue = Address::generate(&env);
+        client.remove_oracle(&rogue);
+        assert_eq!(client.oracles().len(), 1);
+        assert!(!client.is_oracle(&rogue));
+    }
+
+    #[test]
+    fn quorum_changes_control_when_a_score_exists() {
+        let (env, _admin, first, client) = setup();
+        let second = Address::generate(&env);
+        client.add_oracle(&second);
+        let user = Address::generate(&env);
+
+        client.submit_signals(&first, &user, &100, &100, &100, &100, &100);
+        assert_eq!(client.score(&user), 1000);
+
+        // Raising the quorum hides the score until a second oracle submits.
+        client.set_min_oracles(&2);
+        assert_eq!(client.score(&user), 0);
+        client.submit_signals(&second, &user, &100, &100, &100, &100, &100);
+        assert_eq!(client.score(&user), 1000);
+
+        // Lowering it exposes the existing submissions again.
+        client.set_min_oracles(&1);
+        assert_eq!(client.score(&user), 1000);
+    }
+
+    #[test]
+    fn two_colluding_oracles_cannot_move_a_five_oracle_median() {
+        let (env, _admin, first, client) = setup();
+        let second = Address::generate(&env);
+        let third = Address::generate(&env);
+        let fourth = Address::generate(&env);
+        let fifth = Address::generate(&env);
+        for oracle in [&second, &third, &fourth, &fifth] {
+            client.add_oracle(oracle);
+        }
+        client.set_min_oracles(&5);
+        let user = Address::generate(&env);
+
+        // Two colluding oracles submit the minimum, three honest oracles the max.
+        client.submit_signals(&first, &user, &0, &0, &0, &0, &0);
+        client.submit_signals(&second, &user, &0, &0, &0, &0, &0);
+        client.submit_signals(&third, &user, &100, &100, &100, &100, &100);
+        client.submit_signals(&fourth, &user, &100, &100, &100, &100, &100);
+        client.submit_signals(&fifth, &user, &100, &100, &100, &100, &100);
+
+        assert_eq!(client.submission_count(&user), 5);
+        assert_eq!(client.signals(&user).tx_volume, 100);
+        assert_eq!(client.score(&user), 1000);
+    }
 }
