@@ -11,7 +11,7 @@
   "dependencies": {
     "@stellar-identity/sdk": "file:../sdk",
     "@stellar/stellar-sdk": "^17.5.0",
-    "express": "4.19.2",
+    "express": "^4.22.3",
     "node-fetch": "3.3.2"
   },
   "devDependencies": {
