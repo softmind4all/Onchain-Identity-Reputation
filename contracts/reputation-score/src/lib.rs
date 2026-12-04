@@ -108,6 +108,11 @@ impl ReputationScore {
         bump_instance(&env);
     }
 
+    /// Returns the configured admin address.
+    pub fn admin(env: Env) -> Address {
+        read_admin(&env)
+    }
+
     /// Register a trusted oracle that can submit signal data.
     pub fn add_oracle(env: Env, oracle: Address) {
         let admin = read_admin(&env);

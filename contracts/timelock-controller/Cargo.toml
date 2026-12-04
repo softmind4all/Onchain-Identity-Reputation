@@ -1,0 +1,18 @@
+[package]
+name = "timelock-controller"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+# rlib is required so sibling crates and integration tests can link the client.
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# Enabled by dependent crates in their test graph so test derives link std.
+testutils = ["soroban-sdk/testutils"]
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
