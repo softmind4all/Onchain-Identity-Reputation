@@ -89,6 +89,90 @@ without redeploying. The soulbound, credential, and aggregator contracts retain
 the admin set at initialization; account-level multisig still applies to all of
 them because the network enforces the account threshold.
 
+## Migrating the live Testnet admin (staged, time-locked)
+
+The live contracts store the admin address at initialization and enforce it with
+`admin.require_auth()`. That means migrating the admin is an **account-level**
+operation: the contracts do not change, and every privileged call keeps using
+the same admin address while the network starts requiring 2 of 3 signatures.
+
+[`scripts/migrate-admin-to-multisig.sh`](../scripts/migrate-admin-to-multisig.sh)
+does the migration in two stages with a waiting window between them, so the
+change is announced and reviewable before it becomes irreversible:
+
+1. `add-signers` adds `SIGNER_1`–`SIGNER_3` at weight 1 **and keeps the master
+   key enabled**. The account is still single-key controlled; nothing breaks if
+   the migration is abandoned here.
+2. `finalize` runs only after `TIMELOCK_SECONDS` (default 86400) have elapsed.
+   It disables the master key and sets low/medium/high thresholds to 2/2/2.
+   From then on every admin transaction needs two of the three signers.
+
+```bash
+# Read-only: current thresholds, master weight, signers
+ADMIN_ADDRESS=G... SIGNER_1=G... SIGNER_2=G... SIGNER_3=G... \
+  ./scripts/migrate-admin-to-multisig.sh status
+
+# Stage 1: grant the three signers, record the timelock start
+ADMIN_ADDRESS=G... ADMIN_IDENTITY=live-admin \
+SIGNER_1=G... SIGNER_2=G... SIGNER_3=G... \
+TIMELOCK_SECONDS=86400 \
+  ./scripts/migrate-admin-to-multisig.sh add-signers
+
+# Stage 2: after the window, disable the master key and require 2 of 3
+ADMIN_ADDRESS=G... ADMIN_IDENTITY=live-admin \
+SIGNER_1=G... SIGNER_2=G... SIGNER_3=G... \
+  ./scripts/migrate-admin-to-multisig.sh finalize
+
+# Read-only: assert 2/2/2, master weight 0, three signers
+ADMIN_ADDRESS=G... SIGNER_1=G... SIGNER_2=G... SIGNER_3=G... \
+  ./scripts/migrate-admin-to-multisig.sh verify
+```
+
+The script reads public keys from the environment, prints only public data,
+records the timelock window in the git-ignored `deployments/admin-multisig.state`,
+and refuses to finalize early or while a signer is missing.
+
+### What the timelock does and does not enforce
+
+- **Enforced on chain:** the 2-of-3 threshold. After `finalize`, any privileged
+  contract call needs two signers, because Stellar checks the admin account's
+  medium threshold.
+- **Enforced by this tooling:** the waiting window between `add-signers` and
+  `finalize`, and the safety checks before each stage. If a signer loses or a
+  step fails, the migration can be paused while the master key still works.
+- **Not enforced on chain:** a delay on *future* admin calls. Stellar account
+  multisig has no time delay, and these contracts take their admin as an
+  account address at `initialize`; `reputation-score` is the only contract with
+  `transfer_admin`, and it still takes an account address. A cryptographic
+  timelock for ongoing admin actions requires either a timelock controller
+  contract deployed as the admin (a contract address) or a contract version that
+  queues admin actions for N ledgers. Neither exists today, and deploying one
+  would mean redeploying the contracts and re-pointing the aggregator, not
+  migrating the live addresses.
+- **Operational control for daily admin calls:** until a timelock controller
+  exists, schedule admin transactions with a public notice period and have the
+  signer set refuse to sign before it. That is a policy control, not a
+  cryptographic one; state it that way in incident reports.
+
+### Live migration status
+
+The live Testnet contracts are **not yet migrated**. The script and runbook are
+ready, but applying them needs the current admin secret and the Stellar CLI,
+neither of which is available to the documentation/dependency work. Treat the
+migration as an operational task owned by the key holders:
+
+```bash
+# Before: one signer, master key controls the account
+ADMIN_ADDRESS=... ./scripts/migrate-admin-to-multisig.sh status
+
+# After: master weight 0, thresholds 2/2/2, three signers at weight 1
+ADMIN_ADDRESS=... ./scripts/migrate-admin-to-multisig.sh verify
+```
+
+Record the two stage transaction hashes and the final Horizon signer set in
+[`TESTNET_DEPLOYMENT_EVIDENCE.md`](../TESTNET_DEPLOYMENT_EVIDENCE.md) when it is
+executed.
+
 ## Operational rules
 
 - Never store signer secrets in the repository or CI logs.
