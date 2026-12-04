@@ -19,7 +19,9 @@ jest.unstable_mockModule("../src/soroban.js", () => ({
 }));
 
 const { app, createApp } = await import("../src/app.js");
-const { createRateLimiter } = await import("../src/rate-limit.js");
+const { createRateLimiter, MemoryRateLimitStore } = await import(
+  "../src/rate-limit.js"
+);
 
 const INVALID_ADDRESS = "not-an-address";
 
@@ -107,6 +109,68 @@ describe("rate limiter", () => {
       expect(res.status).toBe(200);
       expect(res.headers["ratelimit-limit"]).toBeUndefined();
     }
+  });
+
+  it("shares one quota across app instances when given a shared store", async () => {
+    const clock = { now: 1_000 };
+    const store = new MemoryRateLimitStore({ now: () => clock.now });
+    const options = {
+      store,
+      max: 2,
+      windowMs: 1_000,
+      now: () => clock.now,
+    };
+    const instanceA = createApp({ rateLimit: createRateLimiter(options) });
+    const instanceB = createApp({ rateLimit: createRateLimiter(options) });
+
+    expect(
+      (await request(instanceA).get(`/signals/${INVALID_ADDRESS}`)).status
+    ).toBe(400);
+    expect(
+      (await request(instanceB).get(`/signals/${INVALID_ADDRESS}`)).status
+    ).toBe(400);
+    expect(
+      (await request(instanceA).get(`/signals/${INVALID_ADDRESS}`)).status
+    ).toBe(429);
+  });
+
+  it("ignores X-Forwarded-For unless a proxy is trusted", async () => {
+    const instance = createApp({
+      trustProxy: false,
+      rateLimit: createRateLimiter({ max: 1, windowMs: 60_000 }),
+    });
+
+    const first = await request(instance)
+      .get(`/signals/${INVALID_ADDRESS}`)
+      .set("X-Forwarded-For", "203.0.113.1");
+    const spoofed = await request(instance)
+      .get(`/signals/${INVALID_ADDRESS}`)
+      .set("X-Forwarded-For", "198.51.100.9");
+
+    expect(first.status).toBe(400);
+    // A different forwarded address must not create a fresh quota.
+    expect(spoofed.status).toBe(429);
+  });
+
+  it("uses the forwarded client address when the proxy is trusted", async () => {
+    const instance = createApp({
+      trustProxy: "loopback",
+      rateLimit: createRateLimiter({ max: 1, windowMs: 60_000 }),
+    });
+
+    const first = await request(instance)
+      .get(`/signals/${INVALID_ADDRESS}`)
+      .set("X-Forwarded-For", "203.0.113.1");
+    const other = await request(instance)
+      .get(`/signals/${INVALID_ADDRESS}`)
+      .set("X-Forwarded-For", "198.51.100.9");
+    const sameAgain = await request(instance)
+      .get(`/signals/${INVALID_ADDRESS}`)
+      .set("X-Forwarded-For", "203.0.113.1");
+
+    expect(first.status).toBe(400);
+    expect(other.status).toBe(400);
+    expect(sameAgain.status).toBe(429);
   });
 
   it("is enabled by default on the exported app", async () => {
