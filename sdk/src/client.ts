@@ -2,7 +2,6 @@ import {
   Account,
   BASE_FEE,
   Contract,
-  Keypair,
   rpc,
   TransactionBuilder,
   nativeToScVal,
