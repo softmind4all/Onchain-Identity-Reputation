@@ -22,6 +22,27 @@ key is stored in this repository or in this document.
 | reputation-score (v3, quorum) | `CCBXVRYST7U3Z6PIAHHXGE5JNV5MGZV5BW7LYLM4CR4QJGPRHIHCJGT2` | `2c5b1c363c9d2a6d0ae08326f0ed93b3b7eadfdc03620f66f4466a11bd11b88e` | [`8ca3d321…12c29`](https://stellar.expert/explorer/testnet/tx/8ca3d321581dc322a4d81236497a463ce83656827d5bb2824a4fb2b1cc412c29) | [`ac2f3ef6…92509`](https://stellar.expert/explorer/testnet/tx/ac2f3ef646747488d2754ee0b6b1b7b9cb020520c42faacaaca91f3ac6392509) |
 | identity-aggregator | `CCSPV66AF56L6HLZI5QZ6Z2GBFDXNJXYQXKB55GTKYZUB7LLA4S574DE` | `2542c540fdf24a334608743659911b83ac5289f594e4ad0550e5359c86f03e5c` | [`c7479fc4…4cd97`](https://stellar.expert/explorer/testnet/tx/c7479fc4c5515e858db513d6fb0c5d3c4db2aecf47e9b90908ec9b8299f4cd97) | [`83d1fe6e…9434`](https://stellar.expert/explorer/testnet/tx/83d1fe6e09c7616a723246094ce4e182a84c87c58a503ea4124946361f0b9434) |
 
+## Live state re-verified (2026-12-04, read-only)
+
+Reads against the public Testnet endpoints, no transactions submitted:
+
+| Check | Result |
+|---|---|
+| Admin account `GB3OAG…MQINDY` | 1 signer (itself), master weight 1; thresholds 0/0/0 |
+| `reputation-score` `min_oracles` | `2` |
+| `reputation-score` oracles | `GB3OAG…MQINDY`, `GDOAP6DZ2UV4S3X2N6TMPAM32TCALEPQ25IOZYDDC6CJV23ORTWXLLEK` |
+| `score(profile subject)` | `637` |
+| `profile(profile subject)` | `{ hasSoulbound: false, reputationScore: 637, credentialCount: 0 }` |
+
+Two findings that the deployment table above does not show:
+
+- The admin is still a **single key**; the multisig migration has not been
+  applied.
+- **One of the two oracles is the admin account itself.** The two oracle
+  addresses are not independent operators, and the admin key can submit
+  reputation signals directly. Treat the quorum as 2-of-2 operated by this
+  project, not as independent decentralization.
+
 WASM upload transactions:
 
 - soulbound-token: `01d8c7f3e97fe56f40983136b81c9b1d96b63f3b2f4ddb7bbeb390902a7bd152`

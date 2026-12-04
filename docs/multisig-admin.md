@@ -179,6 +179,37 @@ Record the two stage transaction hashes and the final Horizon signer set in
 [`TESTNET_DEPLOYMENT_EVIDENCE.md`](../TESTNET_DEPLOYMENT_EVIDENCE.md) when it is
 executed.
 
+## Privileged-operation verification matrix
+
+After any admin change, verify each privileged entry point still authorizes the
+intended address. `require_auth` is checked against the stored admin (or the
+oracle/issuer allow-list), so a successful unauthenticated call is a failure.
+
+| Contract | Entry point | Required authorization |
+|---|---|---|
+| soulbound-token | `mint`, `revoke`, `transfer_admin` | admin |
+| credential-registry | `add_issuer`, `remove_issuer`, `transfer_admin` | admin |
+| credential-registry | `issue` | whitelisted issuer |
+| credential-registry | `revoke` | original issuer or admin |
+| reputation-score | `add_oracle`, `remove_oracle`, `set_min_oracles`, `transfer_admin` | admin |
+| reputation-score | `submit_signals` | whitelisted oracle |
+| identity-aggregator | `update_contract`, `transfer_admin` | admin |
+| timelock-controller | `schedule`, `cancel`, `update_delay`, `transfer_admin` | timelock admin (2-of-3) |
+
+Each contract has tests that reject the call with no authorization
+(`mock_auths(&[])`). On Testnet, confirm the stored admin with the `admin()`
+getter after handover; the live soulbound/credential/aggregator bytecode
+does not expose `admin()` until it is redeployed.
+
+### Rotate the oracle set when the admin key moves
+
+One live oracle is the current admin account. Moving the admin to a multisig
+account does **not** change the oracle set: the old single key would remain an
+authorized oracle and could keep submitting signals. Add the new operator
+address with `add_oracle`, verify its submissions, then `remove_oracle` the old
+admin address. Do this as its own reviewed operation; removing an oracle also
+drops all of its stored submissions.
+
 ## Operational rules
 
 - Never store signer secrets in the repository or CI logs.

@@ -45,7 +45,7 @@ Latest result:
 |---|---|
 | `cargo fmt --all -- --check` | Pass |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Pass |
-| `cargo test --workspace` | **56 passed**, 0 failed |
+| `cargo test --workspace` | **63 passed**, 0 failed |
 | `cargo build --workspace --target wasm32v1-none --release` | 5 contracts built |
 
 Test breakdown:
@@ -54,7 +54,7 @@ Test breakdown:
 |---|---|
 | `credential-registry` | 11 |
 | `identity-aggregator` | 7 |
-| `reputation-score` | 13 |
+| `reputation-score` | 20 |
 | `soulbound-token` | 11 |
 | `timelock-controller` | 14 |
 
