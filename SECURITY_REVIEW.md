@@ -20,10 +20,11 @@ invariants are enforced in code and covered by tests. The most significant risks
 remain architectural rather than code-level:
 
 1. A trusted-oracle majority can move the median reputation score.
-2. The live Testnet admin is a single key; the multisig runbook exists but has
-   not been applied to the live contracts.
-3. There is no independent audit, no timelock, and no contract upgrade/migration
-   strategy.
+2. The live Testnet admin is a single key; a staged 2-of-3 migration script now
+   exists (with a timelock window on the migration) but has not been applied to
+   the live contracts.
+3. There is no independent audit, no on-chain timelock on admin actions, and no
+   contract upgrade/migration strategy.
 4. The backend had no request rate limiting; this review adds a dependency-free
    limiter with tests, but it is process-local.
 
@@ -80,7 +81,17 @@ Carried forward from [`docs/audit.md`](docs/audit.md), with current status.
 - Live Testnet contracts use a single Testnet admin key. The 2-of-3 multisig
   runbook and scripts were exercised on a separate stack, not applied to the
   live contracts ([`docs/multisig-admin.md`](docs/multisig-admin.md)).
-- There is no timelock on admin actions.
+- [`scripts/migrate-admin-to-multisig.sh`](scripts/migrate-admin-to-multisig.sh)
+  now migrates the live admin in two stages: grant three signers at weight 1
+  while the master key still works, then, after `TIMELOCK_SECONDS`, disable the
+  master key and set thresholds to 2/2/2. It verifies each step against Horizon
+  and refuses to finalize early or with a missing signer.
+- **Timelock scope.** The delay covers the migration only. Stellar account
+  multisig has no on-chain time delay, and these contracts take an account
+  address as admin at `initialize` (only `reputation-score` has
+  `transfer_admin`), so a delay on future admin calls needs a timelock
+  controller contract deployed as admin, which means a redeploy. Treat the
+  notice period for daily admin calls as policy, not on-chain enforcement.
 - Admin/oracle secrets are supplied through environment variables; no secret is
   committed. `.env`, `.env.local`, and `deployments/` are git-ignored.
 
@@ -155,8 +166,10 @@ cover the 429 path, headers, window reset, per-client isolation, and the
   guard; the ESLint configuration rejects `any`, unused variables, and unused
   imports.
 - The frontend delegates all signing to Freighter and holds no secret material.
-- The browser bundle still pulls in Node-only keypair code through the SDK. A
-  browser-only SDK entry point remains a follow-up.
+- Browser consumers now import `@stellar-identity/sdk/browser`, which exports
+  the clients, converters, and types but not `KeypairSigner`. The app no longer
+  bundles `sdk/dist/signer.js` or the local keypair-signing path; wallets sign
+  through the existing `Signer` interface.
 - No Content Security Policy, network guard (Mainnet/Testnet), or role-aware UI
   is implemented yet.
 
@@ -187,9 +200,30 @@ Current direct versions:
 | typescript-eslint | 8.74.0 |
 | Jest | 29.7.0 |
 
-**Not covered:** Rust crate advisories were not scanned with `cargo audit`
-(tool not installed in this environment), and container/OS packages are out of
-scope. Run `cargo audit` in CI before production.
+CI now gates dependency drift: [`.github/workflows/security.yml`](.github/workflows/security.yml)
+runs `rustsec/audit-check` (the `cargo audit` advisory database check) and
+`npm audit --audit-level=high` for `sdk`, `backend`, and `app` on pushes,
+pull requests, and a weekly schedule.
+
+`cargo audit` 0.23.0 was run against `Cargo.lock` (184 crates): 2 warnings and
+2 vulnerabilities, all transitively from `soroban-env-host`, the native
+host/test runtime that is **not** compiled into the `wasm32v1-none` contract
+artifacts.
+
+| Advisory | Crate | Path | Disposition |
+|---|---|---|---|
+| RUSTSEC-2026-0387 | `crypto-bigint 0.5.5` | `soroban-env-host → k256/p256 → elliptic-curve` | Accepted, documented ignore |
+| RUSTSEC-2026-0620 | `curve25519-dalek 4.1.3` | `soroban-env-host → ed25519-dalek` | Accepted, documented ignore |
+
+Both need semver-incompatible upgrades inside `soroban-env-host`; `soroban-sdk`
+21.7.7 still pins `soroban-env-host =21.2.1`, and the next fix lands in a
+breaking `soroban-sdk` major that changes the contract ABI and requires a
+redeploy. The ignores live in [`.cargo/audit.toml`](.cargo/audit.toml) with
+that rationale and must be re-checked on every SDK upgrade. The gate still
+fails on any other advisory. Two unmaintained-crate warnings (`chrono`, `paste`)
+are in the same host-only chain and do not fail the audit.
+
+**Not covered:** container and OS packages remain out of scope.
 
 ---
 
@@ -211,7 +245,8 @@ scope. Run `cargo audit` in CI before production.
 Ordered by priority:
 
 1. **No independent security audit** (blocking for Mainnet).
-2. **Live admin is a single key**; no timelock; multisig not migrated.
+2. **Live admin is a single key**; the staged 2-of-3 migration is implemented
+   but not applied, and no on-chain timelock exists for admin actions.
 3. **Oracle decentralization incomplete**: both quorum operators are run by this
    project; no dispute window or per-oracle reputation.
 4. **No contract upgrade/migration strategy.**
@@ -227,10 +262,10 @@ Ordered by priority:
 ## 9. Recommended next steps
 
 1. Commission an independent audit of contracts, oracle trust, and admin flows.
-2. Migrate the live admin to 2-of-3 multisig and add a timelock.
+2. Execute the staged 2-of-3 migration against the live admin; design a
+   timelock controller contract for a future contract version.
 3. Add independent oracle operators, provenance, and a dispute window.
 4. Define and test an upgrade/migration process.
 5. Harden backend operations: shared-store rate limiting, trusted proxy config,
    idempotency keys, structured audit logs, metrics, and a secret manager.
-6. Add `cargo audit` and `npm audit --audit-level=high` to CI.
-7. Add a CSP and a network guard to the frontend.
+6. Add a CSP and a network guard to the frontend.

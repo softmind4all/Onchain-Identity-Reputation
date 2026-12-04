@@ -182,8 +182,14 @@ initialized a fresh four-contract stack using that multisig admin as the
 initialization source. See [`docs/multisig-admin.md`](docs/multisig-admin.md).
 
 The live Testnet contracts listed above are still controlled by the single
-Testnet admin key; the multisig run was a separate stack. Migrating the live
-deployment to multisig remains an open item.
+Testnet admin key; the multisig run was a separate stack.
+
+[`scripts/migrate-admin-to-multisig.sh`](scripts/migrate-admin-to-multisig.sh)
+implements the live migration in two stages: add three signers while the master
+key still works, then disable the master key and set 2/2/2 after
+`TIMELOCK_SECONDS`. It has **not been executed against the live admin** — that
+needs the current admin secret and the Stellar CLI. When it runs, record both
+stage transaction hashes and the final Horizon signer set here.
 
 ---
 
