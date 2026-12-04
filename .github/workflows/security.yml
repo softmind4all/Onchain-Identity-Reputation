@@ -20,9 +20,11 @@ on:
     - cron: "0 6 * * 1"
   workflow_dispatch:
 
-# Scheduled runs report advisories as issues; push/PR runs fail the check.
+# `audit-check` publishes a check run for push/PR results (checks: write) and
+# opens an issue when a scheduled run finds advisories (issues: write).
 permissions:
   contents: read
+  checks: write
   issues: write
 
 jobs:
