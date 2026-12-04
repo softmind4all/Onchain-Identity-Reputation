@@ -10,10 +10,10 @@ Soulbound tokens, verifiable credentials, and on-chain reputation combine into a
 
 | Layer | State |
 |---|---|
-| Soroban contracts | Implemented, 39 tests passing, clippy/fmt clean, optimized WASM |
+| Soroban contracts | Implemented, 56 tests passing, clippy/fmt clean, optimized WASM (timelock included) |
 | TypeScript SDK | Implemented: simulation, signing, submission, confirmation, typed parsing; browser entry point without keypair code; ESLint clean, 15 unit tests |
-| Oracle backend | Implemented: paginated Horizon pipeline, 5 signals, API-key-gated writes, rate limiting; 27 tests |
-| Next.js frontend | Next.js 16.5.0 / React 19, production build passes; 10 tests |
+| Oracle backend | Implemented: paginated Horizon pipeline, 5 signals, API-key-gated writes, shared-store rate limiting; 38 tests |
+| Next.js frontend | Next.js 16.5.0 / React 19, production build passes; nonce CSP + network guard; 25 tests |
 | Testnet | Deployed and exercised end to end |
 | npm dependencies | **0 vulnerabilities** in SDK, backend, and frontend; `npm audit` and `cargo audit` CI gates added |
 | Independent audit | **Not performed** |
@@ -40,6 +40,7 @@ Soulbound tokens, verifiable credentials, and on-chain reputation combine into a
 | Credentials | `credential-registry` | Issue, verify, and revoke W3C-style credentials |
 | Reputation | `reputation-score` | Weighted score [0–1000] from 5 oracle signals |
 | Aggregation | `identity-aggregator` | One query returns token status + credentials + score |
+| Governance | `timelock-controller` | Delays and queues admin calls; intended admin of the above |
 
 ### Identity → reputation workflow
 
@@ -59,6 +60,7 @@ Soulbound tokens, verifiable credentials, and on-chain reputation combine into a
 | credential-registry | `CD6THEE2K3D7ZTALPWV64YQW7CGEYR5XI5GQVUWCGWHTJWX4YRN7PJ7V` |
 | reputation-score (v3, quorum) | `CCBXVRYST7U3Z6PIAHHXGE5JNV5MGZV5BW7LYLM4CR4QJGPRHIHCJGT2` |
 | identity-aggregator | `CCSPV66AF56L6HLZI5QZ6Z2GBFDXNJXYQXKB55GTKYZUB7LLA4S574DE` |
+| timelock-controller | **not deployed** — see [`docs/timelock-controller.md`](docs/timelock-controller.md) |
 
 The current quorum deployment produced:
 
@@ -87,6 +89,7 @@ contracts/
   credential-registry/    Credential issuance, verification, revocation
   reputation-score/       Oracle-fed weighted scoring
   identity-aggregator/    Cross-contract profile query
+  timelock-controller/    Delayed admin execution (not deployed)
   shared/                 Reserved shared constants (currently unused)
 sdk/                      TypeScript SDK (@stellar-identity/sdk)
 backend/                  Oracle REST service
@@ -225,10 +228,17 @@ Every route except `/health` is rate limited per client IP with a fixed window:
 |---|---|---|
 | `RATE_LIMIT_WINDOW_MS` | `60000` | Window length in milliseconds |
 | `RATE_LIMIT_MAX` | `120` | Requests per window per client |
+| `RATE_LIMIT_STORE` | `memory` | `memory` (per process) or `redis` (shared) |
+| `REDIS_URL` | — | Required when `RATE_LIMIT_STORE=redis` |
+| `TRUST_PROXY` | `false` | Trusted proxies: hop count, `loopback`, or CIDR list |
 
-Over-quota requests return **HTTP 429** with `Retry-After`. The limiter is
-in-memory and per process; configure Express `trust proxy` before running
-behind a reverse proxy. See [`SECURITY_REVIEW.md`](SECURITY_REVIEW.md).
+Over-quota requests return **HTTP 429** with `Retry-After`. Run more than one
+replica with `RATE_LIMIT_STORE=redis` so they share one budget; startup fails if
+Redis is unreachable rather than silently enforcing per-instance quotas.
+`TRUST_PROXY` is off by default, so `X-Forwarded-For` cannot be spoofed to evade
+the limiter. Set it to the exact hops you operate (for example
+`TRUST_PROXY=loopback` or `TRUST_PROXY=10.0.0.0/8,172.16.0.0/12`). See
+[`SECURITY_REVIEW.md`](SECURITY_REVIEW.md).
 
 Other backend variables: `HORIZON_URL`, `HORIZON_TIMEOUT_MS`, `HORIZON_RETRIES`,
 `SOROBAN_RPC_URL`, `NETWORK_PASSPHRASE`, `STELLAR_SOURCE_ACCOUNT`, and the four

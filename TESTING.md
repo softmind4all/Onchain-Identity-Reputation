@@ -45,17 +45,18 @@ Latest result:
 |---|---|
 | `cargo fmt --all -- --check` | Pass |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Pass |
-| `cargo test --workspace` | **39 passed**, 0 failed |
-| `cargo build --workspace --target wasm32v1-none --release` | 4 contracts built |
+| `cargo test --workspace` | **56 passed**, 0 failed |
+| `cargo build --workspace --target wasm32v1-none --release` | 5 contracts built |
 
 Test breakdown:
 
 | Crate | Tests |
 |---|---|
-| `credential-registry` | 10 |
-| `identity-aggregator` | 6 |
+| `credential-registry` | 11 |
+| `identity-aggregator` | 7 |
 | `reputation-score` | 13 |
-| `soulbound-token` | 10 |
+| `soulbound-token` | 11 |
+| `timelock-controller` | 14 |
 
 ---
 
@@ -110,12 +111,13 @@ npm ci
 npm test
 ```
 
-Latest result: **27 passed**, 0 failed, across 4 suites:
+Latest result: **38 passed**, 0 failed, across 5 suites:
 
 | Suite | Coverage |
 |---|---|
-| `tests/app.test.js` | 21 tests: health, signals, auth, issuer/oracle management, error paths |
-| `tests/rate-limit.test.js` | 6 tests: quota enforcement, HTTP 429, headers, window reset, per-client isolation, `/health` exemption |
+| `tests/app.test.js` | Health, signals, auth, issuer/oracle management, error paths |
+| `tests/rate-limit.test.js` | Quota enforcement, HTTP 429, headers, window reset, per-client isolation, shared store across instances, trusted-proxy behavior, `/health` exemption |
+| `tests/rate-limit-store.test.js` | Memory store windows, Redis store keys/expiry, `TRUST_PROXY` parsing |
 | `tests/horizon.test.js` | Horizon pagination/retry behavior |
 | `tests/signals.test.js` | Signal normalization and the five-signal model |
 
@@ -127,11 +129,20 @@ The API throttles every route except `/health`:
 |---|---|
 | `RATE_LIMIT_WINDOW_MS` | `60000` |
 | `RATE_LIMIT_MAX` | `120` |
+| `RATE_LIMIT_STORE` | `memory` (`memory` or `redis`) |
+| `REDIS_URL` | — (required for `redis`) |
+| `TRUST_PROXY` | `false` |
 
 Exceeding the quota returns **HTTP 429** with `Retry-After` and
-`{ "error": "rate limit exceeded", "retryAfterSeconds": N }`. See
-[`SECURITY_REVIEW.md`](SECURITY_REVIEW.md) for the process-local limitation and
-the proxy (`trust proxy`) caveat.
+`{ "error": "rate limit exceeded", "retryAfterSeconds": N }`.
+
+With `RATE_LIMIT_STORE=memory` each process enforces its own quota; use
+`redis` when running more than one replica. Startup fails if the Redis store is
+unreachable, rather than silently falling back to per-instance limits.
+`TRUST_PROXY` is off by default so `X-Forwarded-For` cannot be spoofed; set it
+to the hop count or CIDRs of the proxies you operate. Store outages fail open
+(requests are allowed and the error is logged) so Redis cannot take the API
+down.
 
 ---
 
@@ -147,8 +158,12 @@ npm run build
 
 | Check | Result |
 |---|---|
-| `npm test` | **10 passed**, 3 suites |
+| `npm test` | **25 passed**, 5 suites |
 | `npm run build` | Pass (Next.js 16.5.0, Turbopack) |
+
+The suite covers the shared components plus the network guard
+(`__tests__/network.test.ts`) and the CSP builder (`__tests__/csp.test.ts`).
+`next build` also type-checks `src/proxy.ts`, which emits the CSP and nonce.
 
 `next.config.js` sets `turbopack.root` to the repository root so Turbopack can
 resolve the `file:../sdk` symlink, which points outside `app/`. Without it, the
@@ -203,4 +218,7 @@ CI pins Node 20; local runs here used Node 24. Both satisfy Next.js 16's
 - No load, gas, or size-budget benchmarks.
 - No coverage thresholds enforced.
 - The Testnet E2E test is manual and was not run in this pass.
-- Rust dependencies are not scanned by `cargo audit` yet.
+- `cargo audit` runs in CI; two advisories in `soroban-env-host`'s native-only
+dependency tree are documented ignores in `.cargo/audit.toml`.
+- The timelock controller is not deployed and the live admin migration has not
+  been executed (no admin keys or Stellar CLI in the build environment).

@@ -191,6 +191,24 @@ key still works, then disable the master key and set 2/2/2 after
 needs the current admin secret and the Stellar CLI. When it runs, record both
 stage transaction hashes and the final Horizon signer set here.
 
+## Timelock controller (not deployed)
+
+[`contracts/timelock-controller`](contracts/timelock-controller) is implemented
+and tested (14 tests, including a cross-contract test that proves the contract
+address satisfies a target's `admin.require_auth()`). It has **not been
+deployed** and no live contract has been handed over to it.
+
+[`scripts/migrate-to-timelock.sh`](scripts/migrate-to-timelock.sh) implements
+the deploy, handover, schedule, execute, cancel and verify stages.
+[`docs/timelock-controller.md`](docs/timelock-controller.md) contains the
+redeploy and state-migration plan. When it runs, record here:
+
+- timelock contract id, deploy and `initialize` transaction hashes;
+- each `transfer_admin` handover hash and the contract it applies to;
+- the state export checksum and ledger range;
+- every scheduled operation id, target/function, and `execute` hash;
+- the final `migrate-to-timelock.sh verify` output.
+
 ---
 
 ## Reproduce
@@ -235,6 +253,8 @@ runs need no network access or secrets.
 - These are **Testnet** contracts. Nothing here is a Mainnet deployment.
 - The contracts have not had an independent security audit.
 - The live Testnet admin is still a single key; the multisig stack is separate.
+- The timelock controller is implemented but not deployed, so no live admin
+  action currently has an on-chain delay.
 - The two oracles in the quorum run were operated from this project; this is
   not yet independent oracle decentralization.
 - WASM hashes above are from the 2026-12-03 deployment and are not re-derived by
