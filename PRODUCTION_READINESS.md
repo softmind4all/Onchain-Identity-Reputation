@@ -17,7 +17,7 @@ preserved as deployed.
 
 | Area | State | Gate to production |
 |---|---|---|
-| Contracts | Implemented; 56 tests; clippy/fmt clean; WASM builds including timelock | Independent audit, upgrade/migration plan |
+| Contracts | Implemented; 63 tests; clippy/fmt clean; WASM builds including timelock | Independent audit, upgrade/migration plan |
 | SDK | Implemented; 15 tests; lint/build clean; browser entry without keypair code | Published package review |
 | Oracle backend | Implemented; 38 tests; shared-store rate limiting + `TRUST_PROXY`; authenticated writes | Run Redis, idempotency, observability, secret manager |
 | Frontend | Implemented; 25 tests; nonce CSP; Testnet/Mainnet guard; production build passes | Role-aware UI, browser E2E |
@@ -33,7 +33,7 @@ preserved as deployed.
 ## 2. What is verified
 
 - **Contracts:** `cargo fmt --check`, `cargo clippy -- -D warnings`, and
-  `cargo test --workspace` (56 tests) pass; optimized `wasm32v1-none` builds
+  `cargo test --workspace` (63 tests) pass; optimized `wasm32v1-none` builds
   succeed for all five contracts, including the timelock controller.
 - **SDK:** TypeScript build, ESLint, and 15 unit tests pass; the Testnet
   integration test is gated and skippable.

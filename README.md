@@ -10,7 +10,7 @@ Soulbound tokens, verifiable credentials, and on-chain reputation combine into a
 
 | Layer | State |
 |---|---|
-| Soroban contracts | Implemented, 56 tests passing, clippy/fmt clean, optimized WASM (timelock included) |
+| Soroban contracts | Implemented, 63 tests passing, clippy/fmt clean, optimized WASM (timelock included) |
 | TypeScript SDK | Implemented: simulation, signing, submission, confirmation, typed parsing; browser entry point without keypair code; ESLint clean, 15 unit tests |
 | Oracle backend | Implemented: paginated Horizon pipeline, 5 signals, API-key-gated writes, shared-store rate limiting; 38 tests |
 | Next.js frontend | Next.js 16.5.0 / React 19, production build passes; nonce CSP + network guard; 25 tests |

@@ -112,8 +112,9 @@ this is intentional and documented.
 - Writes build a transaction, call `prepareTransaction` (simulation + footprint +
   resource fees), ask a signer to sign, submit, then poll `getTransaction`
   until `SUCCESS`/`FAILED` or timeout.
-- `KeypairSigner` is for backend/scripts. `FreighterSigner` is the browser
-  adapter.
+- `KeypairSigner` is for backend/scripts and is exported only from the root
+  entry. Browser code imports `@stellar-identity/sdk/browser`, which omits it
+  and the `signer` module entirely; `FreighterSigner` is the browser adapter.
 - Contract values use snake_case; the SDK converts them to camelCase types.
 - Simulation/submission/confirmation errors throw; `get` returns null when a
   `has` pre-check says the record does not exist.
@@ -130,7 +131,11 @@ this is intentional and documented.
 - Oracle writes require `ORACLE_API_KEY` and sign with `ORACLE_SECRET`.
 - Issuer/oracle management requires `ADMIN_API_KEY` and signs with
   `ADMIN_SECRET`.
-- GET endpoints are read-only but unauthenticated; production needs rate limits.
+- Every route except `/health` is rate limited. The store is in-memory by
+  default or Redis-backed for multiple replicas, and `TRUST_PROXY` must name
+  the proxies actually deployed.
+- Writes are not idempotent yet; a retried submission can submit twice (the
+  contract keeps only the oracle's latest submission).
 
 ## Frontend
 
@@ -140,8 +145,12 @@ this is intentional and documented.
   verify.
 - Every write shows pending/success/error with transaction hash and ledger.
 - The admin/issuer role is enforced by the contracts, not the UI.
-- Node-only keypair signing is currently bundled into the frontend build; a
-  browser-only SDK entry point is a follow-up.
+- The app imports the browser SDK entry; the bundle contains no reference to
+  the SDK's `signer` module or `node:crypto`. The upstream
+  `@stellar/stellar-sdk/contract` package still ships a `KeypairSigner` symbol,
+  but no Node crypto module is pulled in.
+- A nonce-based CSP is emitted per document by `src/proxy.ts`, and the network
+  guard refuses Mainnet without an explicit build-time opt-in.
 
 ## Testnet evidence
 

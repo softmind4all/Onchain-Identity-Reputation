@@ -62,7 +62,7 @@ Carried forward from [`docs/audit.md`](docs/audit.md), with current status.
 | H-1 | No TTL management; state could archive | High | Fixed; TTL bumped on access with a 100-ledger threshold and 100,000-ledger extension. Residual: no automated keeper. |
 | H-2 | Any whitelisted issuer could overwrite another issuer's credential | High | Fixed; only the original issuer may replace a credential. |
 | H-3 | Self-issued credentials were accepted | High | Fixed; `issuer == subject` rejected. |
-| H-4 | A single oracle could set arbitrary signals | High | Mitigated; per-oracle storage, configurable quorum, median aggregation, [0,100] input clamp, [0,1000] output clamp, events. Residual: a compromised majority still moves the median; no dispute window. |
+| H-4 | A single oracle could set arbitrary signals | High | Mitigated; per-oracle storage, configurable quorum, median aggregation, [0,100] input clamp, [0,1000] output clamp, events. Residual: a compromised majority still moves the median; no dispute window. Live quorum is 2 and **one of the two oracles is the admin address**, so the current operators are not independent. |
 | M-1 | Expired credentials counted as active | Medium | Fixed; active count skips expired entries. |
 | M-2 | Empty credential type / arbitrary hash length accepted | Medium | Fixed; non-empty type, exactly 32-byte hash. |
 | M-3 | Expiry test encoded incorrect semantics | Medium | Fixed; future expiry, ledger advance, explicit invalid assertion. |
@@ -76,6 +76,22 @@ Carried forward from [`docs/audit.md`](docs/audit.md), with current status.
 | L-2 | Documentation overstated implementation | Low | Fixed. |
 | L-3 | Missing LICENSE / CODE_OF_CONDUCT | Low | Fixed. |
 | I-1 | No independent audit, no Mainnet | Informational | Open by design. |
+
+### Oracle independence (verified read-only on 2026-12-04)
+
+The live `reputation-score` reports `min_oracles = 2` and two oracle addresses:
+`GB3OAG…MQINDY` (the current admin account) and `GDOAP6DZ…WLLEK`. Both are
+operated by this project, and the admin key can submit signals directly. A 2-of-2
+median controlled by one organization is **not** independent oracle
+decentralization, even though the median mechanism itself is correct.
+
+Per-oracle submissions are stored separately and the median is computed over
+registered oracles only. The 20-test reputation suite now covers duplicate and
+adversarial submissions, duplicate registration, removal of every stored
+submission for an oracle, re-adding an oracle without restoring old data,
+unknown-oracle removal, quorum changes in both directions, and two colluding
+oracles against three honest ones. Provenance is limited to the public
+`oracles()` addresses; there is no signed operator metadata or dispute window.
 
 ### Admin and key management
 
@@ -125,30 +141,34 @@ not yet a governed process.
 - Write paths sign only with server-side keys and confirm the transaction before
   responding.
 
-### Rate limiting (added in this review)
+### Rate limiting
 
-Previously the API had no request throttling. A dependency-free fixed-window
-limiter is now mounted on all routes except `/health`:
+A fixed-window limiter is mounted on all routes except `/health`:
 
 | Environment variable | Default | Meaning |
 |---|---|---|
 | `RATE_LIMIT_WINDOW_MS` | `60000` | Window length in milliseconds |
 | `RATE_LIMIT_MAX` | `120` | Requests per window per client key |
+| `RATE_LIMIT_STORE` | `memory` | `memory` (per process) or `redis` (shared) |
+| `REDIS_URL` | — | Required for `redis` |
+| `TRUST_PROXY` | `false` | Hop count, `loopback`, or CIDR list |
 
 Responses include `RateLimit-Limit`, `RateLimit-Remaining`, and
 `RateLimit-Reset`; rejected requests return **HTTP 429** with `Retry-After` and
-`{ "error": "rate limit exceeded", "retryAfterSeconds": N }`. Explicit tests
-cover the 429 path, headers, window reset, per-client isolation, and the
-`/health` exemption.
+`{ "error": "rate limit exceeded", "retryAfterSeconds": N }`. Tests cover the
+429 path, headers, window reset, per-client isolation, a store shared across
+app instances, Redis key/expiry behavior, and the `/health` exemption.
 
 **Limitations:**
 
-- Counters are in-memory and per process. A multi-instance deployment enforces
-  the quota per instance; move counters to a shared store (e.g. Redis) before
-  horizontal scaling.
-- The key is `req.ip`. Behind a reverse proxy, Express must be configured with
-  an explicit trusted proxy list, otherwise all clients may share the proxy's
-  address. This is not configured yet and is a deployment prerequisite.
+- A multi-replica deployment must set `RATE_LIMIT_STORE=redis`; the memory
+  default enforces the quota per instance. Startup fails if Redis is
+  unreachable instead of silently falling back.
+- `TRUST_PROXY` defaults to trusting nothing, so `X-Forwarded-For` cannot be
+  spoofed. It must be set to the actual proxy topology in production;
+  `TRUST_PROXY=true` trusts every hop and is not recommended.
+- A store outage fails open (requests pass, the error is logged) so Redis
+  cannot take the API down.
 - The limiter is a DoS mitigation, not authentication.
 
 ### Residual backend risks
@@ -178,8 +198,15 @@ cover the 429 path, headers, window reset, per-client isolation, and the
   the clients, converters, and types but not `KeypairSigner`. The app no longer
   bundles `sdk/dist/signer.js` or the local keypair-signing path; wallets sign
   through the existing `Signer` interface.
-- No Content Security Policy, network guard (Mainnet/Testnet), or role-aware UI
-  is implemented yet.
+- A per-request nonce CSP is emitted by `app/src/proxy.ts`; the page renders
+  dynamically so every inline and external script carries the nonce. Mainnet is
+  refused unless `NEXT_PUBLIC_ALLOW_MAINNET=true`, and a wallet whose passphrase
+  differs from the configured network is not handed to the SDK clients.
+- Bundle inspection of `app/.next/static` found zero references to
+  `sdk/dist/signer`, `node:crypto`, or bare `crypto` imports. The upstream
+  `@stellar/stellar-sdk/contract` package still includes its own
+  `KeypairSigner`/`basicNodeSigner` symbols, but no Node crypto module is
+  bundled. Role-aware UI and browser E2E tests remain outstanding.
 
 ---
 
@@ -208,10 +235,13 @@ Current direct versions:
 | typescript-eslint | 8.74.0 |
 | Jest | 29.7.0 |
 
-CI now gates dependency drift: [`.github/workflows/security.yml`](.github/workflows/security.yml)
-runs `rustsec/audit-check` (the `cargo audit` advisory database check) and
-`npm audit --audit-level=high` for `sdk`, `backend`, and `app` on pushes,
-pull requests, and a weekly schedule.
+CI is configured to gate dependency drift:
+[`.github/workflows/security.yml`](.github/workflows/security.yml) runs
+`rustsec/audit-check` (the `cargo audit` advisory database check) and
+`npm audit --audit-level=high` for `sdk`, `backend`, and `app` on lockfile
+pushes, pull requests, and a weekly schedule. **This workflow is not on
+`origin/main` yet**, so it has never run on GitHub; it exists only in the local
+commits that are awaiting push authorization.
 
 `cargo audit` 0.23.0 was run against `Cargo.lock` (184 crates): 2 warnings and
 2 vulnerabilities, all transitively from `soroban-env-host`, the native
