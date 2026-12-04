@@ -10,10 +10,10 @@ const PASS = "Test SDF Network ; September 2015";
 
 describe("FreighterSigner", () => {
   it("returns the signed XDR from Freighter", async () => {
-    const sign = jest.fn().mockResolvedValue({
+    const sign = jest.fn<FreighterSign>().mockResolvedValue({
       signedTxXdr: "signed-xdr",
       signerAddress: ADDRESS,
-    }) as unknown as FreighterSign;
+    });
     const signer = new FreighterSigner(ADDRESS, sign);
 
     const signed = await signer.signTransaction("unsigned-xdr", {
@@ -29,11 +29,11 @@ describe("FreighterSigner", () => {
   });
 
   it("throws when Freighter refuses to sign", async () => {
-    const sign = jest.fn().mockResolvedValue({
+    const sign = jest.fn<FreighterSign>().mockResolvedValue({
       signedTxXdr: "",
       signerAddress: ADDRESS,
       error: { message: "user rejected" },
-    }) as unknown as FreighterSign;
+    });
     const signer = new FreighterSigner(ADDRESS, sign);
 
     await expect(
