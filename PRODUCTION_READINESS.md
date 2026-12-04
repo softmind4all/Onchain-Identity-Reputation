@@ -17,13 +17,13 @@ preserved as deployed.
 
 | Area | State | Gate to production |
 |---|---|---|
-| Contracts | Implemented; 39 tests; clippy/fmt clean; WASM builds | Independent audit, upgrade/migration plan |
+| Contracts | Implemented; 56 tests; clippy/fmt clean; WASM builds including timelock | Independent audit, upgrade/migration plan |
 | SDK | Implemented; 15 tests; lint/build clean; browser entry without keypair code | Published package review |
-| Oracle backend | Implemented; 27 tests; rate limited; authenticated writes | Shared-store limits, trusted proxy, idempotency, observability, secret manager |
-| Frontend | Implemented; 10 tests; Next 16 production build passes | CSP, network guard, role-aware UI, browser E2E |
+| Oracle backend | Implemented; 38 tests; shared-store rate limiting + `TRUST_PROXY`; authenticated writes | Run Redis, idempotency, observability, secret manager |
+| Frontend | Implemented; 25 tests; nonce CSP; Testnet/Mainnet guard; production build passes | Role-aware UI, browser E2E |
 | Testnet | Deployed and exercised end to end | Re-run E2E against final artifacts |
 | Dependencies | 0 npm vulnerabilities in all three packages; audit CI gates added | Green CI audit run on the default branch |
-| Admin controls | Staged 2-of-3 migration script with timelock window; runbook exercised on a separate stack | Apply it to the live admin; add an on-chain timelock controller |
+| Admin controls | Staged 2-of-3 migration; on-chain timelock controller implemented and tested | Apply both to the live admin; redeploy/hand over the three fixed-admin contracts |
 | Oracle decentralization | 2-of-2 median implemented | Independent operators, provenance, dispute window |
 | Independent audit | **Not performed** | Mandatory before Mainnet |
 | Monitoring / incident response | **Not implemented** | Metrics, alerts, runbooks, on-call |
@@ -60,11 +60,14 @@ preserved as deployed.
 1. **Independent security audit** of the four contracts, the oracle trust model,
    and admin flows. None has been performed.
 2. **Admin key migration to multisig + timelock.** The live Testnet admin is a
-   single key. A staged 2-of-3 migration script with a waiting window now exists
-   ([`scripts/migrate-admin-to-multisig.sh`](scripts/migrate-admin-to-multisig.sh)),
-   but it has not been applied to the live account, and Stellar account
-   multisig cannot enforce a delay on future admin calls. An on-chain timelock
-   requires a controller contract and a contract redeploy.
+   single key. The staged 2-of-3 migration
+   ([`scripts/migrate-admin-to-multisig.sh`](scripts/migrate-admin-to-multisig.sh))
+   and the on-chain timelock controller
+   ([`contracts/timelock-controller`](contracts/timelock-controller)) are
+   implemented but neither is applied. `reputation-score` can hand over in
+   place; soulbound, credential and aggregator must be redeployed first because
+   their live bytecode has no `transfer_admin`. See
+   [`docs/timelock-controller.md`](docs/timelock-controller.md).
 3. **Oracle decentralization.** The quorum is implemented, but both operators
    are run by this project. A compromised majority can move the median.
 4. **Contract upgrade and migration strategy.** There is none; upgrades have
@@ -137,9 +140,11 @@ All of the following must be true:
 - [ ] At least three independently operated oracles with documented provenance
       and a dispute window.
 - [ ] Tested upgrade/migration and rollback procedure.
-- [ ] Backend: shared-store rate limiting, trusted proxy config, idempotency,
-      audit logs, metrics, alerts, and a secret manager.
-- [ ] Frontend: CSP, network guard, and role-aware UI.
+- [ ] Backend: Redis-backed shared rate limiting configured and exercised,
+      trusted proxy config, idempotency, audit logs, metrics, alerts, and a
+      secret manager.
+- [x] Frontend: nonce CSP and explicit Testnet/Mainnet guard.
+- [ ] Frontend: role-aware UI and browser E2E coverage.
 - [ ] `cargo audit` and `npm audit --audit-level=high` gates are green in CI.
 - [ ] Load and soak tests meet agreed budgets.
 - [ ] Incident response and key-compromise runbooks are rehearsed.

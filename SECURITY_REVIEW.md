@@ -23,10 +23,11 @@ remain architectural rather than code-level:
 2. The live Testnet admin is a single key; a staged 2-of-3 migration script now
    exists (with a timelock window on the migration) but has not been applied to
    the live contracts.
-3. There is no independent audit, no on-chain timelock on admin actions, and no
-   contract upgrade/migration strategy.
-4. The backend had no request rate limiting; this review adds a dependency-free
-   limiter with tests, but it is process-local.
+3. There is no independent audit, no contract upgrade/migration strategy, and
+   the on-chain timelock is implemented but not deployed or handed over.
+4. The backend rate limiter now has a shared-store interface (memory default,
+   Redis backend) and explicit `TRUST_PROXY` handling, but a multi-replica
+   deployment still has to configure and operate Redis.
 
 The dependency audit is now clean: all three npm packages report **0
 vulnerabilities**, down from 30 advisories across the workspace. No
@@ -86,12 +87,19 @@ Carried forward from [`docs/audit.md`](docs/audit.md), with current status.
   while the master key still works, then, after `TIMELOCK_SECONDS`, disable the
   master key and set thresholds to 2/2/2. It verifies each step against Horizon
   and refuses to finalize early or with a missing signer.
-- **Timelock scope.** The delay covers the migration only. Stellar account
-  multisig has no on-chain time delay, and these contracts take an account
-  address as admin at `initialize` (only `reputation-score` has
-  `transfer_admin`), so a delay on future admin calls needs a timelock
-  controller contract deployed as admin, which means a redeploy. Treat the
-  notice period for daily admin calls as policy, not on-chain enforcement.
+- **Timelock scope.** The 2-of-3 migration's delay covers the migration only.
+  A real delay on future admin calls is implemented by
+  [`contracts/timelock-controller`](contracts/timelock-controller): the 2-of-3
+  account schedules calls, the contract enforces the delay, and anyone may
+  execute after it. It is **not deployed**. `reputation-score` can hand over
+  with `transfer_admin`; the live soulbound, credential and aggregator bytecode
+  predates that function, so those three need the redeploy and state-migration
+  plan in [`docs/timelock-controller.md`](docs/timelock-controller.md).
+- **Contract-as-admin authorization.** A contract address cannot supply a
+  transaction signature, so `initialize(timelock)` is impossible. Deployment
+  initializes with the 2-of-3 account and then hands control to the timelock
+  with `transfer_admin`; the handover is the one privileged action that is not
+  delayed.
 - Admin/oracle secrets are supplied through environment variables; no secret is
   committed. `.env`, `.env.local`, and `deployments/` are git-ignored.
 
@@ -245,27 +253,34 @@ are in the same host-only chain and do not fail the audit.
 Ordered by priority:
 
 1. **No independent security audit** (blocking for Mainnet).
-2. **Live admin is a single key**; the staged 2-of-3 migration is implemented
-   but not applied, and no on-chain timelock exists for admin actions.
+2. **Live admin is a single key**; the staged 2-of-3 migration and the on-chain
+   timelock are implemented but neither is applied. The timelock is not
+   deployed, and three live contracts need a redeploy before handover.
 3. **Oracle decentralization incomplete**: both quorum operators are run by this
    project; no dispute window or per-oracle reputation.
 4. **No contract upgrade/migration strategy.**
-5. **Rate limiter is process-local** and `trust proxy` is unset.
+5. **Rate limiting needs operational Redis.** The store interface and Redis
+   backend exist, but a scaled deployment must run Redis and set
+   `RATE_LIMIT_STORE=redis`; `TRUST_PROXY` must be configured for the real
+   proxy topology (it defaults to trusting nothing).
 6. **No backend idempotency, structured logs, metrics, or secret manager.**
-7. **Frontend hardening gaps**: CSP, network guard, role-aware UI, browser-only
-   SDK entry point.
+7. **Frontend hardening gaps**: role-aware UI and browser E2E tests remain.
+   The nonce CSP and explicit Testnet/Mainnet guard are implemented.
 8. **`contracts/shared` is dead code**; wire it in or remove it.
-9. **Rust dependencies not covered by `cargo audit` in this review.**
+9. **`cargo audit` has two documented ignores** in `soroban-env-host`'s
+   native-only dependency tree; they are not in the wasm artifacts, and the
+   gate fails on any other advisory.
 
 ---
 
 ## 9. Recommended next steps
 
 1. Commission an independent audit of contracts, oracle trust, and admin flows.
-2. Execute the staged 2-of-3 migration against the live admin; design a
-   timelock controller contract for a future contract version.
+2. Execute the staged 2-of-3 migration against the live admin, then deploy the
+   timelock controller and follow the handover/redeploy plan.
 3. Add independent oracle operators, provenance, and a dispute window.
 4. Define and test an upgrade/migration process.
-5. Harden backend operations: shared-store rate limiting, trusted proxy config,
-   idempotency keys, structured audit logs, metrics, and a secret manager.
-6. Add a CSP and a network guard to the frontend.
+5. Harden backend operations: run Redis for the shared rate limit store,
+   configure trusted proxies, and add idempotency keys, structured audit logs,
+   metrics, and a secret manager.
+6. Add role-aware UI and browser E2E coverage to the frontend.
