@@ -11,14 +11,24 @@ Soulbound tokens, verifiable credentials, and on-chain reputation combine into a
 | Layer | State |
 |---|---|
 | Soroban contracts | Implemented, 39 tests passing, clippy/fmt clean, optimized WASM |
-| TypeScript SDK | Implemented: simulation, signing, submission, confirmation, typed parsing |
-| Oracle backend | Implemented: paginated Horizon pipeline, 5 signals, API-key-gated writes |
-| Next.js frontend | Implemented: Freighter connect/disconnect, profile, issuance, verification |
+| TypeScript SDK | Implemented: simulation, signing, submission, confirmation, typed parsing; ESLint clean, 11 unit tests |
+| Oracle backend | Implemented: paginated Horizon pipeline, 5 signals, API-key-gated writes, rate limiting; 27 tests |
+| Next.js frontend | Next.js 16.5.0 / React 19, production build passes; 10 tests |
 | Testnet | Deployed and exercised end to end |
+| npm dependencies | **0 vulnerabilities** in SDK, backend, and frontend |
 | Independent audit | **Not performed** |
 | Mainnet | **Not deployed** |
 
-See [`docs/audit.md`](docs/audit.md) for findings, residual risks, and production readiness, and [`docs/testnet-deployment.md`](docs/testnet-deployment.md) for contract IDs and transaction hashes.
+### Documentation
+
+| Document | Purpose |
+|---|---|
+| [`TESTNET_DEPLOYMENT_EVIDENCE.md`](TESTNET_DEPLOYMENT_EVIDENCE.md) | Contract IDs, WASM hashes, and transaction evidence |
+| [`SECURITY_REVIEW.md`](SECURITY_REVIEW.md) | Threat model, findings, dependency audit, residual risks |
+| [`TESTING.md`](TESTING.md) | How to run every suite and what the results mean |
+| [`PRODUCTION_READINESS.md`](PRODUCTION_READINESS.md) | Go/no-go assessment and blocking items |
+| [`docs/audit.md`](docs/audit.md) | Original engineering audit |
+| [`docs/architecture.md`](docs/architecture.md) | Architecture and data flow |
 
 ---
 
@@ -90,6 +100,10 @@ docs/                     Architecture, audit, Testnet evidence
 
 ### Prerequisites
 
+- Node.js **20.9+** (Next.js 16 requirement) and npm
+- Rust stable with `rustfmt` and `clippy`
+- Stellar CLI 30.x (needed for `stellar contract build` and deployment)
+
 ```bash
 rustup target add wasm32-unknown-unknown wasm32v1-none
 rustup component add rustfmt clippy
@@ -110,6 +124,7 @@ stellar contract build
 ```bash
 cd sdk
 npm ci
+npm run lint
 npm run build
 npm test
 ```
@@ -194,6 +209,22 @@ npm test -- --runInBand src/__tests__/testnet.integration.test.ts
 Oracle submission signs with `ORACLE_SECRET`; issuer/oracle management signs
 with `ADMIN_SECRET`. Never put either secret in the frontend.
 
+Every route except `/health` is rate limited per client IP with a fixed window:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `RATE_LIMIT_WINDOW_MS` | `60000` | Window length in milliseconds |
+| `RATE_LIMIT_MAX` | `120` | Requests per window per client |
+
+Over-quota requests return **HTTP 429** with `Retry-After`. The limiter is
+in-memory and per process; configure Express `trust proxy` before running
+behind a reverse proxy. See [`SECURITY_REVIEW.md`](SECURITY_REVIEW.md).
+
+Other backend variables: `HORIZON_URL`, `HORIZON_TIMEOUT_MS`, `HORIZON_RETRIES`,
+`SOROBAN_RPC_URL`, `NETWORK_PASSPHRASE`, `STELLAR_SOURCE_ACCOUNT`, and the four
+contract ID variables (`SOULBOUND_CONTRACT`, `CREDENTIAL_CONTRACT`,
+`REPUTATION_CONTRACT`, `AGGREGATOR_CONTRACT`).
+
 ---
 
 ## Scoring Model
@@ -229,8 +260,11 @@ proxy, not a canonical governance index.
 - Oracle signals are clamped; once quorum is enabled, the score is the median
   across oracles, so one oracle cannot set the score alone.
 
-Known residual risks are listed in [`docs/audit.md`](docs/audit.md). The project
-has **not** had an independent security audit and is **not** Mainnet-ready.
+Known residual risks are listed in [`SECURITY_REVIEW.md`](SECURITY_REVIEW.md)
+and [`docs/audit.md`](docs/audit.md). The project has **not** had an independent
+security audit and is **not** Mainnet-ready. All npm workspaces report zero
+vulnerabilities after the dependency upgrade (Next.js 16.5.0, React 19.3.1,
+Express 4.22.3).
 
 ---
 
@@ -244,6 +278,8 @@ has **not** had an independent security audit and is **not** Mainnet-ready.
 - [ ] Independent security audit
 - [x] Multi-oracle quorum/median
 - [x] Multisig admin runbook and scripts
+- [x] Backend rate limiting with 429 tests
+- [x] Dependency audit and Next.js 16 / React 19 upgrade
 - [ ] Live multisig migration and timelock
 - [ ] ZK proof hook for private credential disclosure
 - [ ] Mainnet deployment (only after the above)
@@ -252,7 +288,9 @@ has **not** had an independent security audit and is **not** Mainnet-ready.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md), [docs/architecture.md](docs/architecture.md), and [docs/audit.md](docs/audit.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md), [TESTING.md](TESTING.md),
+[docs/architecture.md](docs/architecture.md), and
+[SECURITY_REVIEW.md](SECURITY_REVIEW.md).
 
 ## License
 
