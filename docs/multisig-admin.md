@@ -116,6 +116,27 @@ change is announced and reviewable before it becomes irreversible:
    It disables the master key and sets low/medium/high thresholds to 2/2/2.
    From then on every admin transaction needs two of the three signers.
 
+### Rotate the admin-address oracle before `finalize`
+
+One live oracle is the current admin account. After `finalize`, every
+transaction sourced from that account needs two of the three signatures. The
+backend holds a single `ADMIN_SECRET`, so both of these stop working:
+
+- oracle submissions from the admin address (the transaction envelope cannot
+  meet the 2-of-3 threshold), and
+- the backend's `/issuers` and `/oracles` admin endpoints.
+
+With `min_oracles = 2`, losing the admin-address oracle leaves only one
+submission, so **scores return 0**. Sequence the migration as:
+
+1. `add-signers` (master key still active).
+2. Add a new independent oracle address, verify it submits, then
+   `remove_oracle` the admin address. This must happen before `finalize`, while
+   single-key admin calls still work.
+3. `finalize` after the timelock, then `verify`.
+4. Move admin API writes to the multisig CLI flow. A single-key backend
+   `ADMIN_SECRET` can no longer authorize them.
+
 ```bash
 # Read-only: current thresholds, master weight, signers
 ADMIN_ADDRESS=G... SIGNER_1=G... SIGNER_2=G... SIGNER_3=G... \

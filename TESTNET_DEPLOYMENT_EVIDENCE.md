@@ -191,6 +191,36 @@ key still works, then disable the master key and set 2/2/2 after
 needs the current admin secret and the Stellar CLI. When it runs, record both
 stage transaction hashes and the final Horizon signer set here.
 
+## Live migration attempt (2026-12-04) — blocked, no transactions
+
+An execution attempt was made locally. Preflight results:
+
+| Requirement | Result |
+|---|---|
+| `stellar` CLI | **not installed** |
+| `ADMIN_IDENTITY` / `ADMIN_SECRET` / `SIGNER_1..3` | **unset** |
+| `~/.config/stellar` key store | **absent** |
+| `deployments/admin-multisig.state` | **absent** |
+| `.env` with secrets | **absent** (only `app/.env.example`) |
+| GitHub Actions secrets | not readable by the local token (HTTP 403) |
+
+**No transaction was built, signed, or submitted.** The live admin remains one
+signer with thresholds 0/0/0. The oracle set was not changed and the timelock
+was not deployed.
+
+To execute, the key holders must provide a funded current-admin identity, three
+distinct signer public keys, the Stellar CLI, and a separate oracle operator
+identity. The ordered procedure is in
+[`docs/multisig-admin.md`](docs/multisig-admin.md): `add-signers` → replace the
+admin-address oracle → wait out `TIMELOCK_SECONDS` → `finalize` → `verify`.
+
+### Critical ordering
+
+Do **not** finalize before replacing the admin-address oracle. After 2-of-3 is
+active, a transaction sourced from the admin account needs two signatures, so
+the single-key backend can no longer submit as that oracle or call the admin
+endpoints. With `min_oracles = 2`, the score then drops to 0.
+
 ## Timelock controller (not deployed)
 
 [`contracts/timelock-controller`](contracts/timelock-controller) is implemented
