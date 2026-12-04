@@ -1,0 +1,56 @@
+name: Security audits
+
+on:
+  push:
+    paths:
+      - "Cargo.lock"
+      - "sdk/package-lock.json"
+      - "backend/package-lock.json"
+      - "app/package-lock.json"
+      - ".github/workflows/security.yml"
+  pull_request:
+    paths:
+      - "Cargo.lock"
+      - "sdk/package-lock.json"
+      - "backend/package-lock.json"
+      - "app/package-lock.json"
+      - ".github/workflows/security.yml"
+  schedule:
+    # Weekly, so newly published advisories fail the build without a code change.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+# Scheduled runs report advisories as issues; push/PR runs fail the check.
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  cargo-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Audit Rust dependencies
+        uses: rustsec/audit-check@v2.0.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+  npm-audit:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [sdk, backend, app]
+    defaults:
+      run:
+        working-directory: ${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Audit ${{ matrix.package }} dependencies
+        run: npm audit --audit-level=high
