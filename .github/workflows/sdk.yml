@@ -30,4 +30,7 @@ jobs:
       - name: Type-check & build
         run: npm run build
 
+      - name: Lint
+        run: npm run lint
+
       - run: npm test

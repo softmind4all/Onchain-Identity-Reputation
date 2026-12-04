@@ -31,7 +31,10 @@ describe("KeypairSigner", () => {
       networkPassphrase: PASS,
       address: keypair.publicKey(),
     });
-    const parsed = TransactionBuilder.fromXDR(signedXdr, PASS) as any;
+    const parsed = TransactionBuilder.fromXDR(signedXdr, PASS) as unknown as {
+      signatures: unknown[];
+      source: string;
+    };
 
     expect(parsed.signatures).toHaveLength(1);
     expect(parsed.source).toBe(keypair.publicKey());

@@ -32,57 +32,67 @@ function toBytes(value: unknown): Uint8Array {
   return new Uint8Array();
 }
 
-export function toTokenData(raw: any): TokenData {
+function asRecord(raw: unknown): Record<string, unknown> {
+  return raw !== null && typeof raw === "object"
+    ? (raw as Record<string, unknown>)
+    : {};
+}
+
+export function toTokenData(input: unknown): TokenData {
+  const r = asRecord(input);
   return {
-    uri: String(raw?.uri ?? ""),
-    issuedAt: toBigInt(raw?.issued_at ?? raw?.issuedAt),
+    uri: String(r?.uri ?? ""),
+    issuedAt: toBigInt(r?.issued_at ?? r?.issuedAt),
   };
 }
 
-export function toCredential(raw: any): Credential {
+export function toCredential(input: unknown): Credential {
+  const r = asRecord(input);
   return {
-    issuer: String(raw?.issuer ?? ""),
-    subject: String(raw?.subject ?? ""),
+    issuer: String(r?.issuer ?? ""),
+    subject: String(r?.subject ?? ""),
     credentialType: String(
-      raw?.credential_type ?? raw?.credentialType ?? ""
+      r?.credential_type ?? r?.credentialType ?? ""
     ),
-    contentHash: toBytes(raw?.content_hash ?? raw?.contentHash),
-    issuedAt: toBigInt(raw?.issued_at ?? raw?.issuedAt),
-    expiresAt: toBigInt(raw?.expires_at ?? raw?.expiresAt),
+    contentHash: toBytes(r?.content_hash ?? r?.contentHash),
+    issuedAt: toBigInt(r?.issued_at ?? r?.issuedAt),
+    expiresAt: toBigInt(r?.expires_at ?? r?.expiresAt),
   };
 }
 
-export function toSignals(raw: any): Signals {
+export function toSignals(input: unknown): Signals {
+  const r = asRecord(input);
   return {
-    txVolume: toNumber(raw?.tx_volume ?? raw?.txVolume),
+    txVolume: toNumber(r?.tx_volume ?? r?.txVolume),
     credentialCount: toNumber(
-      raw?.credential_count ?? raw?.credentialCount
+      r?.credential_count ?? r?.credentialCount
     ),
     governanceVotes: toNumber(
-      raw?.governance_votes ?? raw?.governanceVotes
+      r?.governance_votes ?? r?.governanceVotes
     ),
     accountAgeDays: toNumber(
-      raw?.account_age_days ?? raw?.accountAgeDays
+      r?.account_age_days ?? r?.accountAgeDays
     ),
     defiInteractions: toNumber(
-      raw?.defi_interactions ?? raw?.defiInteractions
+      r?.defi_interactions ?? r?.defiInteractions
     ),
-    updatedAt: toBigInt(raw?.updated_at ?? raw?.updatedAt),
-    oracleCount: toNumber(raw?.oracle_count ?? raw?.oracleCount),
+    updatedAt: toBigInt(r?.updated_at ?? r?.updatedAt),
+    oracleCount: toNumber(r?.oracle_count ?? r?.oracleCount),
   };
 }
 
-export function toIdentityProfile(raw: any): IdentityProfile {
+export function toIdentityProfile(input: unknown): IdentityProfile {
+  const r = asRecord(input);
   return {
-    subject: String(raw?.subject ?? ""),
+    subject: String(r?.subject ?? ""),
     hasSoulbound: Boolean(
-      raw?.has_soulbound ?? raw?.hasSoulbound ?? false
+      r?.has_soulbound ?? r?.hasSoulbound ?? false
     ),
     reputationScore: toNumber(
-      raw?.reputation_score ?? raw?.reputationScore
+      r?.reputation_score ?? r?.reputationScore
     ),
     credentialCount: toNumber(
-      raw?.credential_count ?? raw?.credentialCount
+      r?.credential_count ?? r?.credentialCount
     ),
   };
 }
