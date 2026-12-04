@@ -13,6 +13,7 @@
 //! - `profile`         → aggregate view: token status + score + credential count
 //! - `has_token`       → quick check: does this address hold a soulbound token?
 //! - `update_contract` → admin rotates one sibling contract address
+//! - `transfer_admin`  → rotate admin (e.g. to a timelock controller)
 //!
 //! ## Extension Points
 //! - ZK proof verification hook for private credential disclosure
@@ -141,6 +142,22 @@ impl IdentityAggregator {
         env.storage()
             .instance()
             .set(&DataKey::ReputationContract, &reputation_contract);
+        bump_instance(&env);
+    }
+
+    /// Returns the configured admin address.
+    pub fn admin(env: Env) -> Address {
+        read_admin(&env)
+    }
+
+    /// Rotate the admin address. The current admin must authorize.
+    ///
+    /// Lets a deployed contract move to a timelock controller (a contract
+    /// address) without a redeploy.
+    pub fn transfer_admin(env: Env, new_admin: Address) {
+        let admin = read_admin(&env);
+        admin.require_auth();
+        env.storage().instance().set(&DataKey::Admin, &new_admin);
         bump_instance(&env);
     }
 
@@ -369,6 +386,18 @@ mod tests {
         let user = Address::generate(&world.env);
         // The rotated contract holds no token for this user.
         assert!(!world.aggregator.has_token(&user));
+    }
+
+    #[test]
+    fn admin_transfer_rotates_control() {
+        let world = setup();
+        let new_admin = Address::generate(&world.env);
+        world.aggregator.transfer_admin(&new_admin);
+        assert_eq!(world.aggregator.admin(), new_admin);
+        // The new admin can still rotate sibling contracts.
+        world
+            .aggregator
+            .update_contract(&DataKey::CredentialContract, &Address::generate(&world.env));
     }
 
     #[test]

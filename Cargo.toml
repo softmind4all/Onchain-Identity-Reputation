@@ -5,6 +5,7 @@ members = [
     "contracts/credential-registry",
     "contracts/reputation-score",
     "contracts/identity-aggregator",
+    "contracts/timelock-controller",
 ]
 
 [workspace.dependencies]

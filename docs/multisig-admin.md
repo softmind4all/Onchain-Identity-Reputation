@@ -58,6 +58,12 @@ with weight 1.
 
 ## Admin transactions after multisig
 
+> To add a real on-chain delay to admin actions, deploy the timelock controller
+> and follow [`timelock-controller.md`](./timelock-controller.md). The timelock's
+> own admin is this 2-of-3 account, so scheduling still needs two signatures.
+> The section below covers direct multisig transactions, which remain useful for
+> the one-time handover and for emergencies.
+
 The CLI accepts only one `--sign-with-key` per invocation, and `--build-only`
 does not attach Soroban auth entries. Simulate in root mode first, then append
 each signature and send. The multisig admin must be the transaction source so
@@ -84,10 +90,13 @@ stellar tx send --network testnet tx.2.xdr
 automatically for deploy and initialize when `ADMIN_SIGNER_1` and
 `ADMIN_SIGNER_2` are set.
 
-The reputation contract exposes `transfer_admin` for rotating to a new account
-without redeploying. The soulbound, credential, and aggregator contracts retain
-the admin set at initialization; account-level multisig still applies to all of
-them because the network enforces the account threshold.
+All four contracts now expose `transfer_admin` in source, so admin control can
+move to a new account or to the timelock controller without a redeploy. The
+**live** deployments of soulbound, credential, and aggregator predate that
+function and still hold the admin fixed at `initialize`; migrating those three
+requires the redeploy described in [`timelock-controller.md`](./timelock-controller.md).
+Account-level multisig applies to every contract because the network enforces
+the admin account's threshold.
 
 ## Migrating the live Testnet admin (staged, time-locked)
 
@@ -141,17 +150,14 @@ and refuses to finalize early or while a signer is missing.
   `finalize`, and the safety checks before each stage. If a signer loses or a
   step fails, the migration can be paused while the master key still works.
 - **Not enforced on chain:** a delay on *future* admin calls. Stellar account
-  multisig has no time delay, and these contracts take their admin as an
-  account address at `initialize`; `reputation-score` is the only contract with
-  `transfer_admin`, and it still takes an account address. A cryptographic
-  timelock for ongoing admin actions requires either a timelock controller
-  contract deployed as the admin (a contract address) or a contract version that
-  queues admin actions for N ledgers. Neither exists today, and deploying one
-  would mean redeploying the contracts and re-pointing the aggregator, not
-  migrating the live addresses.
-- **Operational control for daily admin calls:** until a timelock controller
-  exists, schedule admin transactions with a public notice period and have the
-  signer set refuse to sign before it. That is a policy control, not a
+  multisig has no time delay by itself. A cryptographic delay requires a
+  [timelock controller](./timelock-controller.md) that holds the admin role, so
+  each admin call is queued, waits, and can be cancelled. That contract now
+  exists in this repository; it is not deployed, and three live contracts must
+  be redeployed before they can hand their admin to it.
+- **Operational control for daily admin calls:** until the timelock handover is
+  complete, schedule admin transactions with a public notice period and have
+  the signer set refuse to sign before it. That is a policy control, not a
   cryptographic one; state it that way in incident reports.
 
 ### Live migration status

@@ -19,6 +19,7 @@
 //! - `verify`       → true if credential exists and is not expired
 //! - `get`          → fetch full credential data
 //! - `credential_count` → active credential count for a subject
+//! - `transfer_admin` → rotate admin (e.g. to a timelock controller)
 
 #![no_std]
 
@@ -78,6 +79,24 @@ impl CredentialRegistry {
         }
         env.storage().instance().set(&DataKey::Admin, &admin);
         bump_instance(&env);
+    }
+
+    /// Returns the configured admin address.
+    pub fn admin(env: Env) -> Address {
+        read_admin(&env)
+    }
+
+    /// Rotate the admin address. The current admin must authorize.
+    ///
+    /// Lets a deployed contract move to a timelock controller (a contract
+    /// address) without a redeploy.
+    pub fn transfer_admin(env: Env, new_admin: Address) {
+        let admin = read_admin(&env);
+        admin.require_auth();
+        env.storage().instance().set(&DataKey::Admin, &new_admin);
+        bump_instance(&env);
+        env.events()
+            .publish((symbol_short!("setadmin"),), (new_admin,));
     }
 
     /// Whitelist a trusted credential issuer.
@@ -447,6 +466,18 @@ mod tests {
         assert!(client
             .try_issue(&issuer, &subject, &ctype, &hash(&env), &0u64)
             .is_err());
+    }
+
+    #[test]
+    fn admin_transfer_rotates_control() {
+        let (env, _admin, _issuer, client) = setup();
+        let new_admin = Address::generate(&env);
+        client.transfer_admin(&new_admin);
+        assert_eq!(client.admin(), new_admin);
+        // The new admin can manage the issuer set.
+        let next_issuer = Address::generate(&env);
+        client.add_issuer(&next_issuer);
+        assert!(client.is_issuer(&next_issuer));
     }
 
     #[test]

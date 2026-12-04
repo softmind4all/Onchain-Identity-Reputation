@@ -15,6 +15,7 @@
 //! - `get`    → read token metadata for an address
 //! - `has`    → non-panicking existence check used by the aggregator
 //! - `locked` → always returns true (ERC-5192 compatibility signal)
+//! - `transfer_admin` → rotate admin (e.g. to a timelock controller)
 
 #![no_std]
 
@@ -73,6 +74,19 @@ impl SoulboundToken {
     /// Returns the configured admin address.
     pub fn admin(env: Env) -> Address {
         read_admin(&env)
+    }
+
+    /// Rotate the admin address. The current admin must authorize.
+    ///
+    /// Lets a deployed contract move to a timelock controller (a contract
+    /// address) without a redeploy.
+    pub fn transfer_admin(env: Env, new_admin: Address) {
+        let admin = read_admin(&env);
+        admin.require_auth();
+        env.storage().instance().set(&DataKey::Admin, &new_admin);
+        bump_instance(&env);
+        env.events()
+            .publish((symbol_short!("setadmin"),), (new_admin,));
     }
 
     /// Mint a soulbound token to `recipient`. Each address may hold at most one.
@@ -229,6 +243,18 @@ mod tests {
     fn double_init_fails() {
         let (env, _admin, client) = setup();
         client.initialize(&Address::generate(&env));
+    }
+
+    #[test]
+    fn admin_transfer_rotates_control() {
+        let (env, _admin, client) = setup();
+        let new_admin = Address::generate(&env);
+        client.transfer_admin(&new_admin);
+        assert_eq!(client.admin(), new_admin);
+        // The new admin can mint.
+        let user = Address::generate(&env);
+        client.mint(&user, &String::from_str(&env, "ipfs://Qm..."));
+        assert!(client.has(&user));
     }
 
     #[test]
