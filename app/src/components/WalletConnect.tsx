@@ -8,15 +8,27 @@ import {
   type WalletConnection,
 } from "@/lib/freighter";
 import { formatError, shortAddress } from "@/lib/format";
+import { walletMatchesNetwork } from "@/lib/network";
 
 interface Props {
   expectedPassphrase?: string;
+  expectedNetworkLabel?: string;
   onConnect: (wallet: WalletConnection) => void;
   onDisconnect: () => void;
 }
 
+function mismatchMessage(
+  wallet: WalletConnection,
+  label: string | undefined
+): string {
+  return `This wallet is on ${wallet.network}. Switch it to ${
+    label ?? "the configured network"
+  } before signing.`;
+}
+
 export function WalletConnect({
   expectedPassphrase,
+  expectedNetworkLabel,
   onConnect,
   onDisconnect,
 }: Props) {
@@ -31,7 +43,14 @@ export function WalletConnect({
         const restored = await restoreWallet();
         if (!cancelled && restored) {
           setWallet(restored);
-          onConnect(restored);
+          if (
+            expectedPassphrase &&
+            !walletMatchesNetwork(restored, expectedPassphrase)
+          ) {
+            setError(mismatchMessage(restored, expectedNetworkLabel));
+          } else {
+            onConnect(restored);
+          }
         }
       } catch {
         // A locked/absent extension is not an error until the user acts.
@@ -40,7 +59,7 @@ export function WalletConnect({
     return () => {
       cancelled = true;
     };
-  }, [onConnect]);
+  }, [onConnect, expectedPassphrase, expectedNetworkLabel]);
 
   async function handleConnect() {
     setBusy(true);
@@ -48,6 +67,15 @@ export function WalletConnect({
     try {
       const connected = await connectWallet();
       setWallet(connected);
+      if (
+        expectedPassphrase &&
+        !walletMatchesNetwork(connected, expectedPassphrase)
+      ) {
+        // Keep the connection visible so the user can see which network the
+        // wallet is on, but do not hand it to the dashboard.
+        setError(mismatchMessage(connected, expectedNetworkLabel));
+        return;
+      }
       onConnect(connected);
     } catch (err) {
       setError(formatError(err));
@@ -65,7 +93,7 @@ export function WalletConnect({
   const wrongNetwork =
     wallet &&
     expectedPassphrase &&
-    wallet.networkPassphrase !== expectedPassphrase;
+    !walletMatchesNetwork(wallet, expectedPassphrase);
 
   return (
     <section
@@ -87,7 +115,8 @@ export function WalletConnect({
           </p>
           {wrongNetwork && (
             <p role="alert" style={{ color: "#b42318" }}>
-              Wrong network. Switch Freighter to the configured network.
+              Wrong network. Switch Freighter to{" "}
+              {expectedNetworkLabel ?? "the configured network"} and reconnect.
             </p>
           )}
           <button onClick={handleDisconnect} type="button">

@@ -15,7 +15,8 @@ import {
   type Signals,
   type TransactionResult,
 } from "@stellar-identity/sdk/browser";
-import { getSdkConfig } from "@/lib/config";
+import { getNetworkConfig, getSdkConfig } from "@/lib/config";
+import { walletMatchesNetwork, type NetworkConfig } from "@/lib/network";
 import {
   FreighterSigner,
   type WalletConnection,
@@ -36,9 +37,16 @@ interface TxState {
   error?: string;
 }
 
-const expectedPassphrase =
-  process.env.NEXT_PUBLIC_NETWORK_PASSPHRASE ??
-  "Test SDF Network ; September 2015";
+const network = (() => {
+  try {
+    return { config: getNetworkConfig(), error: null as string | null };
+  } catch (err) {
+    return {
+      config: null as NetworkConfig | null,
+      error: formatError(err),
+    };
+  }
+})();
 
 export function IdentityDashboard() {
   const [wallet, setWallet] = useState<WalletConnection | null>(null);
@@ -57,8 +65,14 @@ export function IdentityDashboard() {
     null
   );
 
+  const networkMismatch = Boolean(
+    wallet &&
+      network.config &&
+      !walletMatchesNetwork(wallet, network.config.passphrase)
+  );
+
   const clients = useMemo(() => {
-    if (!wallet) return null;
+    if (!wallet || !network.config || networkMismatch) return null;
     const config = getSdkConfig(wallet.address);
     return {
       config,
@@ -68,7 +82,7 @@ export function IdentityDashboard() {
       reputation: new ReputationScoreClient(config),
       aggregator: new IdentityAggregatorClient(config),
     };
-  }, [wallet]);
+  }, [wallet, networkMismatch]);
 
   const refresh = useCallback(async () => {
     if (!clients || !wallet) return;
@@ -213,13 +227,46 @@ export function IdentityDashboard() {
     marginBottom: 12,
   } as const;
 
+  if (!network.config) {
+    return (
+      <div role="alert" style={{ color: "#b42318" }}>
+        <p>
+          <strong>Network configuration error</strong>
+        </p>
+        <p>{network.error}</p>
+        <p>
+          Fix NEXT_PUBLIC_STELLAR_NETWORK, NEXT_PUBLIC_NETWORK_PASSPHRASE and
+          NEXT_PUBLIC_RPC_URL before using this build.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div>
+      <p>
+        Network: <strong>{network.config.label}</strong>
+        {network.config.name === "mainnet" && (
+          <span style={{ color: "#b42318" }}>
+            {" "}
+            — Mainnet uses real funds.
+          </span>
+        )}
+      </p>
+
       <WalletConnect
-        expectedPassphrase={expectedPassphrase}
+        expectedPassphrase={network.config.passphrase}
+        expectedNetworkLabel={network.config.label}
         onConnect={setWallet}
         onDisconnect={handleDisconnect}
       />
+
+      {wallet && networkMismatch && (
+        <p role="alert" style={{ color: "#b42318" }}>
+          This wallet is on {wallet.network}. Switch it to{" "}
+          {network.config.label} and reconnect.
+        </p>
+      )}
 
       {wallet && (
         <>
