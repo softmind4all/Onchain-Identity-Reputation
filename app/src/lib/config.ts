@@ -1,4 +1,4 @@
-import type { StellarIdentityConfig } from "@stellar-identity/sdk";
+import type { StellarIdentityConfig } from "@stellar-identity/sdk/browser";
 
 /**
  * Returns the SDK config for the current environment.

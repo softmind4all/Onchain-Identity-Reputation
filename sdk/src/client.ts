@@ -8,7 +8,8 @@ import {
   scValToNative,
   xdr,
 } from "@stellar/stellar-sdk";
-import { asSigner, type SignerLike } from "./signer";
+import { coerceSigner } from "./signer-adapter";
+import type { SignerLike } from "./signer";
 import type {
   StellarIdentityConfig,
   TransactionResult,
@@ -111,7 +112,7 @@ export abstract class SorobanContractClient {
     args: xdr.ScVal[],
     signerLike: SignerLike
   ): Promise<TransactionResult<T>> {
-    const signer = asSigner(signerLike);
+    const signer = coerceSigner(signerLike);
     const publicKey = signer.publicKey();
     const timeoutSeconds = this.config.timeoutSeconds ?? 30;
 
