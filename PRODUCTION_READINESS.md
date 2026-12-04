@@ -33,15 +33,17 @@ preserved as deployed.
 ## 2. What is verified
 
 - **Contracts:** `cargo fmt --check`, `cargo clippy -- -D warnings`, and
-  `cargo test --workspace` (39 tests) pass; optimized `wasm32v1-none` builds
-  succeed for all four contracts.
+  `cargo test --workspace` (56 tests) pass; optimized `wasm32v1-none` builds
+  succeed for all five contracts, including the timelock controller.
 - **SDK:** TypeScript build, ESLint, and 15 unit tests pass; the Testnet
   integration test is gated and skippable.
-- **Backend:** 27 tests pass, including six explicit rate-limiter tests that
-  assert HTTP 429, quota headers, window reset, per-client isolation, and the
-  `/health` exemption. Writes require API keys and confirm on chain.
-- **Frontend:** 10 tests pass and the Next.js 16.5.0 production build succeeds
-  under Turbopack.
+- **Backend:** 38 tests pass, covering quota enforcement, HTTP 429, window
+  reset, a shared store across app instances, whitelist/invalid `TRUST_PROXY`
+  values, and Redis key/expiry behavior with an injected client. Writes require
+  API keys and confirm on chain.
+- **Frontend:** 25 tests pass and the Next.js 16.5.0 production build succeeds
+  under Turbopack. The build also type-checks the CSP proxy; the running server
+  was checked for the CSP header and nonce coverage.
 - **Dependencies:** `npm audit` reports 0 vulnerabilities in `sdk`, `backend`,
   and `app`; `cargo audit` reports 2 advisories, both in the host-only
   `soroban-env-host` test runtime with no compatible fix inside `soroban-sdk`
@@ -57,8 +59,8 @@ preserved as deployed.
 
 ### P0 — must be resolved before any Mainnet consideration
 
-1. **Independent security audit** of the four contracts, the oracle trust model,
-   and admin flows. None has been performed.
+1. **Independent security audit** of the four identity contracts, the timelock
+   controller, the oracle trust model, and admin flows. None has been performed.
 2. **Admin key migration to multisig + timelock.** The live Testnet admin is a
    single key. The staged 2-of-3 migration
    ([`scripts/migrate-admin-to-multisig.sh`](scripts/migrate-admin-to-multisig.sh))
@@ -75,12 +77,12 @@ preserved as deployed.
 
 ### P1 — required for a production service
 
-5. **Backend operability:** shared-store rate limiting, trusted proxy
-   configuration, idempotency keys for submissions, structured audit logs,
-   metrics/alerts, and secret management with rotation.
-6. **Frontend hardening:** Content Security Policy, explicit Testnet/Mainnet
-   network guard, and role-aware UI. (The browser-only SDK entry point is now
-   in place.)
+5. **Backend operability:** run Redis for the shared rate limit store and
+   configure `TRUST_PROXY`; add idempotency keys for submissions, structured
+   audit logs, metrics/alerts, and secret management with rotation.
+6. **Frontend hardening:** role-aware UI and browser E2E coverage. The nonce
+   CSP, explicit Testnet/Mainnet guard, and browser-only SDK entry point are
+   in place.
 7. **Dependency audit gates:** `cargo audit` and `npm audit --audit-level=high`
    now run in [`.github/workflows/security.yml`](.github/workflows/security.yml);
    confirm the first run on the default branch is green.
@@ -102,7 +104,7 @@ preserved as deployed.
 | Automated tests for every layer | Yes (see counts above) |
 | CI workflows defined | Yes; remote runs have passed on prior commits |
 | Dependency audit clean | Yes (npm); Rust host-only advisories accepted and documented |
-| Rate limiting | Yes, process-local only |
+| Rate limiting | Yes; memory or Redis-backed shared store, explicit proxy trust |
 | Request authentication | Yes; API-key gated writes |
 | Secret management | No — environment variables only |
 | Structured logging / metrics | No |
@@ -117,11 +119,14 @@ preserved as deployed.
 
 ## 5. Deployment topology notes
 
-- The backend is designed as a single oracle instance. Its rate limiter and
-  in-memory counters do not coordinate across replicas.
-- If placed behind a reverse proxy, configure Express `trust proxy` with an
-  explicit trusted address list; otherwise `req.ip` is the proxy address and
-  all clients share one quota.
+- The backend can run as a single instance with the in-memory limiter, or as
+  multiple instances with `RATE_LIMIT_STORE=redis` so they share one budget.
+  Startup fails if Redis is unreachable rather than silently using per-instance
+  quotas.
+- If placed behind a reverse proxy, set `TRUST_PROXY` to the exact hop count or
+  CIDRs you operate; it defaults to trusting nothing so `X-Forwarded-For`
+  cannot be spoofed. Setting `TRUST_PROXY=true` trusts every hop and is not
+  recommended.
 - The SDK and backend expect Soroban RPC and Horizon URLs plus contract IDs;
   the frontend uses `NEXT_PUBLIC_*` variables. See the README for the full
   variable list.
