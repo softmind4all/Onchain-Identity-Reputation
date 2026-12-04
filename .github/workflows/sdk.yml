@@ -9,6 +9,7 @@ on:
     paths:
       - "sdk/**"
       - ".github/workflows/sdk.yml"
+  workflow_dispatch:
 
 jobs:
   build-and-test:
