@@ -6,6 +6,7 @@
 # deploy-testnet.sh, so a 2-of-3 admin can sign with ADMIN_SIGNER_1/2.
 #
 # Usage:
+#   ./scripts/migrate-to-timelock.sh doctor
 #   ./scripts/migrate-to-timelock.sh status
 #   ./scripts/migrate-to-timelock.sh deploy
 #   ./scripts/migrate-to-timelock.sh handover <target-contract-id>
@@ -14,9 +15,11 @@
 #   ./scripts/migrate-to-timelock.sh cancel  --op-id <n>
 #   ./scripts/migrate-to-timelock.sh verify
 #
-# Required env:
+# Required env for write stages:
 #   ADMIN_ADDRESS     the 2-of-3 admin account (never a contract address)
 #   ADMIN_SIGNER_1    local identity name for the first admin signer
+# `doctor` and `status` need only ADMIN_ADDRESS; `verify` needs ADMIN_ADDRESS
+# plus a READER identity. None of them reads a secret.
 # Optional env:
 #   ADMIN_SIGNER_2    second signer (required once the account is 2-of-3)
 #   DEPLOYER          funded identity used to deploy and pay fees (default: ADMIN_SIGNER_1)
@@ -29,9 +32,6 @@
 # Public keys only are printed. No secret is read, printed, or stored.
 set -euo pipefail
 
-: "${ADMIN_ADDRESS:?set ADMIN_ADDRESS to the current admin account address}"
-: "${ADMIN_SIGNER_1:?set ADMIN_SIGNER_1 to a local identity that can sign for the admin}"
-
 NETWORK="${NETWORK:-testnet}"
 DELAY_SECONDS="${DELAY_SECONDS:-86400}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -39,11 +39,14 @@ TIMELOCK_IDS="$ROOT/deployments/timelock.ids"
 CONTRACT_IDS_FILE="${CONTRACT_IDS_FILE:-$ROOT/deployments/testnet.ids}"
 WASM_DIR="$ROOT/target/wasm32v1-none/release"
 
-ADMIN_SIGNERS=("$ADMIN_SIGNER_1")
+ADMIN_SIGNERS=()
+if [[ -n "${ADMIN_SIGNER_1:-}" ]]; then
+  ADMIN_SIGNERS+=("$ADMIN_SIGNER_1")
+fi
 if [[ -n "${ADMIN_SIGNER_2:-}" ]]; then
   ADMIN_SIGNERS+=("$ADMIN_SIGNER_2")
 fi
-DEPLOYER="${DEPLOYER:-$ADMIN_SIGNER_1}"
+DEPLOYER="${DEPLOYER:-${ADMIN_SIGNER_1:-}}"
 EXECUTOR="${EXECUTOR:-$DEPLOYER}"
 READER="${READER:-$DEPLOYER}"
 
@@ -54,12 +57,32 @@ require_cmd() {
   command -v "$1" >/dev/null 2>&1 || die "missing '$1' on PATH"
 }
 
+require_admin_address() {
+  [[ -n "${ADMIN_ADDRESS:-}" ]] \
+    || die "set ADMIN_ADDRESS to the current admin account address"
+  [[ "$ADMIN_ADDRESS" =~ ^G[A-Z2-7]{55}$ ]] || die "invalid ADMIN_ADDRESS"
+}
+
+require_admin_signers() {
+  [[ ${#ADMIN_SIGNERS[@]} -ge 1 ]] \
+    || die "set ADMIN_SIGNER_1 to a local identity that can sign for the admin"
+  local key
+  for key in "${ADMIN_SIGNERS[@]}"; do
+    stellar keys public-key "$key" >/dev/null 2>&1 \
+      || die "ADMIN_SIGNER '$key' is not a local stellar identity"
+  done
+}
+
+has_cmd() { command -v "$1" >/dev/null 2>&1; }
+
+# Pure lookup: empty output when undeployed, so read-only stages can report it
+# without exiting. Callers that require an id check and die themselves.
 resolve_timelock_id() {
   if [[ -n "${TIMELOCK_ID:-}" ]]; then
     printf '%s' "$TIMELOCK_ID"
-    return
+    return 0
   fi
-  [[ -f "$TIMELOCK_IDS" ]] || die "TIMELOCK_ID is unset and $TIMELOCK_IDS does not exist"
+  [[ -f "$TIMELOCK_IDS" ]] || return 0
   awk -F= '$1 == "timelock-controller" { print $2 }' "$TIMELOCK_IDS" | tail -n 1
 }
 
@@ -117,20 +140,167 @@ read_value() {
     -- "$fn" 2>/dev/null | tr -d '"[:space:]'
 }
 
-cmd_status() {
+FAILURES=0
+WARNINGS=0
+ok() { printf 'ok    %s\n' "$*"; }
+warn() { printf 'warn  %s\n' "$*"; WARNINGS=$((WARNINGS + 1)); }
+fail() { printf 'FAIL  %s\n' "$*"; FAILURES=$((FAILURES + 1)); }
+
+horizon_account() {
+  curl -fsS "https://horizon-$NETWORK.stellar.org/accounts/$1"
+}
+
+native_balance_of() {
+  horizon_account "$1" \
+    | jq -r '([.balances[] | select(.asset_type == "native") | .balance][0] // "0")'
+}
+
+balance_at_least() {
+  awk -v balance="$1" -v minimum="$2" \
+    'BEGIN { exit !(balance + 0 >= minimum + 0) }'
+}
+
+# Read-only preflight for the timelock and admin handover. No secret is read;
+# missing optional identities are warnings, missing hard requirements fail.
+stage_doctor() {
+  echo "Timelock preflight — $NETWORK (read-only)"
+  echo "------------------------------------------------"
+
+  local cmd
+  for cmd in stellar curl jq; do
+    if has_cmd "$cmd"; then ok "$cmd available"; else fail "$cmd missing"; fi
+  done
+
+  local admin_json=""
+  if [[ -z "${ADMIN_ADDRESS:-}" ]]; then
+    fail "ADMIN_ADDRESS is unset"
+  elif ! [[ "$ADMIN_ADDRESS" =~ ^G[A-Z2-7]{55}$ ]]; then
+    fail "ADMIN_ADDRESS is not a Stellar account address"
+  else
+    ok "ADMIN_ADDRESS is a valid account address"
+    if admin_json="$(horizon_account "$ADMIN_ADDRESS" 2>/dev/null)"; then
+      local balance med master
+      balance="$(native_balance_of "$ADMIN_ADDRESS" 2>/dev/null || echo 0)"
+      med="$(printf '%s' "$admin_json" | jq -r '.thresholds.med_threshold')"
+      master="$(printf '%s' "$admin_json" | jq -r --arg a "$ADMIN_ADDRESS" \
+        '([.signers[] | select(.key == $a) | .weight][0] // 0)')"
+      if balance_at_least "$balance" 2; then
+        ok "admin balance $balance XLM"
+      else
+        warn "admin balance $balance XLM is low for fees/reserve"
+      fi
+      if [[ "$med" -ge 2 && "$master" -eq 0 ]]; then
+        ok "admin is multisig (med_threshold $med, master weight $master)"
+      else
+        warn "admin is not 2-of-3 yet (med_threshold $med, master weight $master)"
+      fi
+    else
+      fail "cannot read $ADMIN_ADDRESS from Horizon"
+    fi
+  fi
+
+  if [[ ${#ADMIN_SIGNERS[@]} -eq 0 ]]; then
+    warn "ADMIN_SIGNER_1/2 unset; write stages need at least ADMIN_SIGNER_1"
+  else
+    local key pk signer_json signer_balance
+    for key in "${ADMIN_SIGNERS[@]}"; do
+      if ! has_cmd stellar; then
+        warn "cannot resolve ADMIN_SIGNER '$key' without stellar"
+        continue
+      fi
+      if ! pk="$(stellar keys public-key "$key" 2>/dev/null)"; then
+        fail "ADMIN_SIGNER '$key' is not a local stellar identity"
+        continue
+      fi
+      ok "ADMIN_SIGNER '$key' -> $pk"
+      if [[ -n "$admin_json" ]] && printf '%s' "$admin_json" | jq -e \
+        --arg pk "$pk" 'any(.signers[]; .key == $pk and .weight >= 1)' >/dev/null; then
+        ok "  $pk is a signer on the admin account"
+      else
+        warn "  $pk is not yet a signer on the admin account"
+      fi
+      if signer_json="$(horizon_account "$pk" 2>/dev/null)"; then
+        signer_balance="$(native_balance_of "$pk" 2>/dev/null || echo 0)"
+        if balance_at_least "$signer_balance" 2; then
+          ok "  signer balance $signer_balance XLM"
+        else
+          warn "  signer balance $signer_balance XLM is low for fees"
+        fi
+      else
+        warn "  signer account not found on $NETWORK"
+      fi
+    done
+  fi
+  if [[ ${#ADMIN_SIGNERS[@]} -lt 2 ]]; then
+    warn "fewer than two admin signer identities; 2-of-3 actions need two"
+  fi
+
+  if [[ -n "$DEPLOYER" ]] && has_cmd stellar; then
+    if stellar keys public-key "$DEPLOYER" >/dev/null 2>&1; then
+      ok "DEPLOYER '$DEPLOYER' is a local identity"
+    else
+      warn "DEPLOYER '$DEPLOYER' is not a local identity"
+    fi
+  else
+    warn "DEPLOYER unset (needed to deploy)"
+  fi
+
   local timelock_id
-  timelock_id="$(resolve_timelock_id || true)"
+  timelock_id="$(resolve_timelock_id)"
+  if [[ -z "$timelock_id" ]]; then
+    warn "timelock not deployed (no id in $TIMELOCK_IDS)"
+  else
+    ok "timelock id $timelock_id"
+    if has_cmd stellar && [[ -n "$READER" ]]; then
+      local tl_admin tl_delay
+      tl_admin="$(read_value "$timelock_id" admin 2>/dev/null || true)"
+      tl_delay="$(read_value "$timelock_id" delay 2>/dev/null || true)"
+      if [[ -z "$tl_admin" ]]; then
+        warn "could not read timelock state"
+      elif [[ "$tl_admin" == "${ADMIN_ADDRESS:-}" ]]; then
+        ok "timelock admin matches ADMIN_ADDRESS (delay ${tl_delay}s)"
+      else
+        fail "timelock admin is '$tl_admin', expected ADMIN_ADDRESS"
+      fi
+    else
+      warn "cannot read timelock state without stellar and READER"
+    fi
+  fi
+
+  if [[ -f "$CONTRACT_IDS_FILE" ]]; then
+    ok "contract id file: $CONTRACT_IDS_FILE"
+  else
+    warn "no contract id file at $CONTRACT_IDS_FILE"
+  fi
+
+  echo "------------------------------------------------"
+  echo "summary: $FAILURES failure(s), $WARNINGS warning(s)"
+  (( FAILURES == 0 )) || exit 1
+}
+
+cmd_status() {
+  require_admin_address
+  local timelock_id
+  timelock_id="$(resolve_timelock_id)"
   if [[ -z "$timelock_id" ]]; then
     log "timelock-controller: NOT DEPLOYED"
   else
     log "timelock-controller: $timelock_id"
-    log "  admin:            $(read_value "$timelock_id" admin || echo '?')"
-    log "  delay (seconds):  $(read_value "$timelock_id" delay || echo '?')"
-    log "  operations:       $(read_value "$timelock_id" operation_count || echo '?')"
-    log "  expected admin:   $ADMIN_ADDRESS"
+    if has_cmd stellar && [[ -n "$READER" ]]; then
+      log "  admin:            $(read_value "$timelock_id" admin || echo '?')"
+      log "  delay (seconds):  $(read_value "$timelock_id" delay || echo '?')"
+      log "  operations:       $(read_value "$timelock_id" operation_count || echo '?')"
+      log "  expected admin:   $ADMIN_ADDRESS"
+    else
+      log "  state reads skipped: install stellar and set READER"
+    fi
   fi
 
   [[ -f "$CONTRACT_IDS_FILE" ]] || { log "no contract id file at $CONTRACT_IDS_FILE"; return; }
+  if ! has_cmd stellar || [[ -z "$READER" ]]; then
+    log "contract admin reads skipped: install stellar and set READER"
+    return 0
+  fi
   log ""
   log "contract admins:"
   local name id admin
@@ -147,6 +317,8 @@ cmd_status() {
 
 cmd_deploy() {
   require_cmd stellar
+  require_admin_address
+  require_admin_signers
   if [[ -n "$(resolve_timelock_id || true)" ]]; then
     die "timelock already recorded in $TIMELOCK_IDS; refusing to deploy a second one"
   fi
@@ -178,11 +350,16 @@ cmd_deploy() {
 }
 
 cmd_handover() {
+  require_cmd stellar
+  require_admin_address
+  require_admin_signers
+
   local target="${1:-}"
   [[ -n "$target" ]] || die "usage: handover <target-contract-id>"
   local timelock_id
   timelock_id="$(resolve_timelock_id)"
-  [[ -n "$timelock_id" ]] || die "timelock id not found"
+  [[ -n "$timelock_id" ]] \
+    || die "timelock id not found (deploy first or set TIMELOCK_ID)"
 
   log "Transferring admin of $target to timelock $timelock_id..."
   log "This is signed by the CURRENT admin; it is the one-time handover, not a"
@@ -191,6 +368,10 @@ cmd_handover() {
 }
 
 cmd_schedule() {
+  require_cmd stellar
+  require_admin_address
+  require_admin_signers
+
   local target="" function="" args="[]"
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -205,7 +386,8 @@ cmd_schedule() {
 
   local timelock_id
   timelock_id="$(resolve_timelock_id)"
-  [[ -n "$timelock_id" ]] || die "timelock id not found"
+  [[ -n "$timelock_id" ]] \
+    || die "timelock id not found (deploy first or set TIMELOCK_ID)"
 
   log "Scheduling $function on $target (args: $args)..."
   admin_invoke "$timelock_id" schedule \
@@ -214,6 +396,9 @@ cmd_schedule() {
 }
 
 cmd_execute() {
+  require_cmd stellar
+  [[ -n "$EXECUTOR" ]] || die "set EXECUTOR (or DEPLOYER) to a local identity"
+
   local op_id=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -224,6 +409,8 @@ cmd_execute() {
   [[ -n "$op_id" ]] || die "usage: execute --op-id <n>"
   local timelock_id
   timelock_id="$(resolve_timelock_id)"
+  [[ -n "$timelock_id" ]] \
+    || die "timelock id not found (deploy first or set TIMELOCK_ID)"
 
   log "Executing operation $op_id (permissionless; pays fee from $EXECUTOR)..."
   stellar contract invoke \
@@ -234,6 +421,10 @@ cmd_execute() {
 }
 
 cmd_cancel() {
+  require_cmd stellar
+  require_admin_address
+  require_admin_signers
+
   local op_id=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -244,15 +435,22 @@ cmd_cancel() {
   [[ -n "$op_id" ]] || die "usage: cancel --op-id <n>"
   local timelock_id
   timelock_id="$(resolve_timelock_id)"
+  [[ -n "$timelock_id" ]] \
+    || die "timelock id not found (deploy first or set TIMELOCK_ID)"
 
   log "Cancelling operation $op_id..."
   admin_invoke "$timelock_id" cancel --op_id "$op_id"
 }
 
 cmd_verify() {
+  require_admin_address
+  require_cmd stellar
+  [[ -n "$READER" ]] || die "set READER to a public account for state reads"
+
   local timelock_id
   timelock_id="$(resolve_timelock_id)"
-  [[ -n "$timelock_id" ]] || die "timelock id not found"
+  [[ -n "$timelock_id" ]] \
+    || die "timelock id not found (deploy first or set TIMELOCK_ID)"
 
   local failures=0
   local timelock_admin
@@ -284,6 +482,7 @@ main() {
   local cmd="${1:-status}"
   shift || true
   case "$cmd" in
+    doctor) stage_doctor ;;
     status) cmd_status ;;
     deploy) cmd_deploy ;;
     handover) cmd_handover "$@" ;;
@@ -291,7 +490,7 @@ main() {
     execute) cmd_execute "$@" ;;
     cancel) cmd_cancel "$@" ;;
     verify) cmd_verify ;;
-    *) die "unknown command: $cmd (status|deploy|handover|schedule|execute|cancel|verify)" ;;
+    *) die "unknown command: $cmd (doctor|status|deploy|handover|schedule|execute|cancel|verify)" ;;
   esac
 }
 

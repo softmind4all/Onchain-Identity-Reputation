@@ -88,6 +88,11 @@ previously had no way to change admin.
 ## Deploying the timelock
 
 ```bash
+# Read-only preflight: tools, admin thresholds, signer identities, balances,
+# timelock state and contract-id file. No secret is read.
+ADMIN_ADDRESS=G... ADMIN_SIGNER_1=signer-a ADMIN_SIGNER_2=signer-b \
+  ./scripts/migrate-to-timelock.sh doctor
+
 ADMIN_ADDRESS=G...            # the existing 2-of-3 admin account
 ADMIN_SIGNER_1=signer-a       # local identity names, not secrets
 ADMIN_SIGNER_2=signer-b
@@ -99,11 +104,13 @@ The script builds all contracts, deploys `timelock_controller.wasm`, initializes
 it, and records the id in the git-ignored `deployments/timelock.ids`. Then:
 
 ```bash
-ADMIN_ADDRESS=G... ADMIN_SIGNER_1=... ADMIN_SIGNER_2=... \
-  ./scripts/migrate-to-timelock.sh status
+ADMIN_ADDRESS=G... ./scripts/migrate-to-timelock.sh status
 ```
 
-`status` reads the timelock admin/delay and each contract's `admin()` getter.
+`status` and `verify` need only `ADMIN_ADDRESS` (plus a `READER` identity for
+`verify`); they never read a signer secret. `status` reads the timelock
+admin/delay and each contract's `admin()` getter when the CLI and `READER` are
+available, and says so when state reads are skipped.
 Existing deployments of `credential-registry` and `identity-aggregator` do not
 expose `admin()` yet, so they show `?` until redeployed.
 
