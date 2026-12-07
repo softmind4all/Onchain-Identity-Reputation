@@ -54,15 +54,25 @@ jobs:
 
   secret-scan:
     runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: "8.30.1"
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
+      # Run the pinned CLI directly: the action wrapper does not reliably
+      # apply a repository-root .gitleaks.toml, and a direct invocation makes
+      # the scanned range and config explicit.
+      - name: Install gitleaks
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            | tar -xz -C "$HOME/.local/bin" gitleaks
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
       - name: Scan history for committed secrets
-        uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gitleaks git . --config .gitleaks.toml --redact --no-banner
 
   dependency-review:
     if: github.event_name == 'pull_request'
