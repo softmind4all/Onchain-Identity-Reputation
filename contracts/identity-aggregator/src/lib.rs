@@ -30,7 +30,7 @@
 extern crate std;
 
 use soroban_sdk::{
-    contract, contractclient, contractimpl, contracttype, Address, Bytes, Env, String,
+    contract, contractclient, contractimpl, contracttype, symbol_short, Address, Bytes, Env, String,
 };
 
 // Minimal published interfaces for the sibling contracts. Declaring them locally
@@ -159,6 +159,8 @@ impl IdentityAggregator {
         admin.require_auth();
         env.storage().instance().set(&DataKey::Admin, &new_admin);
         bump_instance(&env);
+        env.events()
+            .publish((symbol_short!("setadmin"),), (new_admin,));
     }
 
     /// Returns the aggregated identity profile for `subject`.
@@ -203,6 +205,8 @@ impl IdentityAggregator {
             | DataKey::ReputationContract => {
                 env.storage().instance().set(&key, &new_address);
                 bump_instance(&env);
+                env.events()
+                    .publish((symbol_short!("setcfg"),), (new_address,));
             }
             _ => panic!("invalid key"),
         }
@@ -238,7 +242,7 @@ mod tests {
     use super::*;
     use credential_registry::CredentialRegistry;
     use reputation_score::ReputationScore;
-    use soroban_sdk::testutils::Address as _;
+    use soroban_sdk::testutils::{Address as _, Events as _};
     use soroban_sdk::{Bytes, Env, String};
     use soulbound_token::SoulboundToken;
 
@@ -398,6 +402,26 @@ mod tests {
         world
             .aggregator
             .update_contract(&DataKey::CredentialContract, &Address::generate(&world.env));
+    }
+
+    #[test]
+    fn admin_changes_emit_events() {
+        let world = setup();
+        let before = world.env.events().all().len();
+
+        world
+            .aggregator
+            .transfer_admin(&Address::generate(&world.env));
+        let after_admin = world.env.events().all().len();
+        assert!(after_admin > before, "transfer_admin must publish an event");
+
+        world
+            .aggregator
+            .update_contract(&DataKey::CredentialContract, &Address::generate(&world.env));
+        assert!(
+            world.env.events().all().len() > after_admin,
+            "update_contract must publish an event"
+        );
     }
 
     #[test]

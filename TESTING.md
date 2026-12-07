@@ -1,7 +1,7 @@
 # Testing Guide
 
 This document describes how to reproduce the local verification suite and
-records the results from the latest run on **2026-12-04**.
+records the results from the latest run on **2026-12-07** (commit `6c056e1`).
 
 All commands are run from the repository root unless noted.
 
@@ -45,16 +45,16 @@ Latest result:
 |---|---|
 | `cargo fmt --all -- --check` | Pass |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Pass |
-| `cargo test --workspace` | **63 passed**, 0 failed |
+| `cargo test --workspace` | **70 passed**, 0 failed |
 | `cargo build --workspace --target wasm32v1-none --release` | 5 contracts built |
 
 Test breakdown:
 
 | Crate | Tests |
 |---|---|
-| `credential-registry` | 11 |
-| `identity-aggregator` | 7 |
-| `reputation-score` | 20 |
+| `credential-registry` | 12 |
+| `identity-aggregator` | 8 |
+| `reputation-score` | 25 |
 | `soulbound-token` | 11 |
 | `timelock-controller` | 14 |
 
@@ -74,7 +74,7 @@ npm test
 |---|---|
 | `npm run lint` | Pass (ESLint 10 flat config, 0 errors) |
 | `npm run build` | Pass (`tsc`) |
-| `npm test` | **15 passed**, 1 skipped (Testnet E2E) |
+| `npm test` | **30 passed**, 1 skipped (Testnet E2E) |
 
 The SDK Jest config transpiles `@stellar/stellar-sdk`'s ESM-only dependencies
 with Babel so the real packages are exercised rather than mocked.
@@ -111,15 +111,17 @@ npm ci
 npm test
 ```
 
-Latest result: **38 passed**, 0 failed, across 5 suites:
+Latest result: **52 passed**, 0 failed, across 7 suites:
 
 | Suite | Coverage |
 |---|---|
-| `tests/app.test.js` | Health, signals, auth, issuer/oracle management, error paths |
+| `tests/app.test.js` | Health, signals, auth, issuer/oracle management, error paths, key comparison |
 | `tests/rate-limit.test.js` | Quota enforcement, HTTP 429, headers, window reset, per-client isolation, shared store across instances, trusted-proxy behavior, `/health` exemption |
 | `tests/rate-limit-store.test.js` | Memory store windows, Redis store keys/expiry, `TRUST_PROXY` parsing |
 | `tests/horizon.test.js` | Horizon pagination/retry behavior |
 | `tests/signals.test.js` | Signal normalization and the five-signal model |
+| `tests/idempotency.test.js` | Replay, in-flight 409, 5xx retry, TTL expiry, invalid key |
+| `tests/audit-log.test.js` | JSON record shape, sink failures, accepted/failed/rejected/replayed events |
 
 ### Rate limiter behavior
 

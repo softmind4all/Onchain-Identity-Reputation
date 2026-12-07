@@ -7,8 +7,10 @@
 //! - Each credential has a type, subject, issuer, expiry, and a content hash
 //! - Credentials are keyed by (subject, credential_type) — one active credential
 //!   per type per subject
-//! - A credential can only be updated by the issuer that originally issued it;
-//!   another whitelisted issuer cannot silently overwrite it
+//! - A live credential can only be updated by the issuer that originally issued
+//!   it; another whitelisted issuer cannot silently overwrite it. Once it has
+//!   expired (and is therefore already invalid), another whitelisted issuer may
+//!   replace it so an unavailable issuer cannot block the credential type.
 //! - Self-issued credentials are rejected to limit trivial sybil signals
 //! - Expired credentials are treated as invalid without explicit removal
 //!
@@ -172,7 +174,11 @@ impl CredentialRegistry {
 
         let key = DataKey::Credential(subject.clone(), credential_type.clone());
         if let Some(existing) = env.storage().persistent().get::<DataKey, Credential>(&key) {
-            if existing.issuer != issuer {
+            // Only the owning issuer may replace an active credential. An
+            // expired credential is already invalid, so another whitelisted
+            // issuer may supersede it rather than leaving the subject stuck
+            // if the original issuer is removed or goes offline.
+            if existing.issuer != issuer && !is_expired(&existing, now) {
                 panic!("credential already issued by another issuer");
             }
         }
@@ -280,6 +286,11 @@ fn read_admin(env: &Env) -> Address {
         Some(admin) => admin,
         None => panic!("not initialized"),
     }
+}
+
+/// `expires_at == 0` means the credential never expires.
+fn is_expired(cred: &Credential, now: u64) -> bool {
+    cred.expires_at != 0 && cred.expires_at <= now
 }
 
 fn add_subject_type(env: &Env, subject: &Address, credential_type: &String) {
@@ -409,6 +420,28 @@ mod tests {
         let ctype = String::from_str(&env, "KYC");
         client.issue(&issuer, &subject, &ctype, &hash(&env), &0u64);
         client.issue(&issuer2, &subject, &ctype, &hash(&env), &0u64);
+    }
+
+    #[test]
+    fn expired_credential_can_be_replaced_by_another_issuer() {
+        let (env, _admin, issuer, client) = setup();
+        let issuer2 = Address::generate(&env);
+        client.add_issuer(&issuer2);
+        env.ledger().set_timestamp(1_000);
+        let subject = Address::generate(&env);
+        let ctype = String::from_str(&env, "KYC");
+        client.issue(&issuer, &subject, &ctype, &hash(&env), &2_000u64);
+
+        // The credential expires while the original issuer is still the only
+        // one able to replace it. A second whitelisted issuer must then be able
+        // to re-issue the type instead of being permanently blocked.
+        env.ledger().set_timestamp(3_000);
+        client.issue(&issuer2, &subject, &ctype, &hash(&env), &0u64);
+
+        let cred = client.get(&subject, &ctype);
+        assert_eq!(cred.issuer, issuer2);
+        assert!(client.verify(&subject, &ctype));
+        assert_eq!(client.credential_count(&subject), 1);
     }
 
     #[test]

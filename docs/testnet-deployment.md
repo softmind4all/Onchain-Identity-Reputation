@@ -204,3 +204,39 @@ npm test -- --runInBand src/__tests__/testnet.integration.test.ts
 
 The SDK integration test is skipped unless `STELLAR_IDENTITY_E2E=1`, so normal
 local test runs do not require network access or secrets.
+
+---
+
+## Re-verification (2026-12-07, read-only)
+
+Reviewed commit: `6c056e17c13e7d2cc6122d4dbe910275c8a4f924`.
+
+Horizon was queried for the documented admin account. No transaction was
+submitted and no state was changed.
+
+| Check | Observed |
+|---|---|
+| `GB3OAGVM32K675MRT2VIUDJ2C7WNRG7ITW3V7WBXIT5L5UIUSWMQINDY` signers | **1** (`GB3OAGVM…`, weight 1) |
+| thresholds | `low 0 / med 0 / high 0` |
+| conclusion | The admin is still a **single key**. The documented 2-of-3 migration has **not** been applied. Every privileged call to all four contracts therefore needs one signature. |
+
+This confirms the P0 finding in [`PRODUCTION_READINESS.md`](../PRODUCTION_READINESS.md)
+and [`docs/audit.md`](./audit.md). The oracle set recorded above is unchanged:
+both oracles are project-controlled and one is the admin address, so the 2-of-2
+quorum is **not** independent.
+
+Not verified in this pass (no Stellar CLI or admin key): current `min_oracles`,
+the oracle set, and live scores. The 2026-12-04 values remain the latest
+recorded reads and should be re-read before any migration is scheduled.
+
+### Source vs. deployed bytecode
+
+The deployed WASM hashes in the table above cannot be reproduced from this
+commit with the tools available here: `stellar contract build` (the optimizer
+that produced them) was not installed, and byte-identical output also depends
+on the exact CLI/optimizer version. Treat the hashes as a record of what was
+deployed, not as a proof that the current source compiles to them. In
+particular, the source now contains `transfer_admin` on all four contracts,
+while the live soulbound, credential and aggregator bytecode predates it. The
+source is **ahead of** the live deployment; fixes in this repository do not
+affect the running contracts until a redeploy is approved.
