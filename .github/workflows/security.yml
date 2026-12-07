@@ -1,20 +1,11 @@
 name: Security audits
 
 on:
+  # Run on every change, not only lockfile edits: source changes can introduce
+  # secrets or new dependencies through path-based or generated files.
   push:
-    paths:
-      - "Cargo.lock"
-      - "sdk/package-lock.json"
-      - "backend/package-lock.json"
-      - "app/package-lock.json"
-      - ".github/workflows/security.yml"
+    branches: [main]
   pull_request:
-    paths:
-      - "Cargo.lock"
-      - "sdk/package-lock.json"
-      - "backend/package-lock.json"
-      - "app/package-lock.json"
-      - ".github/workflows/security.yml"
   schedule:
     # Weekly, so newly published advisories fail the build without a code change.
     - cron: "0 6 * * 1"
@@ -26,6 +17,7 @@ permissions:
   contents: read
   checks: write
   issues: write
+  pull-requests: read
 
 jobs:
   cargo-audit:
@@ -56,3 +48,30 @@ jobs:
 
       - name: Audit ${{ matrix.package }} dependencies
         run: npm audit --audit-level=high
+
+      - name: Runtime-only audit must stay clean
+        run: npm audit --omit=dev --audit-level=high
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Scan history for committed secrets
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Reject vulnerable or disallowed new dependencies
+        uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+          comment-summary-in-pr: on-failure

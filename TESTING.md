@@ -8,6 +8,17 @@ All commands are run from the repository root unless noted.
 
 ---
 
+## 0. One command
+
+```bash
+make install   # npm ci in sdk/, backend/, app/
+make verify    # contracts + SDK + backend + frontend
+```
+
+Coverage thresholds are enforced by `npm run test:coverage` in each JS package;
+they are regression ratchets, not aspirational targets. `make evidence` and
+`make admin` are read-only checks of public Testnet state.
+
 ## 1. Prerequisites
 
 | Tool | Version used | Notes |
@@ -46,7 +57,7 @@ Latest result:
 |---|---|
 | `cargo fmt --all -- --check` | Pass |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Pass |
-| `cargo test --workspace` | **70 passed**, 0 failed |
+| `cargo test --workspace` | **71 passed**, 0 failed |
 | `cargo build --workspace --target wasm32v1-none --release` | 5 contracts built |
 
 Test breakdown:
@@ -201,13 +212,15 @@ Details and the before/after table are in [`SECURITY_REVIEW.md`](SECURITY_REVIEW
 | Workflow | Trigger | Steps |
 |---|---|---|
 | `.github/workflows/contracts.yml` | `contracts/**`, Cargo files | fmt, clippy, test, `wasm32v1-none` build |
-| `.github/workflows/sdk.yml` | `sdk/**` | `npm ci`, build, lint, test |
-| `.github/workflows/backend.yml` | `backend/**`, `sdk/**` | build SDK, backend tests |
-| `.github/workflows/frontend.yml` | `app/**`, `sdk/**` | build SDK, frontend tests, production build |
+| `.github/workflows/sdk.yml` | `sdk/**` | `npm ci`, build, lint, tests with coverage thresholds |
+| `.github/workflows/backend.yml` | `backend/**`, `sdk/**` | build SDK, tests with coverage thresholds |
+| `.github/workflows/frontend.yml` | `app/**`, `sdk/**` | build SDK, tests with coverage, Playwright browser E2E, production build |
+| `.github/workflows/security.yml` | **every push/PR**, weekly | `cargo audit`, npm audit (high + runtime-only), `gitleaks`, dependency review |
 | `.github/workflows/testnet-e2e.yml` | manual dispatch | gated Testnet lifecycle |
 
-CI pins Node 20; local runs here used Node 24. Both satisfy Next.js 16's
-`>= 20.9` requirement.
+CI and `.nvmrc` pin Node 22; local runs here used Node 24. Both satisfy
+Next.js 16's `>= 20.9` requirement. Browser E2E needs Chromium and its system
+libraries; CI installs them with `npx playwright install --with-deps chromium`.
 
 ---
 
@@ -225,7 +238,11 @@ CI pins Node 20; local runs here used Node 24. Both satisfy Next.js 16's
 
 ## 9. Known gaps
 
-- No browser/end-to-end UI tests (Freighter is mocked).
+- Browser smoke coverage exists (`app/e2e/ui.spec.ts`); the real Freighter
+  extension flow is not automated because CI has no extension profile.
+- Coverage thresholds are per-module for the SDK and app (Jest's global
+  threshold double-counts harness files under ts-jest/next-jest); the backend
+  uses a global floor.
 - No load, gas, or size-budget benchmarks.
 - No coverage thresholds enforced.
 - The Testnet E2E test is manual and was not run in this pass (no Testnet
@@ -241,10 +258,10 @@ CI pins Node 20; local runs here used Node 24. Both satisfy Next.js 16's
 
 | Layer | Result |
 |---|---|
-| Contracts | 70 tests; fmt, clippy, 5-contract wasm release build, `cargo audit` all pass |
+| Contracts | 71 tests; fmt, clippy, 5-contract wasm release build, `cargo audit` all pass |
 | SDK | clean `npm ci`; build, lint, 30 tests pass (1 Testnet test skipped) |
 | Backend | clean `npm ci`; 52 tests pass |
-| Frontend | clean `npm ci`; 25 tests pass; Next 16 production build passes |
+| Frontend | clean `npm ci`; 25 tests pass; Playwright browser smoke test passes; Next 16 production build passes |
 | CI | Contracts/SDK/Backend/Frontend workflows green on `fb1341f` |
 | Security workflow | did not run on `fb1341f` (lockfile-only trigger); last green `bc72c58` |
 | Testnet | deployment IDs and 3 deploy transactions re-checked read-only; E2E not re-run |

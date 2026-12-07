@@ -365,6 +365,49 @@ mod tests {
         assert_eq!(profile.credential_count, 0);
     }
 
+    /// Conformance: revocation is immediate for credential state, but the
+    /// reputation score is oracle-supplied and only changes on the next
+    /// submission. This test pins both halves of that contract so a consumer
+    /// can rely on the documented staleness window instead of assuming the
+    /// score updates atomically with revocation.
+    #[test]
+    fn revocation_updates_state_immediately_and_score_on_next_submission() {
+        let world = setup();
+        let user = Address::generate(&world.env);
+        let ctype = String::from_str(&world.env, "KYC");
+
+        world
+            .soulbound
+            .mint(&user, &String::from_str(&world.env, "ipfs://QmIdentity"));
+        world.credentials.issue(
+            &world.issuer,
+            &user,
+            &ctype,
+            &Bytes::from_slice(&world.env, &[9u8; 32]),
+            &0u64,
+        );
+        // Only the credential signal: 100 * 300 / 100 = 300.
+        world
+            .reputation
+            .submit_signals(&world.oracle, &user, &0, &100, &0, &0, &0);
+        assert_eq!(world.aggregator.profile(&user).reputation_score, 300);
+
+        world.credentials.revoke(&world.issuer, &user, &ctype);
+        world.soulbound.revoke(&user);
+
+        let after_revoke = world.aggregator.profile(&user);
+        assert!(!after_revoke.has_soulbound);
+        assert_eq!(after_revoke.credential_count, 0);
+        // Oracle-fed score intentionally lags revocation until the next push.
+        assert_eq!(after_revoke.reputation_score, 300);
+
+        // The next oracle submission clears the credential signal.
+        world
+            .reputation
+            .submit_signals(&world.oracle, &user, &0, &0, &0, &0, &0);
+        assert_eq!(world.aggregator.profile(&user).reputation_score, 0);
+    }
+
     #[test]
     #[should_panic(expected = "already initialized")]
     fn double_init_fails() {

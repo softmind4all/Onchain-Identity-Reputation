@@ -21,6 +21,28 @@ function freighterError(
   return new Error(error?.message ?? fallback);
 }
 
+/**
+ * Freighter's extension messaging can hang indefinitely when the extension is
+ * absent or the page is sandboxed. Fail fast with an actionable message
+ * instead of leaving the button stuck on "Connecting…".
+ */
+const BRIDGE_TIMEOUT_MS = 4_000;
+
+function withTimeout<T>(
+  promise: Promise<T>,
+  message: string,
+  ms = BRIDGE_TIMEOUT_MS
+): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) => {
+      const timer = setTimeout(() => reject(new Error(message)), ms);
+      // Do not keep a Node process alive for this timer.
+      if (typeof timer === "object" && "unref" in timer) timer.unref();
+    }),
+  ]);
+}
+
 async function readNetwork(): Promise<WalletConnection> {
   const details = await getNetworkDetails();
   if (details.error) {
@@ -36,8 +58,11 @@ async function readNetwork(): Promise<WalletConnection> {
 
 /** Restores an existing Freighter permission without prompting. */
 export async function restoreWallet(): Promise<WalletConnection | null> {
-  const status = await isConnected();
-  if (!status.isConnected) return null;
+  const status = await withTimeout(
+    isConnected(),
+    "Freighter did not respond"
+  ).catch(() => null);
+  if (!status?.isConnected) return null;
 
   const address = await getAddress();
   if (address.error || !address.address) return null;
@@ -48,7 +73,14 @@ export async function restoreWallet(): Promise<WalletConnection | null> {
 
 /** Requests Freighter access and returns the connected wallet. */
 export async function connectWallet(): Promise<WalletConnection> {
-  const status = await isConnected();
+  const status = await withTimeout(
+    isConnected(),
+    "Freighter is not installed, is locked, or did not respond. Install or unlock the extension and try again."
+  ).catch((err: unknown) => {
+    throw err instanceof Error
+      ? err
+      : new Error("Freighter did not respond");
+  });
   if (!status.isConnected) {
     throw freighterError(
       status.error,
@@ -56,7 +88,10 @@ export async function connectWallet(): Promise<WalletConnection> {
     );
   }
 
-  const access = await requestAccess();
+  const access = await withTimeout(
+    requestAccess(),
+    "Freighter did not return access in time. Unlock the extension and try again."
+  );
   if (access.error || !access.address) {
     throw freighterError(access.error, "Freighter access was denied");
   }

@@ -1,0 +1,9 @@
+# Default owner for every path. Add narrower rules as maintainers join.
+* @softmind4all
+
+# Security-sensitive surfaces require the maintainer review.
+/contracts/ @softmind4all
+/backend/src/app.js @softmind4all
+/backend/src/rate-limit.js @softmind4all
+/sdk/src/signer.ts @softmind4all
+/.github/workflows/ @softmind4all

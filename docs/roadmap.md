@@ -1,0 +1,47 @@
+# Roadmap
+
+Status date: 2026-12-07. This roadmap separates what is **shipped and tested**
+from what is planned and what is **blocked on keys, third parties, or a
+redeploy**. A roadmap item is not a claim that it exists.
+
+## Shipped (source, tested)
+
+- Soulbound token, credential registry, reputation score and aggregator.
+- Multi-oracle median with configurable quorum and signal-age expiry.
+- Salted credential commitments and browser-safe SDK entry point.
+- Oracle backend with cursor pagination, constant-time auth, rate limiting,
+  idempotency and audit logging.
+- Next.js frontend with CSP nonce and network guard.
+- Coverage thresholds, secret scanning, dependency review and read-only
+  evidence scripts.
+- Playwright browser smoke test for the dashboard, CSP nonce and the
+  no-extension wallet path, with a fail-fast wallet adapter.
+
+## Next (engineering, no external dependency)
+
+1. **Real-extension E2E** for connect, disconnect and signing. The smoke test
+   covers the no-extension path; driving Freighter itself needs a browser
+   profile with the extension installed.
+2. **Property tests** for score bounds, quorum monotonicity and revocation
+   sequences, in addition to the example-based tests.
+3. **Deterministic WASM builds** with a published hash manifest and a CI
+   comparison against the recorded deployment.
+4. **Revocation propagation**: document and test the maximum score staleness,
+   then ship an event-driven re-submission path in the backend.
+5. **Load and gas benchmarks** for the four contracts and the aggregator.
+6. **Credential schemas** and issuer onboarding documentation.
+
+## Blocked (needs keys, third parties, or a redeploy)
+
+| Item | Why it is blocked |
+|---|---|
+| 2-of-3 admin + timelock on Testnet | Requires the admin secret and an approved transaction; scripts exist but were not run. |
+| Independent oracle operators | Requires third-party operators and operational agreements. |
+| Independent security audit | Requires an external auditor. |
+| Mainnet | Explicitly out of scope; no Mainnet deployment exists. |
+| Redeploy of current source | Contracts on Testnet are older than source; a redeploy changes deployed state and needs approval. |
+
+## Non-goals
+
+- Copying the benchmark's 57-contract breadth or Kubernetes architecture.
+- Claiming production readiness before the blockers above are closed.

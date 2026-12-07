@@ -242,6 +242,11 @@ impl ReputationScore {
     }
 
     /// Contract ABI version. `2` adds signal-age expiry and this getter.
+    ///
+    /// This is an ABI version, not a deployment label. The live Testnet
+    /// contract is recorded as "v3" in the deployment evidence because it was
+    /// built before this getter existed; always identify deployed bytecode by
+    /// its wasm hash, not by a marketing version number.
     pub fn version(_env: Env) -> u32 {
         2
     }
