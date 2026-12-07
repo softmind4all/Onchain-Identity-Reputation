@@ -4,6 +4,18 @@ A decentralized identity and reputation protocol built on [Stellar](https://stel
 
 Soulbound tokens, verifiable credentials, and on-chain reputation combine into a portable identity layer for the Stellar ecosystem.
 
+## The problem
+
+A Stellar account is pseudonymous. It carries no portable proof that its holder
+passed KYC, contributed to a project, or behaves in good faith. Every dApp that
+needs such a signal today builds its own allow-list, its own credential format,
+and its own reputation heuristic — none of which travel with the user. This
+project provides a shared, composable layer: one soulbound identity anchor,
+issuer-whitelisted credentials, and an oracle-fed reputation score that any
+Stellar application can read through a single aggregator query. It is a
+**Testnet prototype**, not a production identity provider; see
+[`PRODUCTION_READINESS.md`](PRODUCTION_READINESS.md).
+
 ---
 
 ## Status
@@ -16,6 +28,7 @@ Soulbound tokens, verifiable credentials, and on-chain reputation combine into a
 | Next.js frontend | Next.js 16.5.0 / React 19, production build passes; nonce CSP + network guard; 25 tests |
 | Testnet | Deployed and exercised end to end |
 | Dependencies | Runtime tree (`npm audit --omit=dev`): **0 vulnerabilities**. Dev-only: moderate `glob` via Jest 29, no non-breaking fix; `--audit-level=high` gate passes. Two documented host-only Rust advisories. |
+| Open-source acceptance | **Conditionally Ready** for review/contribution — [`OPEN_SOURCE_ACCEPTANCE_REPORT.md`](OPEN_SOURCE_ACCEPTANCE_REPORT.md) |
 | Independent audit | **Not performed** |
 | Mainnet | **Not deployed** |
 
@@ -26,6 +39,8 @@ Soulbound tokens, verifiable credentials, and on-chain reputation combine into a
 | [`TESTNET_DEPLOYMENT_EVIDENCE.md`](TESTNET_DEPLOYMENT_EVIDENCE.md) | Contract IDs, WASM hashes, and transaction evidence |
 | [`SECURITY_REVIEW.md`](SECURITY_REVIEW.md) | Threat model, findings, dependency audit, residual risks |
 | [`TESTING.md`](TESTING.md) | How to run every suite and what the results mean |
+| [`OPEN_SOURCE_ACCEPTANCE_REPORT.md`](OPEN_SOURCE_ACCEPTANCE_REPORT.md) | Acceptance verdict, gap audit, feature-to-evidence matrix |
+| [`SECURITY.md`](SECURITY.md) | Supported versions, private vulnerability reporting, scope |
 | [`PRODUCTION_READINESS.md`](PRODUCTION_READINESS.md) | Go/no-go assessment and blocking items |
 | [`docs/audit.md`](docs/audit.md) | Original engineering audit |
 | [`docs/architecture.md`](docs/architecture.md) | Architecture and data flow |
@@ -105,11 +120,12 @@ docs/                     Architecture, audit, Testnet evidence
 
 ### Prerequisites
 
-- Node.js **20.9+** (Next.js 16 requirement) and npm
-- Rust stable with `rustfmt` and `clippy`
+- Node.js **20.9+** (Next.js 16 requirement) and npm; `.nvmrc` pins 22 for CI parity
+- Rust stable — `rust-toolchain.toml` installs `rustfmt`, `clippy` and the wasm targets automatically
 - Stellar CLI 30.x (needed for `stellar contract build` and deployment)
 
 ```bash
+# rust-toolchain.toml handles the components and targets; these are equivalent
 rustup target add wasm32-unknown-unknown wasm32v1-none
 rustup component add rustfmt clippy
 cargo install --locked stellar-cli   # or download a release

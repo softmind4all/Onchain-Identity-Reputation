@@ -1,0 +1,8 @@
+[toolchain]
+# Keep this in step with .github/workflows/contracts.yml, which uses stable.
+channel = "stable"
+profile = "minimal"
+components = ["rustfmt", "clippy"]
+# The contract crates build for wasm32v1-none; wasm32-unknown-unknown is kept
+# because tooling and existing documentation reference it.
+targets = ["wasm32-unknown-unknown", "wasm32v1-none"]

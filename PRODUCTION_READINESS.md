@@ -1,7 +1,11 @@
 # Production Readiness Assessment
 
-**Assessment date:** 2026-12-04 (re-verified 2026-12-07 on `6c056e1`)
+**Assessment date:** 2026-12-04 (re-verified 2026-12-07 on `fb1341f`)
 **Verdict: NOT PRODUCTION-READY. Do not deploy to Mainnet.**
+
+Open-source acceptance is assessed separately: **Conditionally Ready** for public
+review and contribution. See
+[`OPEN_SOURCE_ACCEPTANCE_REPORT.md`](OPEN_SOURCE_ACCEPTANCE_REPORT.md).
 
 The protocol is functional and verified on Stellar Testnet. It is suitable for a
 reviewed Testnet pilot, not for Mainnet value. This assessment is deliberately
@@ -24,7 +28,7 @@ preserved as deployed.
 | Reputation model | Formula verified; median/quorum tested | **Signals are cheaply gameable**; see `docs/scoring-model.md` |
 | Privacy | Commitment/linkability documented | Salted commitments, public-policy review; see `docs/privacy-threat-model.md` |
 | Testnet | Deployed and exercised end to end | Re-run E2E against final artifacts |
-| Dependencies | 0 runtime npm vulnerabilities; dev-only moderate `glob` via Jest; two documented host-only Rust advisories | Dev-dependency refresh; keep high-severity gate green |
+| Dependencies | 0 runtime npm vulnerabilities; dev-only moderate `glob` via Jest; two documented host-only Rust advisories; `serde_json` advisories patched | Dev-dependency refresh; keep high-severity gate green |
 | Admin controls | Staged 2-of-3 migration; on-chain timelock controller implemented and tested | Apply both to the live admin; redeploy/hand over the three fixed-admin contracts |
 | Oracle decentralization | 2-of-2 median implemented | Independent operators, provenance, dispute window |
 | Independent audit | **Not performed** | Mandatory before Mainnet |
@@ -47,7 +51,7 @@ preserved as deployed.
   under Turbopack. The build also type-checks the CSP proxy; the running server
   was checked for the CSP header and nonce coverage.
 - **Dependencies:** `npm audit --omit=dev` reports 0 vulnerabilities in `sdk`,
-  `backend`, and `app`; low-severity dev-only advisories remain in Jest. `cargo audit` reports 2 advisories, both in the host-only
+  `backend`, and `app`; low-severity dev-only advisories remain in Jest. `serde_json` was bumped to 1.0.157 to clear two new advisories. `cargo audit` reports 2 advisories, both in the host-only
   `soroban-env-host` test runtime with no compatible fix inside `soroban-sdk`
   21.x (accepted and documented in [`.cargo/audit.toml`](.cargo/audit.toml)).
 - **Live workflow:** mint → issue → verify → submit signals → profile → revoke
