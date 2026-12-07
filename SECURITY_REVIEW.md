@@ -343,6 +343,18 @@ are in [`OPEN_SOURCE_ACCEPTANCE_REPORT.md`](OPEN_SOURCE_ACCEPTANCE_REPORT.md).
 
 ---
 
+**History note (gitleaks):** the initial commit included `app/.next/` build
+manifests containing generated Next.js `previewModeSigningKey`,
+`previewModeEncryptionKey` and `encryptionKey` values. They are build-time
+artifacts, not operator credentials, and the directory is now ignored and
+absent from the working tree. Removing them from history would require a
+destructive rewrite, which is out of scope. **Do not reuse those values in any
+deployment.** `.gitleaks.toml` scopes an allowlist to `app/.next/` and the two
+public Testnet evidence files (64-hex transaction hashes); it does not allow
+source or configuration files.
+
+---
+
 ## 8. Outstanding security issues
 
 Ordered by priority:
