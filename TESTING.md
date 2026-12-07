@@ -1,7 +1,8 @@
 # Testing Guide
 
 This document describes how to reproduce the local verification suite and
-records the results from the latest run on **2026-12-07** (commit `6c056e1`).
+records the results from the latest acceptance run on **2026-12-07**
+(commit `fb1341f`).
 
 All commands are run from the repository root unless noted.
 
@@ -11,10 +12,10 @@ All commands are run from the repository root unless noted.
 
 | Tool | Version used | Notes |
 |---|---|---|
-| Rust | stable (installed via rustup) | `rustfmt` and `clippy` components |
-| WASM targets | `wasm32v1-none`, `wasm32-unknown-unknown` | `rustup target add ...` |
-| Node.js | 24.22.2 (CI uses 20) | Next.js 16 requires Node **>= 20.9** |
-| npm | 11.19.1 | CI uses npm from Node 20 |
+| Rust | stable (via rustup) | `rust-toolchain.toml` pins components and targets |
+| WASM targets | `wasm32v1-none`, `wasm32-unknown-unknown` | installed by `rust-toolchain.toml` |
+| Node.js | 24.22.2 (CI and `.nvmrc` use 22) | Next.js 16 requires Node **>= 20.9** |
+| npm | 11.19.1 | CI uses npm from Node 22 |
 | Stellar CLI | 30.0.1 | Optional locally; only needed for `stellar contract build` and deployment |
 
 ```bash
@@ -182,8 +183,16 @@ configuration. Type checking runs as part of `next build`.
 for p in sdk backend app; do (cd "$p" && npm audit); done
 ```
 
-Latest result: **0 vulnerabilities** in all three packages. Details and the
-before/after table are in [`SECURITY_REVIEW.md`](SECURITY_REVIEW.md).
+- Runtime tree (`npm audit --omit=dev`): **0 vulnerabilities** in all three.
+- `npm audit --audit-level=high`: **pass**. Low-severity `npm audit` still
+  reports moderate, dev-only `glob` advisories through Jest 29; there is no
+  non-breaking fix.
+- `cargo audit`: **exit 0**. Two advisories in `soroban-env-host`'s host-only
+  tree are documented ignores in `.cargo/audit.toml`; two `serde_json`
+  advisories published 2026-12-06 were fixed by a targeted lockfile bump to
+  1.0.157.
+
+Details and the before/after table are in [`SECURITY_REVIEW.md`](SECURITY_REVIEW.md).
 
 ---
 
@@ -219,8 +228,26 @@ CI pins Node 20; local runs here used Node 24. Both satisfy Next.js 16's
 - No browser/end-to-end UI tests (Freighter is mocked).
 - No load, gas, or size-budget benchmarks.
 - No coverage thresholds enforced.
-- The Testnet E2E test is manual and was not run in this pass.
-- `cargo audit` runs in CI; two advisories in `soroban-env-host`'s native-only
-dependency tree are documented ignores in `.cargo/audit.toml`.
+- The Testnet E2E test is manual and was not run in this pass (no Testnet
+  secret); its last recorded live run is 2026-12-03.
+- `cargo audit` runs in CI; two advisories in `soroban-env-host`'s host-only
+  dependency tree are documented ignores in `.cargo/audit.toml`.
 - The timelock controller is not deployed and the live admin migration has not
   been executed (no admin keys or Stellar CLI in the build environment).
+- WASM artifacts cannot be byte-compared with the deployed ones without
+  `stellar contract build` 30.0.1; source is ahead of the live bytecode.
+
+## 10. Acceptance run (2026-12-07, `fb1341f`)
+
+| Layer | Result |
+|---|---|
+| Contracts | 70 tests; fmt, clippy, 5-contract wasm release build, `cargo audit` all pass |
+| SDK | clean `npm ci`; build, lint, 30 tests pass (1 Testnet test skipped) |
+| Backend | clean `npm ci`; 52 tests pass |
+| Frontend | clean `npm ci`; 25 tests pass; Next 16 production build passes |
+| CI | Contracts/SDK/Backend/Frontend workflows green on `fb1341f` |
+| Security workflow | did not run on `fb1341f` (lockfile-only trigger); last green `bc72c58` |
+| Testnet | deployment IDs and 3 deploy transactions re-checked read-only; E2E not re-run |
+
+See [`OPEN_SOURCE_ACCEPTANCE_REPORT.md`](OPEN_SOURCE_ACCEPTANCE_REPORT.md) for
+the full gap audit and feature-to-evidence matrix.

@@ -2,6 +2,18 @@
   "name": "@stellar-identity/sdk",
   "version": "0.1.0",
   "description": "TypeScript SDK for the Stellar Onchain Identity & Reputation protocol",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/softmind4all/Onchain-Identity-Reputation.git",
+    "directory": "sdk"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20.9"
+  },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {

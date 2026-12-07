@@ -253,10 +253,17 @@ earlier run at `867783a` failed, then `bc72c58` granted `checks: write` and
 passed). Note that it only triggers on lockfile or workflow changes, so a Rust
 source change alone does not re-run it.
 
-`cargo audit` 0.23.0 was run against `Cargo.lock` (184 crates): 2 warnings and
-2 vulnerabilities, all transitively from `soroban-env-host`, the native
-host/test runtime that is **not** compiled into the `wasm32v1-none` contract
-artifacts.
+`cargo audit` 0.23.0 was run against `Cargo.lock`: 2 warnings and 2
+vulnerabilities, all transitively from `soroban-env-host`, the native host/test
+runtime that is **not** compiled into the `wasm32v1-none` contract artifacts.
+
+**Update (2026-12-07):** two additional `serde_json 1.0.154` advisories
+(`RUSTSEC-2026-0649`, `RUSTSEC-2026-0650`) were published on 2026-12-06 and made
+the audit fail. `serde_json` is a build/host-only dependency of
+`crate-git-revision`/`soroban-env-host`, not guest code. It was bumped to
+`1.0.157` (a semver-compatible patch, not a breaking upgrade); `cargo audit` now
+exits 0 with the same two documented ignores, and the 5-contract wasm build and
+all 70 tests still pass. The lockfile now has 185 crates.
 
 | Advisory | Crate | Path | Disposition |
 |---|---|---|---|
@@ -306,6 +313,33 @@ review are:
   [`docs/privacy-threat-model.md`](docs/privacy-threat-model.md).
 - Fixed: constant-time API-key comparison; expired credentials can be replaced
   by another whitelisted issuer; aggregator publishes admin/config events.
+
+---
+
+## 7b. Acceptance review addendum (2026-12-07)
+
+Reviewed commit `fb1341f`. This pass re-ran every suite from a clean `npm ci`:
+70 contract tests, 30 SDK (+1 skipped), 52 backend, 25 frontend, plus a
+5-contract `wasm32v1-none` release build. GitHub Actions is green on `fb1341f`
+for Contracts, SDK, Backend and Frontend; the security workflow did not trigger
+because it is path-limited to lockfiles/workflow changes.
+
+Changes made for open-source acceptance:
+
+- Added [`SECURITY.md`](SECURITY.md) with supported versions, a private
+  reporting channel, scope, and explicit non-claims.
+- Added `rust-toolchain.toml`, `.nvmrc`, and `engines`/`license`/`repository`
+  metadata so a clean checkout is reproducible.
+- Fixed the two new `serde_json` advisories without a breaking upgrade (see
+  section 6).
+- Declared `TESTNET_DEPLOYMENT_EVIDENCE.md` canonical and added a read-only
+  2026-12-07 re-check: the four contract IDs exist, their creator is the
+documented admin, three deploy transactions are `successful: true`, and the
+  admin is **still one key with thresholds 0/0/0**.
+
+Nothing was deployed, no key was rotated, no deployed state was changed, and
+nothing was pushed. The full acceptance verdict and feature-to-evidence matrix
+are in [`OPEN_SOURCE_ACCEPTANCE_REPORT.md`](OPEN_SOURCE_ACCEPTANCE_REPORT.md).
 
 ---
 

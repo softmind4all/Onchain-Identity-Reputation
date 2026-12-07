@@ -1,8 +1,12 @@
 # Testnet Deployment Evidence
 
-This is the top-level evidence record for the Stellar Testnet deployment. It
-mirrors the detailed runbook in [`docs/testnet-deployment.md`](docs/testnet-deployment.md)
-and records only public data: contract IDs, transaction hashes, and WASM hashes.
+This is the **canonical** evidence record for the Stellar Testnet deployment.
+The detailed runbook is [`docs/testnet-deployment.md`](docs/testnet-deployment.md);
+that file explains how to reproduce and test, while this file records what is
+deployed. If the two ever disagree about a contract ID, transaction, or hash,
+**this file wins** and the other should be corrected.
+
+It records only public data: contract IDs, transaction hashes, and WASM hashes.
 **No secret key, seed phrase, or API key appears in this repository.**
 
 | Field | Value |
@@ -64,6 +68,41 @@ These Testnet contracts are **preserved as deployed**. No contract was replaced
 as part of the documentation and dependency work recorded here.
 
 ---
+
+## Re-verification (2026-12-07, read-only)
+
+Reviewed commit: `fb1341f7b38cde2b01ce9b5eeeb7b0e8f51a6028`. No transaction was
+submitted and no Testnet state was changed.
+
+| Check | Observed |
+|---|---|
+| Four contract IDs | all resolve on the public Testnet contract index |
+| Contract creators | all four recorded as `GB3OAGVM…MQINDY` (the documented admin) |
+| Deploy tx `be012eb0…950f1` | HTTP 200, `successful: true`, ledger 6059155 |
+| Deploy tx `8ca3d321…12c29` | HTTP 200, `successful: true`, ledger 6059493 |
+| Deploy tx `c7479fc4…4cd97` | HTTP 200, `successful: true`, ledger 6059161 |
+| Admin signers | **1** (`GB3OAGVM…`, weight 1) |
+| Admin thresholds | `low 0 / med 0 / high 0` |
+
+Conclusion: the deployment evidence is real and the contracts exist, but the
+live admin is still a **single key**. The 2-of-3 migration and timelock have
+**not** been applied. This is the top remaining Testnet risk; see
+[`OPEN_SOURCE_ACCEPTANCE_REPORT.md`](OPEN_SOURCE_ACCEPTANCE_REPORT.md) A-01.
+
+## Source versus deployed bytecode (2026-12-07)
+
+The repository source is now **ahead of** the deployed contracts:
+
+- `reputation-score` source is **v2** (`max_signal_age`, `version()`); the live
+  contract is v3 quorum without signal-age expiry.
+- `soulbound-token`, `credential-registry` and `identity-aggregator` source now
+  includes `transfer_admin`; their live bytecode predates it.
+- A fresh `cargo build --target wasm32v1-none --release` produces five wasm
+  artifacts locally, but their hashes are not expected to match the deployed
+  hashes (different source and optimizer). The hashes above remain the record of
+  what is deployed, not of the current source.
+
+No redeploy was performed. The deployed contracts are preserved as deployed.
 
 ## End-to-end lifecycle
 
@@ -289,3 +328,9 @@ runs need no network access or secrets.
   not yet independent oracle decentralization.
 - WASM hashes above are from the 2026-12-03 deployment and are not re-derived by
   the dependency and documentation work in this change set.
+- The current source includes changes not present in the live bytecode (scoring
+  v2, `transfer_admin`, the expired-credential replacement rule and aggregator
+  events). Those take effect only after an approved redeploy.
+- The 2026-12-07 re-verification was read-only: contract existence, creator,
+  three deploy transactions and the admin signer set. It did **not** re-read
+  `min_oracles`, the oracle set, or live scores.

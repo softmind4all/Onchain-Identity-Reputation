@@ -1,4 +1,9 @@
-# Testnet Deployment Evidence
+# Testnet Deployment Runbook and Evidence
+
+> The **canonical** evidence record is
+> [`TESTNET_DEPLOYMENT_EVIDENCE.md`](../TESTNET_DEPLOYMENT_EVIDENCE.md). This
+> file explains how the deployment was produced and tested; if the two disagree
+> about a contract ID, transaction, or hash, the canonical file wins.
 
 **Network:** Stellar Testnet
 **Passphrase:** `Test SDF Network ; September 2015`
