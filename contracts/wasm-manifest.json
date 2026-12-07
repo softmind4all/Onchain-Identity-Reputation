@@ -1,0 +1,32 @@
+{
+  "target": "wasm32v1-none",
+  "profile": "release",
+  "path_remap": "/onchain-identity",
+  "contracts": {
+    "soulbound-token": {
+      "artifact": "soulbound_token.wasm",
+      "sha256": "86c900202570d19ee374eb9cd3bde6fd64e38cc6437e6603d3dd04e5d1dc2a2f",
+      "bytes": 14280
+    },
+    "credential-registry": {
+      "artifact": "credential_registry.wasm",
+      "sha256": "a9a615eabe841513cd5e8ab2ad49aae42c77db6932415df09a75f2e4b612d74c",
+      "bytes": 21596
+    },
+    "reputation-score": {
+      "artifact": "reputation_score.wasm",
+      "sha256": "a1dd414859c693fab1ef2b25d7ddbeca2fcef39d2410f95b5e8e8275fd6e0dff",
+      "bytes": 24476
+    },
+    "identity-aggregator": {
+      "artifact": "identity_aggregator.wasm",
+      "sha256": "03e6b8cb3432c9e3699020f729699119359c7e1406655bdb92c3937719e9dbf0",
+      "bytes": 4448
+    },
+    "timelock-controller": {
+      "artifact": "timelock_controller.wasm",
+      "sha256": "37813b7b8a16972858c0466b6e8c67b284fb21e0731ab6f46ed87ace4bd84ffd",
+      "bytes": 19889
+    }
+  }
+}

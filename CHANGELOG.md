@@ -22,6 +22,12 @@ release does not imply a redeploy.
 - `CHANGELOG.md`, `CODEOWNERS`, roadmap and release process.
 - Scoped `.gitleaks.toml` allowlist for public Testnet hashes and generated
   `app/.next/` build artifacts, with a documented rotation warning.
+- Deterministic WASM builds with `--locked`, path remapping and a published
+  `contracts/wasm-manifest.json`; CI fails if the manifest is stale.
+- Seeded property tests for score bounds, per-signal monotonicity and quorum
+  non-increase.
+- Contract gas baselines (CPU/memory) and a dependency-free backend load
+  harness, documented in `docs/benchmarks.md`.
 
 ### Changed
 

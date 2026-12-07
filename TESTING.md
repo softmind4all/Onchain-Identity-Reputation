@@ -11,8 +11,10 @@ All commands are run from the repository root unless noted.
 ## 0. One command
 
 ```bash
-make install   # npm ci in sdk/, backend/, app/
-make verify    # contracts + SDK + backend + frontend
+make install    # npm ci in sdk/, backend/, app/
+make verify     # contracts + SDK + backend + frontend
+make wasm-check # rebuild and compare the published WASM hashes
+make bench      # contract gas + backend load baselines
 ```
 
 Coverage thresholds are enforced by `npm run test:coverage` in each JS package;
@@ -57,7 +59,7 @@ Latest result:
 |---|---|
 | `cargo fmt --all -- --check` | Pass |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Pass |
-| `cargo test --workspace` | **71 passed**, 0 failed |
+| `cargo test --workspace` | **73 passed**, 0 failed (3 ignored gas benchmarks) |
 | `cargo build --workspace --target wasm32v1-none --release` | 5 contracts built |
 
 Test breakdown:
@@ -211,7 +213,7 @@ Details and the before/after table are in [`SECURITY_REVIEW.md`](SECURITY_REVIEW
 
 | Workflow | Trigger | Steps |
 |---|---|---|
-| `.github/workflows/contracts.yml` | `contracts/**`, Cargo files | fmt, clippy, test, `wasm32v1-none` build |
+| `.github/workflows/contracts.yml` | `contracts/**`, Cargo files | fmt, clippy, test, reproducible WASM build + manifest check |
 | `.github/workflows/sdk.yml` | `sdk/**` | `npm ci`, build, lint, tests with coverage thresholds |
 | `.github/workflows/backend.yml` | `backend/**`, `sdk/**` | build SDK, tests with coverage thresholds |
 | `.github/workflows/frontend.yml` | `app/**`, `sdk/**` | build SDK, tests with coverage, Playwright browser E2E, production build |
@@ -258,7 +260,7 @@ libraries; CI installs them with `npx playwright install --with-deps chromium`.
 
 | Layer | Result |
 |---|---|
-| Contracts | 71 tests; fmt, clippy, 5-contract wasm release build, `cargo audit` all pass |
+| Contracts | 73 tests; fmt, clippy, reproducible 5-contract wasm manifest, `cargo audit` all pass |
 | SDK | clean `npm ci`; build, lint, 30 tests pass (1 Testnet test skipped) |
 | Backend | clean `npm ci`; 52 tests pass |
 | Frontend | clean `npm ci`; 25 tests pass; Playwright browser smoke test passes; Next 16 production build passes |

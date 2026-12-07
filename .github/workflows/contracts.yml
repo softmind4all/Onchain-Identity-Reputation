@@ -45,5 +45,5 @@ jobs:
       - name: Tests
         run: cargo test --workspace
 
-      - name: WASM release build
-        run: cargo build --workspace --target wasm32v1-none --release
+      - name: Reproducible WASM build and manifest check
+        run: ./scripts/build-wasm.sh --check
