@@ -3,10 +3,10 @@
 #
 # Determinism controls:
 #   - --locked: no dependency drift
-#   - pinned rust-toolchain.toml
-#   - CARGO_INCREMENTAL=0
-#   - --remap-path-prefix: absolute checkout paths are not embedded, so the
-#     same source in a different directory produces the same bytes
+#   - rust-toolchain.toml pins an exact release, not a floating channel
+#   - CARGO_INCREMENTAL=0 and a wiped target dir
+#   - --remap-path-prefix for the checkout, cargo registry, rustup home and
+#     sysroot, so no machine-specific absolute path is embedded
 #
 # Usage:
 #   scripts/build-wasm.sh            # build and write contracts/wasm-manifest.json
@@ -27,11 +27,21 @@ case "$MODE" in
   *) echo "usage: $0 [--check]" >&2; exit 2 ;;
 esac
 
+# Every absolute path rustc can bake into the artifact must be remapped to a
+# fixed token: the checkout, the dependency registry, and the toolchain. The
+# registry matters because panic locations in dependency crates embed
+# $CARGO_HOME/registry/src/..., which differs per machine and per user.
+CARGO_HOME_DIR="${CARGO_HOME:-$HOME/.cargo}"
+RUSTUP_HOME_DIR="${RUSTUP_HOME:-$HOME/.rustup}"
+SYSROOT="$(rustc --print sysroot)"
+
 export CARGO_INCREMENTAL=0
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-1700000000}"
-export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$ROOT=/onchain-identity"
+export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$ROOT=/onchain-identity --remap-path-prefix=$CARGO_HOME_DIR=/cargo --remap-path-prefix=$RUSTUP_HOME_DIR=/rustup --remap-path-prefix=$SYSROOT=/rust"
 
 cd "$ROOT"
+# Never reuse artifacts from a previous (differently configured) build.
+rm -rf "$ROOT/target/$TARGET"
 cargo build --locked --workspace --target "$TARGET" --release
 
 python3 - "$ROOT" "$TARGET" "$MODE" "$MANIFEST" <<'PY'

@@ -125,7 +125,7 @@ docs/                     Architecture, audit, Testnet evidence
 ### Prerequisites
 
 - Node.js **20.9+** (Next.js 16 requirement) and npm; `.nvmrc` pins 22 for CI parity
-- Rust stable — `rust-toolchain.toml` installs `rustfmt`, `clippy` and the wasm targets automatically
+- Rust 1.100.1 — `rust-toolchain.toml` pins the exact release and installs `rustfmt`, `clippy` and the wasm targets automatically
 - Stellar CLI 30.x (needed for `stellar contract build` and deployment)
 
 ```bash

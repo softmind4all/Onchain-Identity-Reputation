@@ -25,7 +25,7 @@ they are regression ratchets, not aspirational targets. `make evidence` and
 
 | Tool | Version used | Notes |
 |---|---|---|
-| Rust | stable (via rustup) | `rust-toolchain.toml` pins components and targets |
+| Rust | 1.100.1 (via rustup) | `rust-toolchain.toml` pins the exact release and components |
 | WASM targets | `wasm32v1-none`, `wasm32-unknown-unknown` | installed by `rust-toolchain.toml` |
 | Node.js | 24.22.2 (CI and `.nvmrc` use 22) | Next.js 16 requires Node **>= 20.9** |
 | npm | 11.19.1 | CI uses npm from Node 22 |

@@ -5,18 +5,18 @@
   "contracts": {
     "soulbound-token": {
       "artifact": "soulbound_token.wasm",
-      "sha256": "86c900202570d19ee374eb9cd3bde6fd64e38cc6437e6603d3dd04e5d1dc2a2f",
-      "bytes": 14280
+      "sha256": "668a067944d2420657ef6866332c3fe3ca6180cab1cf63178f84e646f7d5bb48",
+      "bytes": 14264
     },
     "credential-registry": {
       "artifact": "credential_registry.wasm",
-      "sha256": "a9a615eabe841513cd5e8ab2ad49aae42c77db6932415df09a75f2e4b612d74c",
-      "bytes": 21596
+      "sha256": "f5d51612401ad8687b5ed3c68ef5a25657d4b37dabed9e0e71a5d37947f29f6d",
+      "bytes": 21580
     },
     "reputation-score": {
       "artifact": "reputation_score.wasm",
-      "sha256": "a1dd414859c693fab1ef2b25d7ddbeca2fcef39d2410f95b5e8e8275fd6e0dff",
-      "bytes": 24476
+      "sha256": "31b653bc5ba10a98a336d84b0c24b4e150b01c311af60eae5fc33cfa51d444ab",
+      "bytes": 24460
     },
     "identity-aggregator": {
       "artifact": "identity_aggregator.wasm",
@@ -25,8 +25,8 @@
     },
     "timelock-controller": {
       "artifact": "timelock_controller.wasm",
-      "sha256": "37813b7b8a16972858c0466b6e8c67b284fb21e0731ab6f46ed87ace4bd84ffd",
-      "bytes": 19889
+      "sha256": "ec60ce28e70ddb8f384a623d7524b976c9203015142b4e4a7f311463aa1ff5c6",
+      "bytes": 19873
     }
   }
 }
