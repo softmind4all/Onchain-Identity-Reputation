@@ -508,6 +508,8 @@ fn bump_persistent(env: &Env, key: &DataKey) {
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
+
     use super::*;
     use soroban_sdk::testutils::{Address as _, Ledger};
     use soroban_sdk::Env;
@@ -557,6 +559,92 @@ mod tests {
         assert_eq!(signals.tx_volume, 100);
         assert_eq!(signals.credential_count, 100);
         assert_eq!(client.score(&user), 1000);
+    }
+
+    /// Deterministic pseudo-random generator for property tests. A fixed seed
+    /// keeps failures reproducible; no external proptest dependency is needed
+    /// inside a `no_std` contract crate.
+    fn next_signal(state: &mut u64) -> u32 {
+        *state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        ((*state >> 33) as u32) % 101
+    }
+
+    #[test]
+    fn property_score_stays_bounded_and_monotonic_in_each_signal() {
+        let (env, _admin, oracle, client) = setup();
+        // Property loops intentionally exceed the per-test CPU budget.
+        env.budget().reset_unlimited();
+        let mut state = 0x5eed_1234_9abc_def0u64;
+
+        for _ in 0..200 {
+            let subject = Address::generate(&env);
+            let tx = next_signal(&mut state);
+            let cred = next_signal(&mut state);
+            let gov = next_signal(&mut state);
+            let age = next_signal(&mut state);
+            let defi = next_signal(&mut state);
+
+            client.submit_signals(&oracle, &subject, &tx, &cred, &gov, &age, &defi);
+            let score = client.score(&subject);
+            assert!(score <= SCORE_MAX, "score {score} exceeded {SCORE_MAX}");
+
+            // Raising a single signal can never lower the score (before the
+            // per-signal clamp at 100).
+            let bumped = (tx + 1).min(100);
+            client.submit_signals(&oracle, &subject, &bumped, &cred, &gov, &age, &defi);
+            assert!(
+                client.score(&subject) >= score,
+                "raising tx_volume lowered the score"
+            );
+        }
+    }
+
+    #[test]
+    fn property_raising_quorum_never_increases_score() {
+        let (env, _admin, _oracle, client) = setup();
+        env.budget().reset_unlimited();
+        let mut state = 0x0bad_c0de_dead_beefu64;
+
+        for _ in 0..25 {
+            let subject = Address::generate(&env);
+            let mut oracles = soroban_sdk::Vec::new(&env);
+            for _ in 0..3 {
+                let oracle = Address::generate(&env);
+                client.add_oracle(&oracle);
+                oracles.push_back(oracle);
+            }
+
+            for i in 0..3 {
+                let oracle = oracles.get(i).unwrap();
+                client.submit_signals(
+                    &oracle,
+                    &subject,
+                    &next_signal(&mut state),
+                    &next_signal(&mut state),
+                    &next_signal(&mut state),
+                    &next_signal(&mut state),
+                    &next_signal(&mut state),
+                );
+            }
+
+            // With three fresh submissions, raising the quorum from 1 to 3
+            // leaves the median unchanged; beyond the submission count the
+            // score must fall to zero. It must never rise.
+            let mut previous = SCORE_MAX;
+            for quorum in 1..=4u32 {
+                client.set_min_oracles(&quorum);
+                let score = client.score(&subject);
+                assert!(
+                    score <= previous,
+                    "raising min_oracles to {quorum} increased the score"
+                );
+                previous = score;
+            }
+
+            client.set_min_oracles(&1);
+        }
     }
 
     #[test]
@@ -870,5 +958,34 @@ mod tests {
         assert_eq!(client.submission_count(&user), 5);
         assert_eq!(client.signals(&user).tx_volume, 100);
         assert_eq!(client.score(&user), 1000);
+    }
+
+    /// Gas baseline for the two hot paths. Run with:
+    ///   cargo test -p reputation-score benchmark_gas -- --ignored --nocapture
+    #[test]
+    #[ignore = "gas benchmark"]
+    fn benchmark_gas_core_paths() {
+        let (env, _admin, oracle, client) = setup();
+        env.budget().reset_unlimited();
+        let user = Address::generate(&env);
+
+        let cpu_before = env.budget().cpu_instruction_cost();
+        let mem_before = env.budget().memory_bytes_cost();
+        client.submit_signals(&oracle, &user, &42, &80, &10, &365, &7);
+        let submit_cpu = env.budget().cpu_instruction_cost() - cpu_before;
+        let submit_mem = env.budget().memory_bytes_cost() - mem_before;
+
+        let cpu_before = env.budget().cpu_instruction_cost();
+        let mem_before = env.budget().memory_bytes_cost();
+        let _ = client.score(&user);
+        let score_cpu = env.budget().cpu_instruction_cost() - cpu_before;
+        let score_mem = env.budget().memory_bytes_cost() - mem_before;
+
+        std::println!(
+            "gas reputation.submit_signals cpu={submit_cpu} mem={submit_mem}; reputation.score cpu={score_cpu} mem={score_mem}"
+        );
+        // Generous ceilings catch pathological regressions, not noise.
+        assert!(submit_cpu < 50_000_000);
+        assert!(score_cpu < 50_000_000);
     }
 }

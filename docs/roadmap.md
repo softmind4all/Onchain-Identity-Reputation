@@ -16,20 +16,20 @@ redeploy**. A roadmap item is not a claim that it exists.
   evidence scripts.
 - Playwright browser smoke test for the dashboard, CSP nonce and the
   no-extension wallet path, with a fail-fast wallet adapter.
+- Deterministic WASM builds with a published hash manifest, enforced in CI.
+- Seeded property tests for score bounds and quorum behavior.
+- Contract gas and backend load baselines (`docs/benchmarks.md`).
 
 ## Next (engineering, no external dependency)
 
 1. **Real-extension E2E** for connect, disconnect and signing. The smoke test
    covers the no-extension path; driving Freighter itself needs a browser
    profile with the extension installed.
-2. **Property tests** for score bounds, quorum monotonicity and revocation
-   sequences, in addition to the example-based tests.
-3. **Deterministic WASM builds** with a published hash manifest and a CI
-   comparison against the recorded deployment.
-4. **Revocation propagation**: document and test the maximum score staleness,
+2. **Deployment comparison**: compare the reproducible source manifest with the
+   recorded deployed hashes once an approved redeploy is possible.
+3. **Revocation propagation**: document and test the maximum score staleness,
    then ship an event-driven re-submission path in the backend.
-5. **Load and gas benchmarks** for the four contracts and the aggregator.
-6. **Credential schemas** and issuer onboarding documentation.
+4. **Credential schemas** and issuer onboarding documentation.
 
 ## Blocked (needs keys, third parties, or a redeploy)
 

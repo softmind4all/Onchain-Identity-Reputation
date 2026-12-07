@@ -352,6 +352,8 @@ fn bump_persistent(env: &Env, key: &DataKey) {
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
+
     use super::*;
     use soroban_sdk::testutils::{Address as _, Ledger};
     use soroban_sdk::{Bytes, Env, String};
@@ -518,5 +520,42 @@ mod tests {
         let (env, _admin, _issuer, client) = setup();
         env.mock_auths(&[]);
         assert!(client.try_add_issuer(&Address::generate(&env)).is_err());
+    }
+
+    /// Gas baseline for issue/verify/revoke. Run with:
+    ///   cargo test -p credential-registry benchmark_gas -- --ignored --nocapture
+    #[test]
+    #[ignore = "gas benchmark"]
+    fn benchmark_gas_core_paths() {
+        let (env, _admin, issuer, client) = setup();
+        env.budget().reset_unlimited();
+        let subject = Address::generate(&env);
+        let ctype = String::from_str(&env, "KYC");
+        let content = Bytes::from_slice(&env, &[3u8; 32]);
+
+        let cpu_before = env.budget().cpu_instruction_cost();
+        let mem_before = env.budget().memory_bytes_cost();
+        client.issue(&issuer, &subject, &ctype, &content, &0u64);
+        let issue_cpu = env.budget().cpu_instruction_cost() - cpu_before;
+        let issue_mem = env.budget().memory_bytes_cost() - mem_before;
+
+        let cpu_before = env.budget().cpu_instruction_cost();
+        let mem_before = env.budget().memory_bytes_cost();
+        assert!(client.verify(&subject, &ctype));
+        let verify_cpu = env.budget().cpu_instruction_cost() - cpu_before;
+        let verify_mem = env.budget().memory_bytes_cost() - mem_before;
+
+        let cpu_before = env.budget().cpu_instruction_cost();
+        let mem_before = env.budget().memory_bytes_cost();
+        client.revoke(&issuer, &subject, &ctype);
+        let revoke_cpu = env.budget().cpu_instruction_cost() - cpu_before;
+        let revoke_mem = env.budget().memory_bytes_cost() - mem_before;
+
+        std::println!(
+            "gas credentials.issue cpu={issue_cpu} mem={issue_mem}; verify cpu={verify_cpu} mem={verify_mem}; revoke cpu={revoke_cpu} mem={revoke_mem}"
+        );
+        assert!(issue_cpu < 50_000_000);
+        assert!(verify_cpu < 50_000_000);
+        assert!(revoke_cpu < 50_000_000);
     }
 }

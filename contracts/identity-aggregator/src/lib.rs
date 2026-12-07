@@ -239,6 +239,8 @@ fn bump_instance(env: &Env) {
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
+
     use super::*;
     use credential_registry::CredentialRegistry;
     use reputation_score::ReputationScore;
@@ -475,5 +477,41 @@ mod tests {
             .aggregator
             .try_update_contract(&DataKey::CredentialContract, &Address::generate(&world.env))
             .is_err());
+    }
+
+    /// Gas baseline for the cross-contract profile read. Run with:
+    ///   cargo test -p identity-aggregator benchmark_gas -- --ignored --nocapture
+    #[test]
+    #[ignore = "gas benchmark"]
+    fn benchmark_gas_profile() {
+        let world = setup();
+        world.env.budget().reset_unlimited();
+        let user = Address::generate(&world.env);
+        let ctype = String::from_str(&world.env, "KYC");
+        world
+            .soulbound
+            .mint(&user, &String::from_str(&world.env, "ipfs://QmIdentity"));
+        world.credentials.issue(
+            &world.issuer,
+            &user,
+            &ctype,
+            &Bytes::from_slice(&world.env, &[5u8; 32]),
+            &0u64,
+        );
+        world
+            .reputation
+            .submit_signals(&world.oracle, &user, &50, &100, &20, &365, &10);
+
+        let cpu_before = world.env.budget().cpu_instruction_cost();
+        let mem_before = world.env.budget().memory_bytes_cost();
+        let profile = world.aggregator.profile(&user);
+        let cpu = world.env.budget().cpu_instruction_cost() - cpu_before;
+        let mem = world.env.budget().memory_bytes_cost() - mem_before;
+
+        std::println!(
+            "gas aggregator.profile cpu={cpu} mem={mem} score={}",
+            profile.reputation_score
+        );
+        assert!(cpu < 100_000_000);
     }
 }

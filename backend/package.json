@@ -11,7 +11,8 @@
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
     "test": "node --experimental-vm-modules node_modules/.bin/jest --forceExit",
-    "test:coverage": "node --experimental-vm-modules node_modules/.bin/jest --forceExit --coverage"
+    "test:coverage": "node --experimental-vm-modules node_modules/.bin/jest --forceExit --coverage",
+    "bench": "node bench/load.mjs"
   },
   "dependencies": {
     "@stellar-identity/sdk": "file:../sdk",
