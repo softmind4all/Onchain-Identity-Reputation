@@ -20,6 +20,8 @@ release does not imply a redeploy.
   `scripts/check-admin-posture.sh`.
 - `Makefile` with `make verify`, `make evidence` and `make admin`.
 - `CHANGELOG.md`, `CODEOWNERS`, roadmap and release process.
+- Scoped `.gitleaks.toml` allowlist for public Testnet hashes and generated
+  `app/.next/` build artifacts, with a documented rotation warning.
 
 ### Changed
 
