@@ -10,12 +10,12 @@ Soulbound tokens, verifiable credentials, and on-chain reputation combine into a
 
 | Layer | State |
 |---|---|
-| Soroban contracts | Implemented, 63 tests passing, clippy/fmt clean, optimized WASM (timelock included) |
-| TypeScript SDK | Implemented: simulation, signing, submission, confirmation, typed parsing; browser entry point without keypair code; ESLint clean, 15 unit tests |
-| Oracle backend | Implemented: paginated Horizon pipeline, 5 signals, API-key-gated writes, shared-store rate limiting; 38 tests |
+| Soroban contracts | Implemented, 70 tests passing, clippy/fmt clean, optimized WASM (timelock included) |
+| TypeScript SDK | Implemented: simulation, signing, submission, confirmation, typed parsing, salted credential commitments; browser entry point without keypair code; ESLint clean, 30 unit tests |
+| Oracle backend | Implemented: paginated Horizon pipeline, 5 signals, API-key-gated writes (constant-time compare), shared-store rate limiting, idempotent submissions, JSON audit log; 52 tests |
 | Next.js frontend | Next.js 16.5.0 / React 19, production build passes; nonce CSP + network guard; 25 tests |
 | Testnet | Deployed and exercised end to end |
-| npm dependencies | **0 vulnerabilities** in SDK, backend, and frontend; `npm audit` and `cargo audit` CI gates added |
+| Dependencies | Runtime tree (`npm audit --omit=dev`): **0 vulnerabilities**. Dev-only: moderate `glob` via Jest 29, no non-breaking fix; `--audit-level=high` gate passes. Two documented host-only Rust advisories. |
 | Independent audit | **Not performed** |
 | Mainnet | **Not deployed** |
 
@@ -29,6 +29,8 @@ Soulbound tokens, verifiable credentials, and on-chain reputation combine into a
 | [`PRODUCTION_READINESS.md`](PRODUCTION_READINESS.md) | Go/no-go assessment and blocking items |
 | [`docs/audit.md`](docs/audit.md) | Original engineering audit |
 | [`docs/architecture.md`](docs/architecture.md) | Architecture and data flow |
+| [`docs/scoring-model.md`](docs/scoring-model.md) | Verified formula, per-signal gameability, proposed model |
+| [`docs/privacy-threat-model.md`](docs/privacy-threat-model.md) | Privacy threats, linkability, selective disclosure |
 
 ---
 
@@ -191,6 +193,23 @@ import { IdentityAggregatorClient } from "@stellar-identity/sdk/browser";
 so keypair-signing code stays out of the browser bundle. The root entry point
 remains the Node entry for services and scripts.
 
+Issue credentials with a **salted, domain-separated commitment** rather than a
+bare `SHA-256(document)`, so a predictable document cannot be confirmed by
+hashing candidates on chain:
+
+```ts
+import { buildCredentialCommitment } from "@stellar-identity/sdk";
+
+const { commitment, salt } = await buildCredentialCommitment({
+  issuer, subject, credentialType, expiresAt,
+  document: canonicalDocumentBytes, // keep `salt` with the off-chain document
+});
+await credentials.issue(signer, issuer, subject, credentialType, commitment, expiresAt);
+```
+
+See [`docs/privacy-threat-model.md`](docs/privacy-threat-model.md) for the
+exact `oir.v1` preimage and why the salt must never go on chain.
+
 The Testnet integration test is skipped unless `STELLAR_IDENTITY_E2E=1`:
 
 ```bash
@@ -221,6 +240,18 @@ npm test -- --runInBand src/__tests__/testnet.integration.test.ts
 
 Oracle submission signs with `ORACLE_SECRET`; issuer/oracle management signs
 with `ADMIN_SECRET`. Never put either secret in the frontend.
+
+`POST /signals/:address` accepts an optional **`Idempotency-Key`** header. A
+completed request is replayed for `IDEMPOTENCY_TTL_MS` (default 5 minutes) with
+`Idempotent-Replayed: true`; the same key while in flight returns **409**; a 5xx
+is not cached so it can be retried. Requests without the header behave as
+before. The store is in-process, so a multi-replica deployment needs a shared
+store.
+
+Each submission emits one JSON audit line on stdout (`oracle.submission.accepted`
+/ `.failed` / `.rejected`, plus `idempotency.*`). Records carry a timestamp,
+`x-request-id` (or a generated UUID), address, transaction hash/ledger, duration
+and error message. No API key, secret, or signed XDR is logged.
 
 Every route except `/health` is rate limited per client IP with a fixed window:
 
@@ -266,6 +297,12 @@ score = min(Σ(signal × weight) / 100, 1000)
 Signals are clamped on-chain. Governance is a documented `manage_data` prefix
 proxy, not a canonical governance index.
 
+Scoring v2 (source) adds **signal-age expiry**: a submission older than
+`max_signal_age` (default 7 days, admin-settable) is ignored by the median, so a
+score cannot stay authoritative on stale oracle data. `score`, `signals`, and
+`submission_count` all use fresh submissions only. See
+[`docs/scoring-model.md`](docs/scoring-model.md) §7.
+
 ---
 
 ## Security Model
@@ -275,16 +312,22 @@ proxy, not a canonical governance index.
 - Soulbound tokens cannot be transferred; `transfer` always reverts.
 - Credentials require whitelisted issuers, 32-byte content hashes, and a future
   expiry (or zero for no expiry). Self-issued credentials are rejected.
-- A credential can only be replaced by its original issuer.
+- An active credential can only be replaced by its original issuer; an expired
+  one may be replaced by any whitelisted issuer so the type is never blocked.
 - TTL is bumped on state access; the SDK reports restore-required states.
 - Oracle signals are clamped; once quorum is enabled, the score is the median
-  across oracles, so one oracle cannot set the score alone.
+  across oracles, so one oracle cannot set the score alone. This only helps if
+  the oracle keys are independently operated: the current live quorum is two
+  keys run by this project, one of which is the admin.
+- Admin and configuration changes emit events; the backend compares API keys in
+  constant time.
 
-Known residual risks are listed in [`SECURITY_REVIEW.md`](SECURITY_REVIEW.md)
-and [`docs/audit.md`](docs/audit.md). The project has **not** had an independent
-security audit and is **not** Mainnet-ready. All npm workspaces report zero
-vulnerabilities after the dependency upgrade (Next.js 16.5.0, React 19.3.1,
-Express 4.22.3).
+Known residual risks are listed in [`SECURITY_REVIEW.md`](SECURITY_REVIEW.md),
+[`docs/audit.md`](docs/audit.md) and [`PRODUCTION_READINESS.md`](PRODUCTION_READINESS.md).
+The project has **not** had an independent security audit and is **not**
+Mainnet-ready. See [`docs/scoring-model.md`](docs/scoring-model.md) for why the
+current signals are gameable and [`docs/privacy-threat-model.md`](docs/privacy-threat-model.md)
+for what the ledger leaks.
 
 ---
 
@@ -303,7 +346,10 @@ Express 4.22.3).
 - [x] Live admin migration tooling: staged 2-of-3 with a timelock window
 - [x] `cargo audit` and `npm audit --audit-level=high` CI gates
 - [x] Browser-only SDK entry point
-- [ ] Apply the multisig migration to the live Testnet admin
+- [ ] Apply the multisig migration to the live Testnet admin (verified still single-key on 2026-12-07)
+- [ ] Replace project-run oracles with independently operated ones
+- [ ] Move from count-based to cost-weighted, decaying signals
+- [ ] Salt and domain-separate credential commitments
 - [ ] ZK proof hook for private credential disclosure
 - [ ] Mainnet deployment (only after the above)
 

@@ -41,8 +41,10 @@ service, and a Next.js reference frontend.
 - Credentials are keyed by `(subject, credential_type)`.
 - A credential stores issuer, subject, type, 32-byte content hash, issuance
   time, and optional expiry (0 = no expiry).
-- A different whitelisted issuer cannot overwrite an existing credential; only
-  the original issuer can update it.
+- A different whitelisted issuer cannot overwrite an **active** credential;
+  only the original issuer can update it. Once it has expired (and is already
+  invalid), another whitelisted issuer may replace it, so a removed or
+  unavailable issuer cannot permanently block the credential type.
 - Self-issued credentials are rejected.
 - `verify` returns true only for unexpired credentials.
 - `credential_count` counts only active (unexpired) credentials.
@@ -56,8 +58,9 @@ service, and a Next.js reference frontend.
   latest submission is stored separately.
 - Weights (basis points): credentials 300, tx volume 250, account age 150,
   governance 150, DeFi 150 (sum 1000).
-- `score` is the median of each signal across authorized oracle submissions,
-  then the weighted result clamped to [0, 1000].
+- `score` is the median of each signal across **fresh** authorized oracle
+  submissions (submissions older than `max_signal_age`, default 7 days, are
+  ignored), then the weighted result clamped to [0, 1000]. `version()` is 2.
 - Unknown subjects or fewer than `min_oracles` submissions return 0.
 - Duplicate submissions by the same oracle replace that oracle's previous values.
 - Removing an oracle deletes its stored submissions and subjects.
@@ -66,7 +69,8 @@ service, and a Next.js reference frontend.
 
 ### identity-aggregator
 
-- Stores sibling contract addresses (admin can rotate them).
+- Stores sibling contract addresses (admin can rotate them);
+  `transfer_admin` and `update_contract` publish `setadmin` / `setcfg` events.
 - `profile(subject)` cross-calls:
   - soulbound-token `has`
   - credential-registry `credential_count`
@@ -82,6 +86,13 @@ per-subject state. Reads and writes bump TTL with a 100-ledger threshold and
 100,000-ledger extension. If Soroban RPC reports that entries must be restored,
 the SDK fails with an explicit restore-required error rather than reporting a
 false zero.
+
+**Caveat (verified 2026-12-07):** 100,000 ledgers is roughly 5.8 days at a 5 s
+ledger close. A credential or token that nobody reads or writes for that long
+can archive, and `credential_count` does not bump each credential key it scans.
+Production needs either a longer `TTL_EXTEND_TO`, a keeper that touches state,
+and/or automatic restore in the client. This is a source change that requires a
+redeploy; the policy is not admin-tunable today.
 
 ### Authorization
 
@@ -102,6 +113,19 @@ score    = min(weighted / 100, 1000)
 
 Every input is clamped to [0,100] before storage. Integer division truncates;
 this is intentional and documented.
+
+The input to the contract is the **already-normalized 0–100 signal**, not a raw
+count. See [`scoring-model.md`](./scoring-model.md) for the verified formula, a
+per-signal gameability analysis, and a proposed cost-weighted/decaying model.
+
+## Privacy
+
+Everything written to these contracts is public and effectively permanent;
+revocation changes current state but does not erase events or off-chain
+documents. Credential commitments should be salted and domain-separated by the
+issuer even though the contract only checks length. See
+[`privacy-threat-model.md`](./privacy-threat-model.md) for the threat model,
+linkability analysis, and selective-disclosure proposal.
 
 ## SDK
 
@@ -134,8 +158,12 @@ this is intentional and documented.
 - Every route except `/health` is rate limited. The store is in-memory by
   default or Redis-backed for multiple replicas, and `TRUST_PROXY` must name
   the proxies actually deployed.
-- Writes are not idempotent yet; a retried submission can submit twice (the
-  contract keeps only the oracle's latest submission).
+- `POST /signals/:address` supports an `Idempotency-Key` header: a completed
+  result is replayed for `IDEMPOTENCY_TTL_MS` (default 5 minutes), an in-flight
+  duplicate returns 409, and a 5xx is not cached so it can be retried. The
+  store is per process; a multi-replica deployment needs a shared store.
+- Every submission and idempotency outcome emits one JSON audit line on stdout
+  with no secret material. There is no metrics endpoint or alerting yet.
 
 ## Frontend
 

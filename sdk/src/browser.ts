@@ -15,6 +15,18 @@ export {
   toSignals,
   toIdentityProfile,
 } from "./convert";
+export {
+  buildCredentialCommitment,
+  verifyCredentialCommitment,
+  encodeCommitmentPreimage,
+  generateSalt,
+  COMMITMENT_DOMAIN,
+  SALT_LENGTH,
+} from "./commitment";
+export type {
+  CredentialCommitment,
+  CredentialCommitmentInput,
+} from "./commitment";
 export type {
   TokenData,
   Credential,

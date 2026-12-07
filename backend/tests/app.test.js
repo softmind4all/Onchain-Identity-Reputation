@@ -105,6 +105,23 @@ describe("POST /signals/:address", () => {
     expect(res.status).toBe(401);
   });
 
+  it("rejects short, long, and same-length wrong API keys", async () => {
+    // Regression: the comparison must not throw on a length mismatch and must
+    // reject keys that share a prefix with the real key.
+    const attempts = [
+      "oracle",
+      "oracle-test-key-extra",
+      "oracle-test-keX",
+    ];
+    for (const key of attempts) {
+      const res = await request(app)
+        .post(`/signals/${VALID_ADDRESS}`)
+        .set("x-api-key", key);
+      expect(res.status).toBe(401);
+      expect(res.body).toEqual({ error: "unauthorized" });
+    }
+  });
+
   it("submits signals with a valid API key", async () => {
     horizon.fetchAccount.mockResolvedValue({
       last_modified_time: daysAgo(100),

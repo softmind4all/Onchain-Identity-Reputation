@@ -323,7 +323,91 @@ Blocking items:
 
 ---
 
-## 7. Prioritized next actions
+## 7. Independent re-review addendum — 2026-12-07
+
+Baseline: `main` at `6c056e17c13e7d2cc6122d4dbe910275c8a4f924`, working tree
+clean, in sync with `origin/main`. All suites were re-run locally from a clean
+`npm ci` and a fresh Rust toolchain. This section records what this pass found
+that the 2026-12-03 audit did not, and what was fixed.
+
+**Not an independent audit.** The same limitation as section 1 applies.
+
+### Confirmed by execution
+
+| Check | Result on `6c056e1` |
+|---|---|
+| `cargo fmt --all -- --check` | Pass |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Pass |
+| `cargo test --workspace` | **70 passed**, 0 failed |
+| SDK `npm run build` / `npm test` | Pass / 30 passed, 1 skipped |
+| Backend `npm test` | **52 passed** |
+| Frontend `npm test` / `npm run build` | 25 passed / Pass (Next 16.5.0) |
+| `npm audit --audit-level=high` (all three) | Pass (exit 0) |
+| `npm audit --omit=dev` | 0 vulnerabilities |
+| Live admin `GB3OAG…MQINDY` (Horizon, read-only) | **1 signer, weight 1, thresholds 0/0/0** |
+
+### New findings
+
+| ID | Finding | Severity | Reference | Status |
+|---|---|---|---|---|
+| R-1 | Live admin is a single key; no multisig, no timelock; it controls all four contracts and is also an oracle | **Critical / P0** | Horizon account state; `docs/multisig-admin.md` | Open — operational |
+| R-2 | Both live oracles are project-run (one is the admin key); a 2-of-2 median is not independent decentralization | High | `TESTNET_DEPLOYMENT_EVIDENCE.md`; `reputation-score` `aggregate` | Open — operational |
+| R-3 | Reputation signals are cheaply gameable: `tx_volume` (self-payments), `governance` (`manage_data` `gov*` prefix), `defi` (`invoke_host_function`) reach max for near-zero cost, covering 55% of the score | High | `backend/src/signals.js:38`, `:75`; `docs/scoring-model.md` | Open — model change needed |
+| R-4 | Credential `content_hash` is an unsalted, un-domain-separated SHA-256, enabling dictionary confirmation and cross-subject linkability | High (privacy) | `credential-registry` `issue`; `docs/privacy-threat-model.md` | Open — issuer-side mitigation documented |
+| R-5 | Oracle submissions never expire; a stale submission counts forever and revocation does not refresh the score | Medium | `reputation-score` `aggregate`/`score` (`:275`, `:307`) | **Fixed in source (v2): stale submissions ignored via `max_signal_age`, default 7 days. Revocation still does not refresh the score.** |
+| R-6 | `set_min_oracles` accepts a value larger than the oracle set, which silently zeroes every score | Low | `reputation-score:194` | Open (admin-trusted; documented) |
+| R-7 | `signals()` returns an aggregate below quorum while `score()` returns 0, so the UI can show signal bars for a subject with no score | Low | `reputation-score:275` vs `:284` | Open (documented) |
+| R-8 | TTL extends only 100 000 ledgers (~5.8 days at 5s); idle credentials archive, and `credential_count` does not bump per-credential keys | Medium | `credential-registry:39`, `:259` | Open — needs redeploy |
+| R-9 | Backend API key was compared with `!==` (timing leak) | Low | `backend/src/app.js` old `requireApiKey` | **Fixed** |
+| R-10 | A different whitelisted issuer could not replace an *expired* credential, permanently blocking the type if the original issuer was removed | Low | `credential-registry` `issue` | **Fixed** |
+| R-11 | `identity-aggregator` emitted no events on `transfer_admin` / `update_contract`, unlike the sibling contracts | Low | `identity-aggregator:157`, `:198` | **Fixed** |
+| R-12 | Dependency docs were stale: `npm audit` now reports 19/18/18 **moderate, dev-only** (`glob` via jest); runtime tree is clean and the `--audit-level=high` gate passes. `SECURITY_REVIEW.md` still said the security workflow was not on `origin/main`, which is false | Low (documentation) | `SECURITY_REVIEW.md`, `README.md` | **Fixed in docs** |
+| R-13 | CI has not run on the reviewed commit: the last green runs are `b71db77` (four build checks) and `bc72c58` (security). `6c056e1` and `39dc750` are docs/scripts only, so path filters skipped them | Informational | GitHub Actions API | Open |
+| R-14 | `security.yml` only triggers on lockfiles/workflow, so a Rust source change without a lockfile change does not re-run `cargo audit` | Informational | `.github/workflows/security.yml` | Open |
+
+### Fixes in this pass
+
+1. `backend/src/app.js` — `safeEqual()` using `crypto.timingSafeEqual`, with a
+   length guard and a regression test covering short, long and same-length
+   wrong keys (`backend/tests/app.test.js`).
+2. `contracts/credential-registry` — an expired credential may now be replaced
+   by any whitelisted issuer; an active credential still can only be replaced
+   by its owner. New test
+   `expired_credential_can_be_replaced_by_another_issuer`.
+3. `contracts/identity-aggregator` — `transfer_admin` publishes `setadmin` and
+   `update_contract` publishes `setcfg`. New test `admin_changes_emit_events`.
+
+No Testnet contract was redeployed or replaced, and no live state was written.
+Fixes 2 and 3 change source that is **ahead of** the preserved live bytecode;
+they take effect only on a future redeploy.
+
+Follow-up work in the same review period:
+
+4. `contracts/reputation-score` — **scoring v2**: admin-settable
+   `max_signal_age` (default 7 days) makes `aggregate` ignore stale
+   submissions; `signals`/`submission_count` report fresh data only; new
+   `version()` returns 2. 5 tests added (reputation suite: 25).
+5. `sdk/src/commitment.ts` — salted, domain-separated `oir.v1` credential
+   commitment helper (`buildCredentialCommitment`, `verifyCredentialCommitment`,
+   `encodeCommitmentPreimage`), exported from both entry points and covered by
+   15 tests.
+6. `backend/src/idempotency.js` + `backend/src/audit-log.js` — optional
+   `Idempotency-Key` replay (409 in-flight, 5xx retryable) and JSON-lines audit
+   logging for submissions; 13 tests added (backend suite: 52).
+
+### Dependency state (2026-12-07)
+
+- Runtime/`--omit=dev`: **0 vulnerabilities** in all three packages.
+- Dev-only: `glob <=14.0.5` (GHSA-c6wh-w8c3-cv3g, moderate) through Jest 29.
+  There is no non-breaking fix; `npm audit fix --force` would downgrade Jest to
+  25. The high-severity gate correctly passes. This is a dev-tooling risk, not
+  a shipped-code risk.
+- Rust: two documented, host-only advisories remain
+  (`.cargo/audit.toml`). They are not compiled into the wasm artifacts.
+
+---
+
+## 8. Prioritized next actions
 
 1. **External audit + admin hardening** — execute the 2-of-3 multisig runbook,
    add a timelock, and keep deploy+initialize fail-fast.

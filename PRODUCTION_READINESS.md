@@ -1,6 +1,6 @@
 # Production Readiness Assessment
 
-**Assessment date:** 2026-12-04
+**Assessment date:** 2026-12-04 (re-verified 2026-12-07 on `6c056e1`)
 **Verdict: NOT PRODUCTION-READY. Do not deploy to Mainnet.**
 
 The protocol is functional and verified on Stellar Testnet. It is suitable for a
@@ -17,12 +17,14 @@ preserved as deployed.
 
 | Area | State | Gate to production |
 |---|---|---|
-| Contracts | Implemented; 63 tests; clippy/fmt clean; WASM builds including timelock | Independent audit, upgrade/migration plan |
-| SDK | Implemented; 15 tests; lint/build clean; browser entry without keypair code | Published package review |
-| Oracle backend | Implemented; 38 tests; shared-store rate limiting + `TRUST_PROXY`; authenticated writes | Run Redis, idempotency, observability, secret manager |
+| Contracts | Implemented; **70** tests; clippy/fmt clean; WASM builds including timelock | Independent audit, upgrade/migration plan |
+| SDK | Implemented; 30 tests; lint/build clean; browser entry without keypair code; salted commitments | Published package review |
+| Oracle backend | Implemented; **52** tests; shared-store rate limiting + `TRUST_PROXY`; authenticated, constant-time key checks; idempotent submissions; JSON audit log | Run Redis, metrics/alerts, secret manager |
 | Frontend | Implemented; 25 tests; nonce CSP; Testnet/Mainnet guard; production build passes | Role-aware UI, browser E2E |
+| Reputation model | Formula verified; median/quorum tested | **Signals are cheaply gameable**; see `docs/scoring-model.md` |
+| Privacy | Commitment/linkability documented | Salted commitments, public-policy review; see `docs/privacy-threat-model.md` |
 | Testnet | Deployed and exercised end to end | Re-run E2E against final artifacts |
-| Dependencies | 0 npm vulnerabilities in all three packages; audit CI gates added | Green CI audit run on the default branch |
+| Dependencies | 0 runtime npm vulnerabilities; dev-only moderate `glob` via Jest; two documented host-only Rust advisories | Dev-dependency refresh; keep high-severity gate green |
 | Admin controls | Staged 2-of-3 migration; on-chain timelock controller implemented and tested | Apply both to the live admin; redeploy/hand over the three fixed-admin contracts |
 | Oracle decentralization | 2-of-2 median implemented | Independent operators, provenance, dispute window |
 | Independent audit | **Not performed** | Mandatory before Mainnet |
@@ -33,19 +35,19 @@ preserved as deployed.
 ## 2. What is verified
 
 - **Contracts:** `cargo fmt --check`, `cargo clippy -- -D warnings`, and
-  `cargo test --workspace` (63 tests) pass; optimized `wasm32v1-none` builds
+  `cargo test --workspace` (**70** tests) pass; optimized `wasm32v1-none` builds
   succeed for all five contracts, including the timelock controller.
-- **SDK:** TypeScript build, ESLint, and 15 unit tests pass; the Testnet
+- **SDK:** TypeScript build, ESLint, and 30 unit tests pass; the Testnet
   integration test is gated and skippable.
-- **Backend:** 38 tests pass, covering quota enforcement, HTTP 429, window
+- **Backend:** 52 tests pass, covering quota enforcement, HTTP 429, window
   reset, a shared store across app instances, whitelist/invalid `TRUST_PROXY`
   values, and Redis key/expiry behavior with an injected client. Writes require
   API keys and confirm on chain.
 - **Frontend:** 25 tests pass and the Next.js 16.5.0 production build succeeds
   under Turbopack. The build also type-checks the CSP proxy; the running server
   was checked for the CSP header and nonce coverage.
-- **Dependencies:** `npm audit` reports 0 vulnerabilities in `sdk`, `backend`,
-  and `app`; `cargo audit` reports 2 advisories, both in the host-only
+- **Dependencies:** `npm audit --omit=dev` reports 0 vulnerabilities in `sdk`,
+  `backend`, and `app`; low-severity dev-only advisories remain in Jest. `cargo audit` reports 2 advisories, both in the host-only
   `soroban-env-host` test runtime with no compatible fix inside `soroban-sdk`
   21.x (accepted and documented in [`.cargo/audit.toml`](.cargo/audit.toml)).
 - **Live workflow:** mint → issue → verify → submit signals → profile → revoke
@@ -74,12 +76,23 @@ preserved as deployed.
    are run by this project. A compromised majority can move the median.
 4. **Contract upgrade and migration strategy.** There is none; upgrades have
    meant redeploying and rotating aggregator references.
+5. **Reputation model is gameable.** `tx_volume`, `governance` and `defi`
+   signals can be maxed by cheap self-generated activity, covering 55% of the
+   score. Count-based normalization must become cost-weighted and decaying
+   before the score has economic meaning. See
+   [`docs/scoring-model.md`](docs/scoring-model.md).
+6. **Credential commitments are unsalted.** A predictable off-chain document
+   can be confirmed by hashing candidates, and identical documents are
+   linkable across subjects. Issuers must adopt a salted, domain-separated
+   commitment. See [`docs/privacy-threat-model.md`](docs/privacy-threat-model.md).
+7. **TTL extension is short.** 100,000 ledgers (~5.8 days) can archive idle
+   credentials/tokens; `credential_count` does not refresh each key it reads.
 
 ### P1 — required for a production service
 
 5. **Backend operability:** run Redis for the shared rate limit store and
-   configure `TRUST_PROXY`; add idempotency keys for submissions, structured
-   audit logs, metrics/alerts, and secret management with rotation.
+   configure `TRUST_PROXY`; add metrics/alerts and secret management with
+   rotation. Idempotency keys and a structured JSON audit log are implemented.
 6. **Frontend hardening:** role-aware UI and browser E2E coverage. The nonce
    CSP, explicit Testnet/Mainnet guard, and browser-only SDK entry point are
    in place.
@@ -107,7 +120,12 @@ preserved as deployed.
 | Rate limiting | Yes; memory or Redis-backed shared store, explicit proxy trust |
 | Request authentication | Yes; API-key gated writes |
 | Secret management | No — environment variables only |
-| Structured logging / metrics | No |
+| Credential commitments salted | **No** — plain SHA-256 accepted by the contract |
+| Score freshness | Partial — stale submissions are ignored in source v2 (default 7 days); no economic decay |
+| Independent oracle operators | **No** — both live oracles are project-run |
+| Constant-time API key comparison | Yes (fixed 2026-12-07) |
+| Structured audit logging | Yes — JSON lines for submissions and idempotency |
+| Metrics / alerting | No |
 | Alerting / on-call | No |
 | Backup / disaster recovery | No — contract state is on chain; keys are the risk |
 | Upgrade / rollback procedure | No |
@@ -144,10 +162,14 @@ All of the following must be true:
 - [ ] Live admin is a 2-of-3 (or stronger) multisig with a timelock.
 - [ ] At least three independently operated oracles with documented provenance
       and a dispute window.
+- [ ] Reputation signals are cost-weighted/diminishing and not grindable by
+      self-generated activity.
+- [x] Stale signals expire (source v2; default 7 days, admin-settable).
+- [ ] Credential commitments are salted and domain-separated.
 - [ ] Tested upgrade/migration and rollback procedure.
+- [x] Backend: idempotency keys and structured audit logs.
 - [ ] Backend: Redis-backed shared rate limiting configured and exercised,
-      trusted proxy config, idempotency, audit logs, metrics, alerts, and a
-      secret manager.
+      trusted proxy config, metrics, alerts, and a secret manager.
 - [x] Frontend: nonce CSP and explicit Testnet/Mainnet guard.
 - [ ] Frontend: role-aware UI and browser E2E coverage.
 - [ ] `cargo audit` and `npm audit --audit-level=high` gates are green in CI.

@@ -29,9 +29,14 @@ remain architectural rather than code-level:
    Redis backend) and explicit `TRUST_PROXY` handling, but a multi-replica
    deployment still has to configure and operate Redis.
 
-The dependency audit is now clean: all three npm packages report **0
-vulnerabilities**, down from 30 advisories across the workspace. No
-`npm audit fix --force` and no dependency downgrade was used.
+**Dependency status (re-checked 2026-12-07):** the runtime dependency tree is
+clean — `npm audit --omit=dev` reports **0 vulnerabilities** in all three
+packages and `npm audit --audit-level=high` passes. `npm audit` at low severity
+now reports **19/18/18 moderate, dev-only** advisories for `glob <=14.0.5`
+(GHSA-c6wh-w8c3-cv3g) pulled in through Jest 29. There is no non-breaking fix;
+`npm audit fix --force` would downgrade Jest to 25, so it was not used. This is
+test-tooling risk, not shipped-code risk. The earlier "0 vulnerabilities across
+the board" statement was true on 2026-12-04 and is now stale.
 
 ---
 
@@ -173,10 +178,13 @@ app instances, Redis key/expiry behavior, and the `/health` exemption.
 
 ### Residual backend risks
 
-- No request idempotency for `POST /signals/:address`; a retry submits again
-  (the contract replaces that oracle's values rather than double counting, which
-  limits impact).
-- No structured audit log or metrics endpoint.
+- `POST /signals/:address` now supports `Idempotency-Key`: a completed request
+  is replayed inside `IDEMPOTENCY_TTL_MS` (default 5 minutes), an in-flight
+  duplicate returns 409, and a 5xx is not cached so it can be retried. The
+  store is process-local; a multi-replica deployment needs a shared store.
+- Submissions and idempotency outcomes emit one JSON audit line on stdout
+  (`oracle.submission.accepted`/`.failed`/`.rejected`, `idempotency.*`) with no
+  secrets or signed XDR. There is still no metrics endpoint or alerting.
 - Secrets live in process environment; no secret manager or rotation.
 - The governance signal is a `manage_data` prefix heuristic, not a canonical
   governance index.
@@ -218,9 +226,9 @@ downgrading direct dependencies.
 
 | Package | Before | After | Main changes |
 |---|---|---|---|
-| `sdk` | 4 (2 high, 2 critical) | **0** | Dev-only transitive bumps (`handlebars`, `js-yaml`, `cross-spawn`, `brace-expansion`) |
-| `backend` | 14 (4 low, 2 moderate, 6 high, 2 critical) | **0** | Express `4.19.2` → `4.22.3`, transitive bumps |
-| `app` | 12 (1 low, 1 moderate, 8 high, 2 critical) | **0** | Next.js `14.2.35` → `16.5.0`, React `18.3.1` → `19.3.1`, transitive bumps |
+| `sdk` | 4 (2 high, 2 critical) | 0 runtime; 19 moderate dev-only | Dev-only transitive bumps (`handlebars`, `js-yaml`, `cross-spawn`, `brace-expansion`); later `glob` via Jest 29 |
+| `backend` | 14 (4 low, 2 moderate, 6 high, 2 critical) | 0 runtime; 18 moderate dev-only | Express `4.19.2` → `4.22.3`, transitive bumps |
+| `app` | 12 (1 low, 1 moderate, 8 high, 2 critical) | 0 runtime; 18 moderate dev-only | Next.js `14.2.35` → `16.5.0`, React `18.3.1` → `19.3.1`, transitive bumps |
 
 Current direct versions:
 
@@ -235,13 +243,15 @@ Current direct versions:
 | typescript-eslint | 8.74.0 |
 | Jest | 29.7.0 |
 
-CI is configured to gate dependency drift:
+CI gates dependency drift:
 [`.github/workflows/security.yml`](.github/workflows/security.yml) runs
 `rustsec/audit-check` (the `cargo audit` advisory database check) and
 `npm audit --audit-level=high` for `sdk`, `backend`, and `app` on lockfile
-pushes, pull requests, and a weekly schedule. **This workflow is not on
-`origin/main` yet**, so it has never run on GitHub; it exists only in the local
-commits that are awaiting push authorization.
+pushes, pull requests, and a weekly schedule. The workflow **is** on `origin/main`
+and has run: the latest recorded run at `bc72c58` completed successfully (an
+earlier run at `867783a` failed, then `bc72c58` granted `checks: write` and
+passed). Note that it only triggers on lockfile or workflow changes, so a Rust
+source change alone does not re-run it.
 
 `cargo audit` 0.23.0 was run against `Cargo.lock` (184 crates): 2 warnings and
 2 vulnerabilities, all transitively from `soroban-env-host`, the native
@@ -278,6 +288,27 @@ are in the same host-only chain and do not fail the audit.
 
 ---
 
+## 7a. Re-review addendum (2026-12-07)
+
+Reviewed commit `6c056e17c13e7d2cc6122d4dbe910275c8a4f924`. Independent re-run:
+70 contract tests, 30 SDK (+1 skipped), 52 backend, 25 frontend — all green. The live admin was confirmed read-only on Horizon as **one signer,
+weight 1, thresholds 0/0/0**.
+
+New findings and the three fixes are recorded in
+[`docs/audit.md`](docs/audit.md) §7. The most important additions to this
+review are:
+
+- The count-based signals are cheap to game (`tx_volume`, `governance`,
+  `defi`), covering 55% of the score. See
+  [`docs/scoring-model.md`](docs/scoring-model.md).
+- `content_hash` is an unsalted SHA-256, enabling dictionary confirmation and
+  cross-subject linkability. See
+  [`docs/privacy-threat-model.md`](docs/privacy-threat-model.md).
+- Fixed: constant-time API-key comparison; expired credentials can be replaced
+  by another whitelisted issuer; aggregator publishes admin/config events.
+
+---
+
 ## 8. Outstanding security issues
 
 Ordered by priority:
@@ -293,7 +324,8 @@ Ordered by priority:
    backend exist, but a scaled deployment must run Redis and set
    `RATE_LIMIT_STORE=redis`; `TRUST_PROXY` must be configured for the real
    proxy topology (it defaults to trusting nothing).
-6. **No backend idempotency, structured logs, metrics, or secret manager.**
+6. **Backend has idempotency and structured audit logs; metrics, alerting and a
+   secret manager are still absent.**
 7. **Frontend hardening gaps**: role-aware UI and browser E2E tests remain.
    The nonce CSP and explicit Testnet/Mainnet guard are implemented.
 8. **`contracts/shared` is dead code**; wire it in or remove it.

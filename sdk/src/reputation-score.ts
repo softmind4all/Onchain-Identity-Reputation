@@ -57,6 +57,34 @@ export class ReputationScoreClient extends SorobanContractClient {
     return this.simulate<number>("min_oracles", []);
   }
 
+  /** Contract ABI version (2 = signal-age expiry). */
+  async version(): Promise<number> {
+    return this.simulate<number>("version", []);
+  }
+
+  /**
+   * Maximum age, in seconds, of an oracle submission that still counts.
+   * `0n` means submissions never expire.
+   */
+  async maxSignalAge(): Promise<bigint> {
+    return this.simulate<bigint>("max_signal_age", []);
+  }
+
+  /**
+   * Set the submission max age. `0` disables expiry (not recommended: a score
+   * then never goes stale). Requires the admin signer.
+   */
+  async setMaxSignalAge(
+    signer: SignerLike,
+    maxSignalAge: bigint | number
+  ): Promise<TransactionResult> {
+    return this.submit(
+      "set_max_signal_age",
+      [this.u64Arg(maxSignalAge)],
+      signer
+    );
+  }
+
   /** Set the quorum size. Requires the admin signer. */
   async setMinOracles(
     signer: SignerLike,

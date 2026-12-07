@@ -10,7 +10,10 @@
  * DELETE /oracles/:address     — remove an oracle (admin API key)
  */
 
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import express from "express";
+import { createAuditLogger } from "./audit-log.js";
+import { createIdempotency } from "./idempotency.js";
 import {
   fetchAccount,
   fetchFirstTransactionTime,
@@ -32,8 +35,21 @@ export function createApp({
   rateLimit,
   trustProxy = process.env.TRUST_PROXY,
   rateLimitStore = process.env.RATE_LIMIT_STORE ?? "memory",
+  audit = createAuditLogger(),
+  idempotency,
 } = {}) {
   const app = express();
+  const configuredTtl = Number(process.env.IDEMPOTENCY_TTL_MS);
+  const idempotencyTtlMs =
+    Number.isFinite(configuredTtl) && configuredTtl > 0
+      ? Math.floor(configuredTtl)
+      : undefined;
+  const idempotent =
+    idempotency ??
+    createIdempotency({
+      ttlMs: idempotencyTtlMs,
+      onEvent: (event, fields) => audit(`idempotency.${event}`, fields),
+    });
 
   // Only trust forwarded client addresses from proxies we configure. Without
   // this, a caller could spoof X-Forwarded-For and evade rate limiting.
@@ -48,13 +64,34 @@ export function createApp({
 
   const STELLAR_ADDRESS = /^G[A-Z2-7]{55}$/;
 
+  /**
+   * Constant-time string comparison. A plain `!==` exits on the first
+   * differing byte, which leaks the shared prefix of an API key to a caller
+   * who can measure response timing. Compare equal-length buffers with
+   * `timingSafeEqual` and always do a full comparison for mismatched lengths.
+   */
+  function safeEqual(actual, expected) {
+    if (typeof actual !== "string") return false;
+    const provided = Buffer.from(actual, "utf8");
+    const secret = Buffer.from(expected, "utf8");
+    if (provided.length !== secret.length) {
+      // Compare the secret with itself so the branch does no less work than
+      // the equal-length path; the result is discarded.
+      timingSafeEqual(secret, secret);
+      return false;
+    }
+    return timingSafeEqual(provided, secret);
+  }
+
   function requireApiKey(req, res, envName) {
     const expected = process.env[envName];
     if (!expected) {
+      // Distinguish "not configured" (503, operator error) from a bad key
+      // (401, caller error) so a deployment misconfiguration is obvious.
       res.status(503).json({ error: `${envName} is not configured` });
       return false;
     }
-    if (req.header("x-api-key") !== expected) {
+    if (!safeEqual(req.header("x-api-key"), expected)) {
       res.status(401).json({ error: "unauthorized" });
       return false;
     }
@@ -121,27 +158,58 @@ export function createApp({
   app.post("/signals/:address", async (req, res) => {
     if (!requireApiKey(req, res, "ORACLE_API_KEY")) return;
     const { address } = req.params;
+    const requestId = req.header("x-request-id") ?? randomUUID();
     if (!validAddress(address)) {
+      audit("oracle.submission.rejected", {
+        requestId,
+        reason: "invalid_address",
+      });
       return res.status(400).json({ error: "invalid Stellar address" });
     }
-    try {
-      const signals = await collectSignals(address);
-      if (!signals) {
-        return res.status(404).json({ error: "account not found" });
+
+    const startedAt = Date.now();
+    await idempotent(req, res, async () => {
+      try {
+        const signals = await collectSignals(address);
+        if (!signals) {
+          audit("oracle.submission.rejected", {
+            requestId,
+            address,
+            reason: "account_not_found",
+          });
+          return { status: 404, body: { error: "account not found" } };
+        }
+        const result = await submitSignals(address, signals);
+        audit("oracle.submission.accepted", {
+          requestId,
+          address,
+          transactionHash: result.hash,
+          ledger: result.ledger,
+          durationMs: Date.now() - startedAt,
+          signals,
+        });
+        return {
+          status: 200,
+          body: {
+            address,
+            signals,
+            transactionHash: result.hash,
+            ledger: result.ledger,
+          },
+        };
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : "oracle submission failed";
+        audit("oracle.submission.failed", {
+          requestId,
+          address,
+          durationMs: Date.now() - startedAt,
+          error: message,
+        });
+        console.error(err);
+        return { status: 502, body: { error: message } };
       }
-      const result = await submitSignals(address, signals);
-      return res.json({
-        address,
-        signals,
-        transactionHash: result.hash,
-        ledger: result.ledger,
-      });
-    } catch (err) {
-      console.error(err);
-      return res.status(502).json({
-        error: err instanceof Error ? err.message : "oracle submission failed",
-      });
-    }
+    });
   });
 
   app.post("/issuers", async (req, res) => {

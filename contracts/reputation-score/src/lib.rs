@@ -10,6 +10,9 @@
 //! - Weights (basis points, sum = 1000): credentials 30%, tx volume 25%,
 //!   account age 15%, governance 15%, DeFi 15%
 //! - Final score = weighted sum / 100, explicitly clamped to [0, 1000]
+//! - Each submission carries `updated_at`; submissions older than
+//!   `max_signal_age` (default 7 days) are ignored by the aggregate, so a score
+//!   cannot stay authoritative forever on stale oracle data
 //!
 //! ## Trust model
 //! Oracles are admin-whitelisted, and every subject's score is the median of
@@ -21,10 +24,12 @@
 //! ## Contributor Guide
 //! - `add_oracle` / `remove_oracle` → admin manages the oracle set
 //! - `set_min_oracles`             → admin sets the quorum size
+//! - `set_max_signal_age`          → admin sets how long a submission counts
 //! - `submit_signals`              → one oracle pushes raw signals for a subject
 //! - `score`                       → read the quorum-median score
 //! - `signals`                     → read the quorum-median signal breakdown
-//! - `submission_count`            → number of oracles in the current median
+//! - `submission_count`            → number of fresh oracles in the median
+//! - `version`                     → contract ABI version (2 = signal ageing)
 //! - `transfer_admin`              → rotate admin (e.g. to a multisig account)
 
 #![no_std]
@@ -54,6 +59,11 @@ const W_GOV_VOTES: u32 = 150;
 const W_ACCOUNT_AGE: u32 = 150;
 const W_DEFI: u32 = 150;
 
+/// Submissions older than this are ignored unless the admin overrides it.
+/// 7 days is long enough for an oracle to recover from an outage and short
+/// enough that a once-good score cannot be treated as current forever.
+pub const DEFAULT_MAX_SIGNAL_AGE: u64 = 7 * 24 * 60 * 60;
+
 // ── Storage keys ─────────────────────────────────────────────────────────────
 
 #[contracttype]
@@ -62,6 +72,7 @@ pub enum DataKey {
     Oracle(Address),
     Oracles,
     MinOracles,
+    MaxSignalAge,
     OracleSignals(Address, Address),
     OracleSubjects(Address),
 }
@@ -211,6 +222,30 @@ impl ReputationScore {
         read_min_oracles(&env)
     }
 
+    /// Maximum age, in seconds, of an oracle submission that still counts.
+    /// `0` disables expiry (not recommended; a score then never goes stale).
+    pub fn set_max_signal_age(env: Env, max_signal_age: u64) {
+        let admin = read_admin(&env);
+        admin.require_auth();
+        env.storage()
+            .instance()
+            .set(&DataKey::MaxSignalAge, &max_signal_age);
+        bump_instance(&env);
+        env.events()
+            .publish((symbol_short!("setmaxage"),), (max_signal_age,));
+    }
+
+    /// Returns the configured maximum submission age in seconds.
+    pub fn max_signal_age(env: Env) -> u64 {
+        bump_instance(&env);
+        read_max_signal_age(&env)
+    }
+
+    /// Contract ABI version. `2` adds signal-age expiry and this getter.
+    pub fn version(_env: Env) -> u32 {
+        2
+    }
+
     /// Rotate the admin address. The current admin must authorize.
     pub fn transfer_admin(env: Env, new_admin: Address) {
         let admin = read_admin(&env);
@@ -270,8 +305,9 @@ impl ReputationScore {
 
     /// Returns the quorum-median reputation score [0, 1000].
     ///
-    /// Returns 0 until at least `min_oracles` authorized oracles have
-    /// submitted for the subject.
+    /// Only fresh submissions are counted (see `max_signal_age`). Returns 0
+    /// until at least `min_oracles` authorized oracles have submitted fresh
+    /// signals for the subject.
     pub fn score(env: Env, subject: Address) -> u32 {
         let (signals, submissions) = aggregate(&env, &subject);
         if submissions < read_min_oracles(&env) {
@@ -280,12 +316,13 @@ impl ReputationScore {
         Self::compute(&signals).min(SCORE_MAX)
     }
 
-    /// Returns the quorum-median signal breakdown for a subject.
+    /// Returns the quorum-median signal breakdown for a subject, computed over
+    /// fresh submissions only. `oracle_count` is the number of fresh oracles.
     pub fn signals(env: Env, subject: Address) -> Signals {
         aggregate(&env, &subject).0
     }
 
-    /// Returns the number of oracle submissions in the current aggregate.
+    /// Returns the number of fresh oracle submissions in the aggregate.
     pub fn submission_count(env: Env, subject: Address) -> u32 {
         aggregate(&env, &subject).1
     }
@@ -306,6 +343,8 @@ impl ReputationScore {
 
 fn aggregate(env: &Env, subject: &Address) -> (Signals, u32) {
     let oracles = read_oracles(env);
+    let now = env.ledger().timestamp();
+    let max_age = read_max_signal_age(env);
     let mut tx_values = Vec::new(env);
     let mut cred_values = Vec::new(env);
     let mut gov_values = Vec::new(env);
@@ -319,6 +358,9 @@ fn aggregate(env: &Env, subject: &Address) -> (Signals, u32) {
         let key = DataKey::OracleSignals(subject.clone(), oracle);
         if let Some(s) = env.storage().persistent().get::<DataKey, Signals>(&key) {
             bump_persistent(env, &key);
+            if !is_fresh(&s, now, max_age) {
+                continue;
+            }
             tx_values.push_back(s.tx_volume);
             cred_values.push_back(s.credential_count);
             gov_values.push_back(s.governance_votes);
@@ -422,6 +464,20 @@ fn read_min_oracles(env: &Env) -> u32 {
         .unwrap_or(1)
 }
 
+fn read_max_signal_age(env: &Env) -> u64 {
+    env.storage()
+        .instance()
+        .get(&DataKey::MaxSignalAge)
+        .unwrap_or(DEFAULT_MAX_SIGNAL_AGE)
+}
+
+/// A submission counts while `now <= updated_at + max_age`. `max_age == 0`
+/// disables expiry. `saturating_add` treats a timestamp near `u64::MAX` as
+/// fresh rather than overflowing into an accidental expiry.
+fn is_fresh(signals: &Signals, now: u64, max_age: u64) -> bool {
+    max_age == 0 || now <= signals.updated_at.saturating_add(max_age)
+}
+
 // ── Internal helpers ─────────────────────────────────────────────────────────
 
 fn read_admin(env: &Env) -> Address {
@@ -448,7 +504,7 @@ fn bump_persistent(env: &Env, key: &DataKey) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use soroban_sdk::testutils::Address as _;
+    use soroban_sdk::testutils::{Address as _, Ledger};
     use soroban_sdk::Env;
 
     fn setup() -> (Env, Address, Address, ReputationScoreClient<'static>) {
@@ -705,6 +761,85 @@ mod tests {
         // Lowering it exposes the existing submissions again.
         client.set_min_oracles(&1);
         assert_eq!(client.score(&user), 1000);
+    }
+
+    #[test]
+    fn version_is_two_and_default_max_age_is_one_week() {
+        let (_env, _admin, _oracle, client) = setup();
+        assert_eq!(client.version(), 2);
+        assert_eq!(client.max_signal_age(), 7 * 24 * 60 * 60);
+    }
+
+    #[test]
+    fn stale_submissions_expire_and_recover_on_resubmit() {
+        let (env, _admin, oracle, client) = setup();
+        client.set_max_signal_age(&100);
+        env.ledger().set_timestamp(1_000);
+        let user = Address::generate(&env);
+        client.submit_signals(&oracle, &user, &100, &100, &100, &100, &100);
+        assert_eq!(client.score(&user), 1000);
+
+        // Boundary: exactly max_age old still counts.
+        env.ledger().set_timestamp(1_100);
+        assert_eq!(client.submission_count(&user), 1);
+        assert_eq!(client.score(&user), 1000);
+
+        // One second past the window, the score is no longer authoritative.
+        env.ledger().set_timestamp(1_101);
+        assert_eq!(client.submission_count(&user), 0);
+        assert_eq!(client.score(&user), 0);
+        assert_eq!(client.signals(&user).oracle_count, 0);
+
+        // A fresh submission makes the subject scoreable again.
+        client.submit_signals(&oracle, &user, &0, &100, &0, &0, &0);
+        assert_eq!(client.submission_count(&user), 1);
+        assert_eq!(client.score(&user), 300);
+    }
+
+    #[test]
+    fn median_ignores_stale_oracles_only() {
+        let (env, _admin, first, client) = setup();
+        let second = Address::generate(&env);
+        client.add_oracle(&second);
+        client.set_min_oracles(&1);
+        client.set_max_signal_age(&100);
+        let user = Address::generate(&env);
+
+        env.ledger().set_timestamp(1_000);
+        client.submit_signals(&first, &user, &100, &0, &0, &0, &0);
+        env.ledger().set_timestamp(1_050);
+        client.submit_signals(&second, &user, &80, &0, &0, &0, &0);
+
+        // Both fresh at 1100: median of [80, 100] = 90.
+        env.ledger().set_timestamp(1_100);
+        assert_eq!(client.submission_count(&user), 2);
+        assert_eq!(client.signals(&user).tx_volume, 90);
+
+        // At 1150 the first submission is 150s old and drops out; only the
+        // fresher 80 remains, so the stale oracle cannot hold the median up.
+        env.ledger().set_timestamp(1_150);
+        assert_eq!(client.submission_count(&user), 1);
+        assert_eq!(client.signals(&user).tx_volume, 80);
+    }
+
+    #[test]
+    fn zero_max_signal_age_disables_expiry() {
+        let (env, _admin, oracle, client) = setup();
+        client.set_max_signal_age(&0);
+        env.ledger().set_timestamp(1_000);
+        let user = Address::generate(&env);
+        client.submit_signals(&oracle, &user, &100, &0, &0, &0, &0);
+
+        env.ledger().set_timestamp(10_000_000);
+        assert_eq!(client.submission_count(&user), 1);
+        assert_eq!(client.score(&user), 250);
+    }
+
+    #[test]
+    fn unauthorized_max_signal_age_change_is_rejected() {
+        let (env, _admin, _oracle, client) = setup();
+        env.mock_auths(&[]);
+        assert!(client.try_set_max_signal_age(&100).is_err());
     }
 
     #[test]
