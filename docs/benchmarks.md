@@ -13,14 +13,19 @@ make wasm-check  # rebuild and fail if the manifest is stale
 Determinism controls in `scripts/build-wasm.sh`:
 
 - `cargo build --locked` — no dependency drift.
-- `rust-toolchain.toml` pins the channel and components.
-- `CARGO_INCREMENTAL=0`.
+- `rust-toolchain.toml` pins an exact release (`1.100.1`), not `stable`, so a
+  toolchain upgrade cannot silently change the hashes. Bump the pin and the
+  manifest together.
+- `CARGO_INCREMENTAL=0` and the target directory is removed before building.
 - `SOURCE_DATE_EPOCH=1700000000`.
-- `--remap-path-prefix=$PWD=/onchain-identity` — the checkout path is not
-  embedded, so the same source in another directory produces the same bytes.
+- `--remap-path-prefix` for the checkout, `$CARGO_HOME`, `$RUSTUP_HOME` and the
+  rustc sysroot. The registry remap matters: dependency panic locations embed
+  `$CARGO_HOME/registry/src/...`, which differs per machine and per user, so
+  remapping only the checkout is not enough.
 
 Verified on 2026-12-07: a clean rebuild after deleting `target/wasm32v1-none`
-produced identical hashes for all five contracts.
+produced identical hashes for all five contracts, and a copy of the tree at a
+different path built with a different `CARGO_HOME` matched the manifest too.
 
 **These hashes describe the current source, not the deployed contracts.** The
 Testnet bytecode is older and is recorded by hash in
