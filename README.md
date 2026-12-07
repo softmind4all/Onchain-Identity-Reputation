@@ -22,10 +22,10 @@ Stellar application can read through a single aggregator query. It is a
 
 | Layer | State |
 |---|---|
-| Soroban contracts | Implemented, 70 tests passing, clippy/fmt clean, optimized WASM (timelock included) |
+| Soroban contracts | Implemented, 71 tests passing, clippy/fmt clean, optimized WASM (timelock included) |
 | TypeScript SDK | Implemented: simulation, signing, submission, confirmation, typed parsing, salted credential commitments; browser entry point without keypair code; ESLint clean, 30 unit tests |
 | Oracle backend | Implemented: paginated Horizon pipeline, 5 signals, API-key-gated writes (constant-time compare), shared-store rate limiting, idempotent submissions, JSON audit log; 52 tests |
-| Next.js frontend | Next.js 16.5.0 / React 19, production build passes; nonce CSP + network guard; 25 tests |
+| Next.js frontend | Next.js 16.5.0 / React 19, production build passes; nonce CSP + network guard; 25 unit tests + Playwright browser smoke test |
 | Testnet | Deployed and exercised end to end |
 | Dependencies | Runtime tree (`npm audit --omit=dev`): **0 vulnerabilities**. Dev-only: moderate `glob` via Jest 29, no non-breaking fix; `--audit-level=high` gate passes. Two documented host-only Rust advisories. |
 | Open-source acceptance | **Conditionally Ready** for review/contribution — [`OPEN_SOURCE_ACCEPTANCE_REPORT.md`](OPEN_SOURCE_ACCEPTANCE_REPORT.md) |
@@ -40,6 +40,9 @@ Stellar application can read through a single aggregator query. It is a
 | [`SECURITY_REVIEW.md`](SECURITY_REVIEW.md) | Threat model, findings, dependency audit, residual risks |
 | [`TESTING.md`](TESTING.md) | How to run every suite and what the results mean |
 | [`OPEN_SOURCE_ACCEPTANCE_REPORT.md`](OPEN_SOURCE_ACCEPTANCE_REPORT.md) | Acceptance verdict, gap audit, feature-to-evidence matrix |
+| [`CHANGELOG.md`](CHANGELOG.md) | Released and unreleased changes |
+| [`docs/roadmap.md`](docs/roadmap.md) | Shipped, next, and externally blocked work |
+| [`docs/release-process.md`](docs/release-process.md) | Versioning, tagging and deployment separation |
 | [`SECURITY.md`](SECURITY.md) | Supported versions, private vulnerability reporting, scope |
 | [`PRODUCTION_READINESS.md`](PRODUCTION_READINESS.md) | Go/no-go assessment and blocking items |
 | [`docs/audit.md`](docs/audit.md) | Original engineering audit |
@@ -129,6 +132,15 @@ docs/                     Architecture, audit, Testnet evidence
 rustup target add wasm32-unknown-unknown wasm32v1-none
 rustup component add rustfmt clippy
 cargo install --locked stellar-cli   # or download a release
+```
+
+One command runs the whole local gate:
+
+```bash
+make install   # npm ci in sdk/, backend/, app/
+make verify    # contracts + SDK + backend + frontend, as CI runs them
+make evidence  # read-only re-check of the recorded Testnet contracts
+make admin     # read-only admin signer/threshold posture
 ```
 
 ### Contracts

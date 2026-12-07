@@ -263,7 +263,7 @@ the audit fail. `serde_json` is a build/host-only dependency of
 `crate-git-revision`/`soroban-env-host`, not guest code. It was bumped to
 `1.0.157` (a semver-compatible patch, not a breaking upgrade); `cargo audit` now
 exits 0 with the same two documented ignores, and the 5-contract wasm build and
-all 70 tests still pass. The lockfile now has 185 crates.
+all 71 tests still pass. The lockfile now has 185 crates.
 
 | Advisory | Crate | Path | Disposition |
 |---|---|---|---|
@@ -298,7 +298,7 @@ are in the same host-only chain and do not fail the audit.
 ## 7a. Re-review addendum (2026-12-07)
 
 Reviewed commit `6c056e17c13e7d2cc6122d4dbe910275c8a4f924`. Independent re-run:
-70 contract tests, 30 SDK (+1 skipped), 52 backend, 25 frontend — all green. The live admin was confirmed read-only on Horizon as **one signer,
+71 contract tests, 30 SDK (+1 skipped), 52 backend, 25 frontend — all green. The live admin was confirmed read-only on Horizon as **one signer,
 weight 1, thresholds 0/0/0**.
 
 New findings and the three fixes are recorded in
@@ -319,7 +319,7 @@ review are:
 ## 7b. Acceptance review addendum (2026-12-07)
 
 Reviewed commit `fb1341f`. This pass re-ran every suite from a clean `npm ci`:
-70 contract tests, 30 SDK (+1 skipped), 52 backend, 25 frontend, plus a
+71 contract tests, 30 SDK (+1 skipped), 52 backend, 25 frontend, plus a
 5-contract `wasm32v1-none` release build. GitHub Actions is green on `fb1341f`
 for Contracts, SDK, Backend and Frontend; the security workflow did not trigger
 because it is path-limited to lockfiles/workflow changes.

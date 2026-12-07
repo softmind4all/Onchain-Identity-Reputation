@@ -81,7 +81,10 @@ npm run build
 4. Write code and tests. Every behavioural contract function needs a test;
    getters should be covered where they encode a policy (for example quorum or
    freshness).
-5. Run the relevant checks above before opening a PR.
+5. Run `make verify` (or the relevant checks above) before opening a PR.
+   JavaScript suites enforce coverage thresholds; add tests rather than
+   lowering them. `make evidence` and `make admin` are read-only Testnet
+   checks.
 6. Open a pull request against `main`. Fill in the PR template.
 
 ### Commit messages

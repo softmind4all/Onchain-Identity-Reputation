@@ -36,4 +36,5 @@ jobs:
 
       - run: npm ci
 
-      - run: npm test
+      - name: Tests with coverage thresholds
+        run: npm run test:coverage

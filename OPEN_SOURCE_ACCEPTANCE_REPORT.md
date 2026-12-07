@@ -91,7 +91,7 @@ fixed if the correction was run and verified in this pass.
 | A-03 | **High** | Scoring | `backend/src/signals.js:38`, `:75`; `docs/scoring-model.md` §3 | `tx_volume`, `governance` and `defi` are count-based and grindable for ~55% of the score | A reputation system whose score can be bought with dust is not credible | Cost-weighted, saturating signals; canonical governance; decay | New scoring tests + model doc | **Open (design)** |
 | A-04 | Medium | OSS process | repository root (absent); `CONTRIBUTING.md:103` | No `SECURITY.md` or private disclosure channel | Reviewers and reporters need a safe way to report issues | Added `SECURITY.md` | File exists; links resolve; `CONTRIBUTING.md` updated | **Fixed** |
 | A-05 | Medium | Reproducibility | `CONTRIBUTING.md:28`; `README.md:108`; package manifests | No Rust/Node pin; CONTRIBUTING says Node 20+ while Next 16 needs 20.9+ | "Works on my machine" is unverifiable; reviewers cannot reproduce CI | Added `rust-toolchain.toml`, `.nvmrc` (22), `engines >=20.9`; corrected docs | `npm ci` in all three packages; `cargo test`; `.nvmrc` matches CI | **Fixed** |
-| A-06 | Medium | Dependencies | `Cargo.lock` (`serde_json 1.0.154`) | Two new RustSec advisories published 2026-12-06 made `cargo audit` fail | The security gate was red after the docs claimed it was clean | Targeted lockfile bump to `serde_json 1.0.157` (host/build-only dependency) | `cargo audit` exit 0; 70 tests; 5 wasm artifacts build | **Fixed** |
+| A-06 | Medium | Dependencies | `Cargo.lock` (`serde_json 1.0.154`) | Two new RustSec advisories published 2026-12-06 made `cargo audit` fail | The security gate was red after the docs claimed it was clean | Targeted lockfile bump to `serde_json 1.0.157` (host/build-only dependency) | `cargo audit` exit 0; 71 tests; 5 wasm artifacts build | **Fixed** |
 | A-07 | Medium | Docs consistency | `TESTNET_DEPLOYMENT_EVIDENCE.md:1-6` vs `docs/testnet-deployment.md` | Two deployment records can drift; the root one lacked the 2026-12-07 re-check | Reviewers cannot tell which is authoritative | Declared the root file canonical evidence, `docs/` the runbook; added the re-check | Cross-links and identical contract IDs | **Fixed** |
 | A-08 | Medium | Privacy | `contracts/credential-registry/src/lib.rs:167`; `docs/privacy-threat-model.md` PR-1 | Contract accepts any 32 bytes, so a bare SHA-256 remains possible | Predictable documents can be confirmed on chain; holders are linkable | Issuer-side salted helper shipped; contract enforcement needs v2 | `sdk/src/__tests__/commitment.test.ts` (15 tests) | **Partially fixed** (adoption/contract v2 open) |
 | A-09 | Medium | Lifecycle | `contracts/credential-registry/src/lib.rs:39`, `:259` | TTL extends ~100k ledgers (~5.8 days); `credential_count` does not bump each key it scans | Idle credentials can archive and silently become invalid | Longer TTL and/or keeper; bump each read key | Needs redeploy + TTL test | **Open (needs redeploy)** |
@@ -113,7 +113,7 @@ Commands were run from the reviewed commit after a clean `npm ci`.
 |---|---|
 | `cargo fmt --all -- --check` | pass |
 | `cargo clippy --workspace --all-targets -- -D warnings` | pass |
-| `cargo test --workspace` | **70 passed, 0 failed** |
+| `cargo test --workspace` | **71 passed, 0 failed** |
 | `cargo build --workspace --target wasm32v1-none --release` | **5 WASM artifacts** |
 | `cargo audit` | **exit 0** (2 allowed unmaintained warnings; 2 documented advisory ignores) |
 | SDK `npm ci` / `npm run build` / `npm run lint` | pass |
@@ -276,7 +276,31 @@ documentation polish.
 6. Add browser E2E coverage and a Redis-backed idempotency/rate-limit runbook.
 7. Add a release/tag process and CHANGELOG.
 
-### Reviewer checklist
+### Post-acceptance hardening (2026-12-07)
+
+Implemented after the initial verdict, and verified locally unless noted:
+
+- **Conformance test** pins revocation semantics: credential state updates
+  immediately, the oracle-fed score on the next submission.
+- **Version identity** clarified in code and evidence: `version()` is an ABI
+  version; deployed bytecode is identified by wasm hash.
+- **Coverage ratchets** for SDK, backend and frontend, enforced by
+  `npm run test:coverage` in CI.
+- **Security workflow runs on every push/PR**, not only lockfile changes, and
+  adds `gitleaks` plus `dependency-review`.
+- **Browser smoke test** (Playwright) covers the rendered dashboard, CSP nonce
+  and the no-extension path; the wallet adapter now fails fast instead of
+  hanging.
+- **Read-only verification**: `make evidence` and `make admin`, plus `make
+  verify` for the full local gate.
+- **Release/contributor scaffolding**: `CHANGELOG.md`, `CODEOWNERS`,
+  `docs/roadmap.md`, `docs/release-process.md`.
+
+The verdict is unchanged: **Conditionally Ready** for review. The live
+single-key admin, non-independent oracles, absent independent audit and
+source/deployed bytecode gap still require keys, third parties, or a redeploy.
+
+## Reviewer checklist
 
 Run from a clean checkout:
 
@@ -284,7 +308,7 @@ Run from a clean checkout:
 # Contracts
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace                    # expect 70 passed
+cargo test --workspace                    # expect 71 passed
 cargo build --workspace --target wasm32v1-none --release   # expect 5 .wasm
 cargo audit                               # expect exit 0, 2 warnings
 

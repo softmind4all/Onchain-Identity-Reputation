@@ -338,7 +338,7 @@ that the 2026-12-03 audit did not, and what was fixed.
 |---|---|
 | `cargo fmt --all -- --check` | Pass |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Pass |
-| `cargo test --workspace` | **70 passed**, 0 failed |
+| `cargo test --workspace` | **71 passed**, 0 failed (one conformance test added after this audit) |
 | SDK `npm run build` / `npm test` | Pass / 30 passed, 1 skipped |
 | Backend `npm test` | **52 passed** |
 | Frontend `npm test` / `npm run build` | 25 passed / Pass (Next 16.5.0) |
