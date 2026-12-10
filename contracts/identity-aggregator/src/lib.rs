@@ -8,7 +8,7 @@
 
 use shared::{Error, INSTANCE_TTL_BUMP, INSTANCE_TTL_THRESHOLD};
 use soroban_sdk::{
-    contract, contractimpl, contracttype, symbol_short, vec, Address, Env, IntoVal, Symbol,
+    contract, contractimpl, contracttype, symbol_short, vec, Address, BytesN, Env, IntoVal, Symbol,
 };
 
 // ── Storage keys ─────────────────────────────────────────────────────────────
@@ -101,6 +101,22 @@ impl IdentityAggregator {
         env.storage().instance().set(&DataKey::Admin, &new_admin);
         env.events()
             .publish((symbol_short!("adm_xfer"),), (old_admin, new_admin));
+        Ok(())
+    }
+
+    /// Returns the current admin address.
+    pub fn admin(env: Env) -> Result<Address, Error> {
+        extend_instance(&env);
+        env.storage()
+            .instance()
+            .get(&DataKey::Admin)
+            .ok_or(Error::NotFound)
+    }
+
+    /// Upgrade contract WASM. Admin only.
+    pub fn upgrade(env: Env, new_wasm_hash: BytesN<32>) -> Result<(), Error> {
+        require_admin(&env)?;
+        env.deployer().update_current_contract_wasm(new_wasm_hash);
         Ok(())
     }
 

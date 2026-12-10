@@ -15,7 +15,9 @@
 use shared::{
     Error, INSTANCE_TTL_BUMP, INSTANCE_TTL_THRESHOLD, PERSISTENT_TTL_BUMP, PERSISTENT_TTL_THRESHOLD,
 };
-use soroban_sdk::{contract, contractimpl, contracttype, symbol_short, Address, Env, String};
+use soroban_sdk::{
+    contract, contractimpl, contracttype, symbol_short, Address, BytesN, Env, String,
+};
 
 const MAX_URI_LEN: u32 = 256;
 
@@ -168,6 +170,26 @@ impl SoulboundToken {
     /// Returns true — soulbound tokens are always locked (non-transferable).
     pub fn locked(_env: Env) -> bool {
         true
+    }
+
+    /// Explicitly extend the persistent TTL of a token entry (keeper maintenance).
+    pub fn extend_token_ttl(env: Env, owner: Address) -> Result<(), Error> {
+        extend_instance(&env);
+        let key = DataKey::Token(owner);
+        if !env.storage().persistent().has(&key) {
+            return Err(Error::NotFound);
+        }
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL_BUMP);
+        Ok(())
+    }
+
+    /// Upgrade contract WASM. Admin only.
+    pub fn upgrade(env: Env, new_wasm_hash: BytesN<32>) -> Result<(), Error> {
+        require_admin(&env)?;
+        env.deployer().update_current_contract_wasm(new_wasm_hash);
+        Ok(())
     }
 }
 
