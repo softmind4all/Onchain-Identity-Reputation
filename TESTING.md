@@ -10,10 +10,10 @@ This document distinguishes between **locally tested functionality** (unit/mocke
 |---|---|---|---|
 | **Contracts (Rust)** | `cargo fmt --all -- --check` | Formatting across all 5 crates | Passed |
 | **Contracts (Rust)** | `cargo clippy --workspace --all-targets -- -D warnings` | Static lints across all 5 crates | Passed |
-| **Contracts (Rust)** | `cargo test --workspace` | 22 tests: unit tests + `contractimport!` cross-contract WASM E2E in `Soroban Env` (`mock_all_auths` + `set_auths(&[])` auth checks) | 22 passed |
-| **Contracts (WASM)** | `stellar contract build` | Optimized `wasm32v1-none` release builds for all 4 contracts | 4/4 built |
-| **Backend (Node)** | `cd backend && npm test` | 13 tests: signal math, Horizon mocks, `404`/`400`/`401` handling, security headers, and `429` rate limiting | 13 passed |
-| **SDK (TypeScript)** | `cd sdk && npm run lint && npm run build && npm test` | ESLint, `tsc`, and 8 tests (type checks + mocked `SorobanRpc.Server` simulation/error parsing) | 8 passed |
+| **Contracts (Rust)** | `cargo test --workspace` | 33 tests across 7 crates: unit tests, governance (multisig & timelock), multi-oracle median quorum, decay, disputes, salted commitments, and `contractimport!` cross-contract WASM E2E | 33 passed |
+| **Contracts (WASM)** | `cargo build --workspace --target wasm32v1-none --release` | Optimized `wasm32v1-none` release builds for all 6 contracts | 6/6 built |
+| **Backend (Node)** | `cd backend && npm test` | 15 tests: Sybil-resistant signal math, Horizon mocks, `404`/`400`/`401` validation, security headers, and `429` rate limiting | 15 passed |
+| **SDK (TypeScript)** | `cd sdk && npm run lint && npm run build && npm test` | ESLint, `tsc`, and 10 tests (type checks + mocked `SorobanRpc.Server` retries/simulation/error parsing) | 10 passed |
 | **Frontend (Next.js)** | `cd app && npm test && npm run build` | 4 component tests (`IdentityCard`) + Next.js `14.2.35` production build & type check | 4 passed / built |
 
 ---
