@@ -3,12 +3,13 @@ import type { IdentityProfile, Signals } from "@stellar-identity/sdk";
 interface Props {
   profile: IdentityProfile;
   signals?: Signals | null;
+  disputed?: boolean;
 }
 
 /**
  * Displays an aggregated identity profile and optional signal breakdown.
  */
-export function IdentityCard({ profile, signals }: Props) {
+export function IdentityCard({ profile, signals, disputed }: Props) {
   return (
     <section
       style={{
@@ -29,6 +30,11 @@ export function IdentityCard({ profile, signals }: Props) {
       </p>
       <p>
         <strong>Reputation Score:</strong> {profile.reputationScore} / 1000
+        {disputed && (
+          <span style={{ color: "#b91c1c", marginLeft: 8, fontWeight: 600 }}>
+            (Disputed / Frozen)
+          </span>
+        )}
       </p>
       <p>
         <strong>Active Credentials:</strong> {profile.credentialCount}

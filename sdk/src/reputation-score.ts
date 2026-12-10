@@ -67,4 +67,46 @@ export class ReputationScoreClient extends SorobanClientBase {
       nativeToScVal(signals.defiInteractions, { type: "u32" }),
     ]);
   }
+
+  /**
+   * Check whether a subject's reputation score is currently disputed/frozen.
+   */
+  async isDisputed(subject: string): Promise<boolean> {
+    return this.simulateRead<boolean>(
+      "is_disputed",
+      [new Address(subject).toScVal()],
+      subject
+    );
+  }
+
+  /**
+   * Freeze a subject's score for dispute review. Callable by subject or admin.
+   */
+  async disputeScore(signer: TransactionSigner, subject: string): Promise<string> {
+    const callerPub =
+      "publicKey" in signer && typeof signer.publicKey === "string"
+        ? signer.publicKey
+        : (signer as { publicKey(): string }).publicKey();
+
+    return this.submitWrite(signer, "dispute_score", [
+      new Address(callerPub).toScVal(),
+      new Address(subject).toScVal(),
+    ]);
+  }
+
+  /**
+   * Return the minimum oracle quorum required to finalize scores.
+   */
+  async minQuorum(): Promise<number> {
+    return this.simulateRead<number>("min_quorum", []);
+  }
+
+  /**
+   * Extend persistent TTL for a subject's signals entry.
+   */
+  async extendSignalsTtl(signer: TransactionSigner, subject: string): Promise<string> {
+    return this.submitWrite(signer, "extend_signals_ttl", [
+      new Address(subject).toScVal(),
+    ]);
+  }
 }

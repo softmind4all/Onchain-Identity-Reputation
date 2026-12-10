@@ -1,7 +1,12 @@
 "use client";
 
-import { useState, useCallback } from "react";
-import { isConnected, requestAccess, signTransaction } from "@stellar/freighter-api";
+import { useState, useCallback, useMemo } from "react";
+import {
+  getNetworkDetails,
+  isConnected,
+  requestAccess,
+  signTransaction,
+} from "@stellar/freighter-api";
 import {
   CredentialRegistryClient,
   IdentityAggregatorClient,
@@ -20,14 +25,18 @@ type TxState =
   | { status: "success"; label: string; hash: string }
   | { status: "error"; message: string };
 
+const STELLAR_ADDR_RE = /^G[A-Z2-7]{55}$/;
+
 export default function Home() {
-  const config = getSdkConfig();
+  const config = useMemo(() => getSdkConfig(), []);
   const contractsReady = hasConfiguredContracts(config);
 
   const [walletAddress, setWalletAddress] = useState<string | null>(null);
+  const [networkWarning, setNetworkWarning] = useState<string | null>(null);
   const [lookupAddress, setLookupAddress] = useState("");
   const [profile, setProfile] = useState<IdentityProfile | null>(null);
   const [signals, setSignals] = useState<Signals | null>(null);
+  const [disputed, setDisputed] = useState(false);
   const [loadingProfile, setLoadingProfile] = useState(false);
 
   const [credType, setCredType] = useState("KYC");
@@ -37,6 +46,13 @@ export default function Home() {
 
   const loadIdentity = useCallback(
     async (address: string) => {
+      if (!STELLAR_ADDR_RE.test(address)) {
+        setTxState({
+          status: "error",
+          message: "Invalid Stellar public key (must start with G and be 56 characters)",
+        });
+        return;
+      }
       if (!contractsReady) {
         setTxState({
           status: "error",
@@ -49,12 +65,14 @@ export default function Home() {
       try {
         const agg = new IdentityAggregatorClient(config);
         const rep = new ReputationScoreClient(config);
-        const [prof, sigs] = await Promise.all([
+        const [prof, sigs, isDisp] = await Promise.all([
           agg.profile(address),
           rep.signals(address),
+          rep.isDisputed(address).catch(() => false),
         ]);
         setProfile(prof);
         setSignals(sigs);
+        setDisputed(isDisp);
       } catch (err) {
         setTxState({
           status: "error",
@@ -85,6 +103,18 @@ export default function Home() {
       }
       setWalletAddress(access.address);
       setLookupAddress(access.address);
+      try {
+        const net = await getNetworkDetails();
+        if (net?.networkPassphrase && net.networkPassphrase !== config.networkPassphrase) {
+          setNetworkWarning(
+            `Freighter is on "${net.network}" — switch to Testnet (${config.networkPassphrase}) to sign.`
+          );
+        } else {
+          setNetworkWarning(null);
+        }
+      } catch {
+        setNetworkWarning(null);
+      }
       if (contractsReady) {
         await loadIdentity(access.address);
       }
@@ -98,8 +128,10 @@ export default function Home() {
 
   const handleDisconnect = () => {
     setWalletAddress(null);
+    setNetworkWarning(null);
     setProfile(null);
     setSignals(null);
+    setDisputed(false);
     setCredVerifyResult(null);
     setTxState({ status: "idle" });
   };
@@ -197,6 +229,10 @@ export default function Home() {
         </button>
       </div>
 
+      {networkWarning && (
+        <p style={{ color: "#b45309", marginTop: 12 }}>{networkWarning}</p>
+      )}
+
       {!contractsReady && (
         <p style={{ color: "#b45309", marginTop: 12 }}>
           Contract addresses not set. Configure <code>NEXT_PUBLIC_*_CONTRACT</code> in{" "}
@@ -216,7 +252,7 @@ export default function Home() {
         <p style={{ color: "#b91c1c", marginTop: 12 }}>Error: {txState.message}</p>
       )}
 
-      {profile && <IdentityCard profile={profile} signals={signals} />}
+      {profile && <IdentityCard profile={profile} signals={signals} disputed={disputed} />}
 
       {contractsReady && (
         <section style={{ marginTop: 24, display: "grid", gap: 16 }}>
