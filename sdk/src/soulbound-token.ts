@@ -66,4 +66,20 @@ export class SoulboundTokenClient extends SorobanClientBase {
   async revoke(signer: TransactionSigner, owner: string): Promise<string> {
     return this.submitWrite(signer, "revoke", [new Address(owner).toScVal()]);
   }
+
+  /**
+   * Return the current admin address.
+   */
+  async admin(): Promise<string> {
+    return this.simulateRead<string>("admin", []);
+  }
+
+  /**
+   * Extend persistent TTL for a soulbound token entry.
+   */
+  async extendTokenTtl(signer: TransactionSigner, owner: string): Promise<string> {
+    return this.submitWrite(signer, "extend_token_ttl", [
+      new Address(owner).toScVal(),
+    ]);
+  }
 }

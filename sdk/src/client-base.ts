@@ -38,6 +38,30 @@ export class SorobanClientBase {
     return new Contract(this.contractId);
   }
 
+  protected async withRetry<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
+    let lastErr: unknown;
+    for (let i = 0; i < attempts; i++) {
+      try {
+        return await fn();
+      } catch (err) {
+        lastErr = err;
+        const msg = err instanceof Error ? err.message : "";
+        // Do not retry deterministic contract/simulation errors
+        if (
+          msg.startsWith("Simulation error") ||
+          msg.startsWith("No simulation result") ||
+          msg.startsWith("Transaction ")
+        ) {
+          throw err;
+        }
+        if (i < attempts - 1) {
+          await new Promise((r) => setTimeout(r, 200 * 2 ** i));
+        }
+      }
+    }
+    throw lastErr;
+  }
+
   /**
    * Simulate a read-only contract call and decode the native return value.
    */
@@ -57,7 +81,7 @@ export class SorobanClientBase {
       .setTimeout(30)
       .build();
 
-    const sim = await this.server.simulateTransaction(tx);
+    const sim = await this.withRetry(() => this.server.simulateTransaction(tx));
     if (SorobanRpc.Api.isSimulationError(sim)) {
       throw new Error(`Simulation error in ${method}: ${sim.error}`);
     }
@@ -89,7 +113,7 @@ export class SorobanClientBase {
       .setTimeout(30)
       .build();
 
-    const sim = await this.server.simulateTransaction(tx);
+    const sim = await this.withRetry(() => this.server.simulateTransaction(tx));
     if (SorobanRpc.Api.isSimulationError(sim)) {
       throw new Error(`Simulation error in ${method}: ${sim.error}`);
     }

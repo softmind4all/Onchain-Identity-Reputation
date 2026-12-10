@@ -111,4 +111,34 @@ describe("SDK Clients", () => {
 
     expect(await client.verify(TEST_SUBJECT, "KYC")).toBe(true);
   });
+
+  it("supports ReputationScoreClient.isDisputed, minQuorum, and RPC retries", async () => {
+    const client = new ReputationScoreClient(config);
+    const fakeServer = {
+      simulateTransaction: jest
+        .fn()
+        .mockRejectedValueOnce(new Error("ECONNRESET"))
+        .mockResolvedValueOnce({ result: { retval: nativeToScVal(false, { type: "bool" }) } })
+        .mockResolvedValueOnce({ result: { retval: nativeToScVal(3, { type: "u32" }) } }),
+    };
+    (client as unknown as { server: unknown }).server = fakeServer;
+
+    expect(await client.isDisputed(TEST_SUBJECT)).toBe(false);
+    expect(await client.minQuorum()).toBe(3);
+    expect(fakeServer.simulateTransaction).toHaveBeenCalledTimes(3);
+  });
+
+  it("parses CredentialRegistryClient.verifyCommitment", async () => {
+    const client = new CredentialRegistryClient(config);
+    const fakeServer = {
+      simulateTransaction: jest.fn().mockResolvedValue({
+        result: { retval: nativeToScVal(true, { type: "bool" }) },
+      }),
+    };
+    (client as unknown as { server: unknown }).server = fakeServer;
+
+    const salt = new Uint8Array(32).fill(1);
+    const payloadHash = new Uint8Array(32).fill(2);
+    expect(await client.verifyCommitment(TEST_SUBJECT, "KYC", salt, payloadHash)).toBe(true);
+  });
 });

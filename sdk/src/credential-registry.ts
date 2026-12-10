@@ -107,4 +107,39 @@ export class CredentialRegistryClient extends SorobanClientBase {
       nativeToScVal(credentialType, { type: "string" }),
     ]);
   }
+
+  /**
+   * Verify a salted, domain-separated commitment for an active credential.
+   */
+  async verifyCommitment(
+    subject: string,
+    credentialType: string,
+    salt: Uint8Array,
+    payloadHash: Uint8Array
+  ): Promise<boolean> {
+    return this.simulateRead<boolean>(
+      "verify_commitment",
+      [
+        new Address(subject).toScVal(),
+        nativeToScVal(credentialType, { type: "string" }),
+        nativeToScVal(Buffer.from(salt), { type: "bytes" }),
+        nativeToScVal(Buffer.from(payloadHash), { type: "bytes" }),
+      ],
+      subject
+    );
+  }
+
+  /**
+   * Extend persistent TTL for a credential and its subject type index.
+   */
+  async extendCredentialTtl(
+    signer: TransactionSigner,
+    subject: string,
+    credentialType: string
+  ): Promise<string> {
+    return this.submitWrite(signer, "extend_credential_ttl", [
+      new Address(subject).toScVal(),
+      nativeToScVal(credentialType, { type: "string" }),
+    ]);
+  }
 }
