@@ -14,6 +14,10 @@ pub enum Error {
     AlreadyExists = 4,
     Expired = 5,
     InvalidInput = 6,
+    InsufficientQuorum = 7,
+    Disputed = 8,
+    TimelockNotReady = 9,
+    InvalidState = 10,
 }
 
 /// Well-known credential type strings.
@@ -35,3 +39,9 @@ pub const INSTANCE_TTL_THRESHOLD: u32 = 100_800; // ~5.8 days
 pub const INSTANCE_TTL_BUMP: u32 = 518_400; // ~30 days
 pub const PERSISTENT_TTL_THRESHOLD: u32 = 100_800;
 pub const PERSISTENT_TTL_BUMP: u32 = 518_400;
+
+/// Default maximum age (in seconds) before oracle signals are considered stale (30 days).
+pub const DEFAULT_MAX_SIGNAL_AGE_SECS: u64 = 30 * 86_400;
+
+/// Domain separation prefix for salted credential commitments.
+pub const CREDENTIAL_COMMITMENT_DOMAIN: &str = "stellar-identity:cred:v1";
