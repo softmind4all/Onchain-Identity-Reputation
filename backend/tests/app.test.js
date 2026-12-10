@@ -59,8 +59,8 @@ describe("GET /signals/:address", () => {
     const res = await request(app).get(`/signals/${VALID_ADDRESS}`);
     expect(res.status).toBe(200);
     expect(res.body.address).toBe(VALID_ADDRESS);
-    expect(res.body.signals.txVolume).toBe(10); // 50/500 * 100
-    expect(res.body.signals.defiInteractions).toBe(1); // 1/200 * 100 = 0.5 -> 1
+    expect(res.body.signals.txVolume).toBe(32); // sqrt(50/500) * 100
+    expect(res.body.signals.defiInteractions).toBe(7); // sqrt(1/200) * 100
     expect(res.body.signals.accountAgeDays).toBe(50); // 365 / 730 * 100
     expect(res.body.signals.estimatedScore).toBeGreaterThan(0);
   });
@@ -106,6 +106,25 @@ describe("Write endpoints (API key protected)", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.txHash).toBe("tx_cred456");
+  });
+
+  it("rejects invalid activeCredentials and past expiresAt", async () => {
+    const badSig = await request(app)
+      .post(`/signals/${VALID_ADDRESS}`)
+      .set("x-api-key", "test-secret")
+      .send({ activeCredentials: -5 });
+    expect(badSig.status).toBe(400);
+
+    const badExp = await request(app)
+      .post("/credentials/issue")
+      .set("x-api-key", "test-secret")
+      .send({
+        subject: VALID_ADDRESS,
+        credentialType: "KYC",
+        contentHashHex: "a".repeat(64),
+        expiresAt: 100,
+      });
+    expect(badExp.status).toBe(400);
   });
 });
 

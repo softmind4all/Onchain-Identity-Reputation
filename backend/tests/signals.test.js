@@ -10,22 +10,43 @@ describe("computeSignals", () => {
     expect(s.txVolume).toBe(0);
     expect(s.defiInteractions).toBe(0);
     expect(s.estimatedScore).toBe(0);
+    expect(s.audit.sybilPenalty).toBe(1);
   });
 
-  it("caps txVolume at 100", () => {
+  it("caps txVolume at 100 and applies diminishing returns", () => {
     const txs = new Array(600).fill({});
     const s = computeSignals(account(30), txs, []);
     expect(s.txVolume).toBe(100);
+
+    // 50 txs out of 500 with sqrt curve: round(sqrt(50/500) * 100) = 32
+    const fifty = new Array(50).fill({});
+    const s50 = computeSignals(account(30), fifty, []);
+    expect(s50.txVolume).toBe(32);
   });
 
-  it("counts only DeFi operation types", () => {
+  it("deduplicates identical tx hashes and penalizes duplicate spam", () => {
+    const txs = Array.from({ length: 10 }, (_, i) => ({
+      hash: i < 5 ? "dup_hash" : `unique_${i}`,
+      fee_charged: "100",
+    }));
+    const s = computeSignals(account(30), txs, []);
+    expect(s.audit.uniqueTxCount).toBe(6);
+    expect(s.audit.duplicateTxCount).toBe(4);
+    expect(s.audit.sybilPenalty).toBe(0.8);
+  });
+
+  it("counts only non-self-transfer DeFi operation types", () => {
     const ops = [
       { type: "invoke_host_function" },
       { type: "payment" },
       { type: "manage_sell_offer" },
+      { type: "invoke_host_function", from: "GA", to: "GA" }, // self-transfer ignored
     ];
     const s = computeSignals(account(30), [], ops);
-    expect(s.defiInteractions).toBe(1);
+    expect(s.audit.selfTransferOps).toBe(1);
+    expect(s.audit.effectiveDefiCount).toBe(2);
+    // round(sqrt(2/200) * 100) = 10
+    expect(s.defiInteractions).toBe(10);
   });
 
   it("prefers createdAt over last_modified_time for account age", () => {

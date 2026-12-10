@@ -5,12 +5,32 @@
 
 const HORIZON_URL = process.env.HORIZON_URL ?? "https://horizon-testnet.stellar.org";
 const REQUEST_TIMEOUT_MS = 10_000;
+const MAX_RETRIES = 3;
 
 async function fetchJson(url) {
-  const res = await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`Horizon error ${res.status}`);
-  return res.json();
+  let lastErr;
+  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+      if (res.status === 404) return null;
+      if (res.status === 429 || res.status >= 500) {
+        lastErr = new Error(`Horizon error ${res.status}`);
+      } else if (!res.ok) {
+        throw new Error(`Horizon error ${res.status}`);
+      } else {
+        return res.json();
+      }
+    } catch (err) {
+      lastErr = err;
+      if (err?.message?.startsWith("Horizon error 4") && !err.message.includes("429")) {
+        throw err;
+      }
+    }
+    if (attempt < MAX_RETRIES - 1) {
+      await new Promise((r) => setTimeout(r, 250 * 2 ** attempt));
+    }
+  }
+  throw lastErr;
 }
 
 async function fetchPaginated(initialUrl, maxRecords) {
