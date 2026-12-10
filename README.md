@@ -108,7 +108,8 @@ Final score = Σ(signal × weight) / 100 → **range [0, 1000]**
 
 - [docs/architecture.md](docs/architecture.md) — Protocol architecture and scoring model
 - [TESTNET_DEPLOYMENT_EVIDENCE.md](TESTNET_DEPLOYMENT_EVIDENCE.md) — Live Testnet contract IDs, WASM hashes, and E2E tx hashes
-- [SECURITY_REVIEW.md](SECURITY_REVIEW.md) — Internal engineering security review and dependency advisories
+- [SECURITY_REVIEW.md](SECURITY_REVIEW.md) — Internal engineering security review
+- [docs/DEPENDENCY_SECURITY_REVIEW.md](docs/DEPENDENCY_SECURITY_REVIEW.md) — Detailed `npm audit` and dependency compatibility review
 - [TESTING.md](TESTING.md) — Automated test suite and Testnet verification matrix
 - [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) — Mainnet blockers and readiness assessment
 
