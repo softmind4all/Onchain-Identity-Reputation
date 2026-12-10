@@ -13,10 +13,12 @@
 #![no_std]
 
 use shared::{
-    Error, INSTANCE_TTL_BUMP, INSTANCE_TTL_THRESHOLD, PERSISTENT_TTL_BUMP, PERSISTENT_TTL_THRESHOLD,
+    Error, CREDENTIAL_COMMITMENT_DOMAIN, INSTANCE_TTL_BUMP, INSTANCE_TTL_THRESHOLD,
+    PERSISTENT_TTL_BUMP, PERSISTENT_TTL_THRESHOLD,
 };
+use soroban_sdk::xdr::ToXdr;
 use soroban_sdk::{
-    contract, contractimpl, contracttype, symbol_short, Address, Bytes, Env, String, Vec,
+    contract, contractimpl, contracttype, symbol_short, Address, Bytes, BytesN, Env, String, Vec,
 };
 
 const MAX_TYPE_LEN: u32 = 64;
@@ -95,6 +97,22 @@ impl CredentialRegistry {
         env.storage().instance().set(&DataKey::Admin, &new_admin);
         env.events()
             .publish((symbol_short!("adm_xfer"),), (old_admin, new_admin));
+        Ok(())
+    }
+
+    /// Returns the current admin address.
+    pub fn admin(env: Env) -> Result<Address, Error> {
+        extend_instance(&env);
+        env.storage()
+            .instance()
+            .get(&DataKey::Admin)
+            .ok_or(Error::NotFound)
+    }
+
+    /// Upgrade contract WASM. Admin only.
+    pub fn upgrade(env: Env, new_wasm_hash: BytesN<32>) -> Result<(), Error> {
+        require_admin(&env)?;
+        env.deployer().update_current_contract_wasm(new_wasm_hash);
         Ok(())
     }
 
@@ -247,12 +265,16 @@ impl CredentialRegistry {
                     updated.push_back(t);
                 }
             }
-            env.storage().persistent().set(&types_key, &updated);
-            env.storage().persistent().extend_ttl(
-                &types_key,
-                PERSISTENT_TTL_THRESHOLD,
-                PERSISTENT_TTL_BUMP,
-            );
+            if updated.is_empty() {
+                env.storage().persistent().remove(&types_key);
+            } else {
+                env.storage().persistent().set(&types_key, &updated);
+                env.storage().persistent().extend_ttl(
+                    &types_key,
+                    PERSISTENT_TTL_THRESHOLD,
+                    PERSISTENT_TTL_BUMP,
+                );
+            }
         }
 
         env.events()
@@ -318,6 +340,74 @@ impl CredentialRegistry {
             }
         }
         count
+    }
+
+    /// Compute a salted, domain-separated commitment for off-chain credential payloads.
+    pub fn compute_commitment(
+        env: Env,
+        subject: Address,
+        credential_type: String,
+        salt: BytesN<32>,
+        payload_hash: BytesN<32>,
+    ) -> BytesN<32> {
+        let domain = String::from_str(&env, CREDENTIAL_COMMITMENT_DOMAIN);
+        let preimage = (domain, subject, credential_type, salt, payload_hash).to_xdr(&env);
+        env.crypto().sha256(&preimage).to_bytes()
+    }
+
+    /// Verify that an active credential matches a salted, domain-separated commitment.
+    pub fn verify_commitment(
+        env: Env,
+        subject: Address,
+        credential_type: String,
+        salt: BytesN<32>,
+        payload_hash: BytesN<32>,
+    ) -> bool {
+        extend_instance(&env);
+        let key = DataKey::Credential(subject.clone(), credential_type.clone());
+        let cred: Credential = match env.storage().persistent().get(&key) {
+            Some(c) => {
+                env.storage().persistent().extend_ttl(
+                    &key,
+                    PERSISTENT_TTL_THRESHOLD,
+                    PERSISTENT_TTL_BUMP,
+                );
+                c
+            }
+            None => return false,
+        };
+        if !is_cred_active(&env, &cred) {
+            return false;
+        }
+        let expected =
+            Self::compute_commitment(env.clone(), subject, credential_type, salt, payload_hash);
+        let expected_bytes: Bytes = expected.into();
+        cred.content_hash == expected_bytes
+    }
+
+    /// Explicitly extend TTL for a credential and its subject index (keeper maintenance).
+    pub fn extend_credential_ttl(
+        env: Env,
+        subject: Address,
+        credential_type: String,
+    ) -> Result<(), Error> {
+        extend_instance(&env);
+        let key = DataKey::Credential(subject.clone(), credential_type);
+        if !env.storage().persistent().has(&key) {
+            return Err(Error::NotFound);
+        }
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL_BUMP);
+        let types_key = DataKey::SubjectTypes(subject);
+        if env.storage().persistent().has(&types_key) {
+            env.storage().persistent().extend_ttl(
+                &types_key,
+                PERSISTENT_TTL_THRESHOLD,
+                PERSISTENT_TTL_BUMP,
+            );
+        }
+        Ok(())
     }
 }
 
@@ -441,5 +531,32 @@ mod tests {
             client.try_issue(&issuer, &subject, &ctype, &bad_hash, &0u64),
             Err(Ok(Error::InvalidInput))
         );
+    }
+
+    #[test]
+    fn salted_commitment_verifies_and_domain_separates() {
+        let (env, admin, issuer, client) = setup();
+        assert_eq!(client.admin(), admin);
+
+        let subject1 = Address::generate(&env);
+        let subject2 = Address::generate(&env);
+        let ctype = String::from_str(&env, "KYC");
+        let salt = BytesN::from_array(&env, &[9u8; 32]);
+        let payload_hash = BytesN::from_array(&env, &[4u8; 32]);
+
+        let c1 = client.compute_commitment(&subject1, &ctype, &salt, &payload_hash);
+        let c2 = client.compute_commitment(&subject2, &ctype, &salt, &payload_hash);
+        assert_ne!(c1, c2);
+
+        let c1_bytes: Bytes = c1.into();
+        client.issue(&issuer, &subject1, &ctype, &c1_bytes, &0u64);
+        assert!(client.verify_commitment(&subject1, &ctype, &salt, &payload_hash));
+
+        // Wrong salt fails
+        let wrong_salt = BytesN::from_array(&env, &[8u8; 32]);
+        assert!(!client.verify_commitment(&subject1, &ctype, &wrong_salt, &payload_hash));
+
+        // TTL extension works
+        client.extend_credential_ttl(&subject1, &ctype);
     }
 }
