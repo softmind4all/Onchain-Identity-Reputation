@@ -10,6 +10,15 @@ release does not imply a redeploy.
 
 ### Added
 
+- SDK support for reputation ABI v3: oracle provenance getters/setters,
+  dispute-window configuration, `challenge`, `resolveDispute`, `isDisputed`
+  and `dispute`, with typed converters and tests (33 SDK tests).
+- Independent-oracle model and provenance process
+  ([`docs/oracle-operators.md`](docs/oracle-operators.md)), incident-response
+  runbook ([`docs/incident-response.md`](docs/incident-response.md)) and TTL
+  keeper/recovery design ([`docs/ttl-keeper.md`](docs/ttl-keeper.md)).
+- Adversarial contract coverage for unavailable operators, unauthenticated
+  challengers, dispute scope and clear-on-resolve isolation (91 tests).
 - Reputation contract ABI v3: admin-attested **oracle provenance** (operator
   name, record URL) and a **dispute window** with `challenge`,
   `resolve_dispute(clear_signals)` and `is_disputed`. A disputed subject scores

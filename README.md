@@ -22,8 +22,8 @@ Stellar application can read through a single aggregator query. It is a
 
 | Layer | State |
 |---|---|
-| Soroban contracts | Implemented, 87 tests passing, clippy/fmt clean, reproducible WASM manifest (timelock included) |
-| TypeScript SDK | Implemented: simulation, signing, submission, confirmation, typed parsing, salted credential commitments; browser entry point without keypair code; ESLint clean, 30 unit tests |
+| Soroban contracts | Implemented, 91 tests passing, clippy/fmt clean, reproducible WASM manifest (timelock included) |
+| TypeScript SDK | Implemented: simulation, signing, submission, confirmation, typed parsing, salted credential commitments; browser entry point without keypair code; ESLint clean, 33 unit tests |
 | Oracle backend | Implemented: paginated Horizon pipeline, cost-weighted 5-signal scoring, API-key-gated writes (constant-time compare, rotation window), shared-store rate limiting, idempotent submissions, JSON audit log, Prometheus metrics, alerting hooks; 80 tests |
 | Next.js frontend | Next.js 16.5.0 / React 19, production build passes; nonce CSP + network guard; salted-commitment generation; 31 unit tests + Playwright browser smoke test |
 | Testnet | Deployed and exercised end to end |
@@ -50,6 +50,9 @@ Stellar application can read through a single aggregator query. It is a
 | [`docs/architecture.md`](docs/architecture.md) | Architecture and data flow |
 | [`docs/scoring-model.md`](docs/scoring-model.md) | Verified formula, per-signal gameability, proposed model |
 | [`docs/privacy-threat-model.md`](docs/privacy-threat-model.md) | Privacy threats, linkability, selective disclosure |
+| [`docs/oracle-operators.md`](docs/oracle-operators.md) | Independent oracle model, provenance and quorum failure modes |
+| [`docs/incident-response.md`](docs/incident-response.md) | Alert severities, key compromise, Redis outage and recovery |
+| [`docs/ttl-keeper.md`](docs/ttl-keeper.md) | TTL policy, keeper requirements and manual restore procedure |
 
 ---
 

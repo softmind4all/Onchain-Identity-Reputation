@@ -59,7 +59,7 @@ Latest result:
 |---|---|
 | `cargo fmt --all -- --check` | Pass |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Pass |
-| `cargo test --workspace` | **87 passed**, 0 failed (3 ignored gas benchmarks) |
+| `cargo test --workspace` | **91 passed**, 0 failed (3 ignored gas benchmarks) |
 | `cargo build --workspace --target wasm32v1-none --release` | 5 contracts built |
 
 Test breakdown:
@@ -88,7 +88,7 @@ npm test
 |---|---|
 | `npm run lint` | Pass (ESLint 10 flat config, 0 errors) |
 | `npm run build` | Pass (`tsc`) |
-| `npm test` | **30 passed**, 1 skipped (Testnet E2E) |
+| `npm test` | **33 passed**, 1 skipped (Testnet E2E) |
 
 The SDK Jest config transpiles `@stellar/stellar-sdk`'s ESM-only dependencies
 with Babel so the real packages are exercised rather than mocked.
@@ -267,13 +267,24 @@ libraries; CI installs them with `npx playwright install --with-deps chromium`.
 
 | Layer | Result |
 |---|---|
-| Contracts | 87 tests; fmt, clippy, reproducible 5-contract wasm manifest, `cargo audit` all pass |
-| SDK | clean `npm ci`; build, lint, 30 tests pass (1 Testnet test skipped) |
+| Contracts | 91 tests; fmt, clippy, reproducible 5-contract wasm manifest, `cargo audit` all pass |
+| SDK | clean `npm ci`; build, lint, 33 tests pass (1 Testnet test skipped) |
 | Backend | clean `npm ci`; 80 tests pass (scoring v3, metrics, key rotation, alerting, shared idempotency) |
 | Frontend | clean `npm ci`; 31 tests pass; Playwright browser smoke test passes; Next 16 production build passes |
 | CI | Contracts/SDK/Backend/Frontend workflows green on `fb1341f` |
 | Security workflow | did not run on `fb1341f` (lockfile-only trigger); last green `bc72c58` |
 | Testnet | deployment IDs and 3 deploy transactions re-checked read-only; E2E not re-run |
+
+## 11. Acceptance run (2026-12-11, `120b57c`)
+
+| Layer | Result |
+|---|---|
+| Contracts | 91 tests; fmt, clippy, 5-contract wasm manifest check pass; 3 ignored gas benchmarks |
+| SDK | build and ESLint pass; 33 tests pass, 1 Testnet test skipped |
+| Backend | 80 tests pass across 10 suites |
+| Frontend | 31 tests pass across 6 suites |
+| CI | Contracts and Security audits green on `main`; dependency-review is skipped until the repository Dependency Graph is enabled |
+| Testnet | evidence not re-run in this pass; deployed bytecode predates ABI v3 |
 
 See [`OPEN_SOURCE_ACCEPTANCE_REPORT.md`](OPEN_SOURCE_ACCEPTANCE_REPORT.md) for
 the full gap audit and feature-to-evidence matrix.

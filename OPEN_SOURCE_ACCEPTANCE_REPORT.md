@@ -87,7 +87,7 @@ fixed if the correction was run and verified in this pass.
 | ID | Sev. | Area | Reference | What is wrong / missing | Why an OSS reviewer cares | Correction | Verification | Status |
 |---|---|---|---|---|---|---|---|---|
 | A-01 | **High** | Admin trust | Horizon account `GB3OAG…`; `docs/multisig-admin.md:191-195`; `PRODUCTION_READINESS.md:66-74` | Live admin is a single key with thresholds 0/0/0; no timelock applied | A single key can mint, revoke, whitelist issuers/oracles and rotate admin. Reviewers cannot treat the deployment as production-shaped | Apply the staged 2-of-3 migration, then the timelock (needs key holders; explicitly out of scope here) | `migrate-admin-to-multisig.sh verify` + Horizon shows 2/2/2, master 0 | **Open (operational)** |
-| A-02 | **High** | Oracle trust | `TESTNET_DEPLOYMENT_EVIDENCE.md:130-131`; `PRODUCTION_READINESS.md:75-78` | Both oracles are project-run and one is the admin account; 2-of-2 is not independent | The "median quorum" claim is only meaningful with independent operators | Recruit independent operators, publish provenance, add a dispute window | `oracles()` shows independent addresses; documented operator identities | **Open (operational)** |
+| A-02 | **High** | Oracle trust | `TESTNET_DEPLOYMENT_EVIDENCE.md:130-131`; `PRODUCTION_READINESS.md:75-78` | Both oracles are project-run and one is the admin account; 2-of-2 is not independent | The "median quorum" claim is only meaningful with independent operators | Recruit independent operators. ABI v3 now provides on-chain provenance and a dispute window; the live bytecode predates it | `oracles()` shows independent addresses; published provenance records | **Open (operational)** |
 | A-03 | **High** | Scoring | `backend/src/signals.js`; `docs/scoring-model.md` §8 | `tx_volume`, `governance` and `defi` were count-based and grindable for ~55% of the score | A reputation system whose score can be bought with dust is not credible | Backend v3 cost-weights value, deduplicates governance keys and DeFi venues, excludes self/failed/duplicate activity and penalizes bursts | `tests/signals.test.js` (18 tests incl. randomized invariants) + model doc §8 | **Partially fixed** (canonical governance and economic decay open; contract ABI unchanged) |
 | A-04 | Medium | OSS process | repository root (absent); `CONTRIBUTING.md:103` | No `SECURITY.md` or private disclosure channel | Reviewers and reporters need a safe way to report issues | Added `SECURITY.md` | File exists; links resolve; `CONTRIBUTING.md` updated | **Fixed** |
 | A-05 | Medium | Reproducibility | `CONTRIBUTING.md:28`; `README.md:108`; package manifests | No Rust/Node pin; CONTRIBUTING says Node 20+ while Next 16 needs 20.9+ | "Works on my machine" is unverifiable; reviewers cannot reproduce CI | Added `rust-toolchain.toml`, `.nvmrc` (22), `engines >=20.9`; corrected docs | `npm ci` in all three packages; `cargo test`; `.nvmrc` matches CI | **Fixed** |
@@ -113,11 +113,11 @@ Commands were run from the reviewed commit after a clean `npm ci`.
 |---|---|
 | `cargo fmt --all -- --check` | pass |
 | `cargo clippy --workspace --all-targets -- -D warnings` | pass |
-| `cargo test --workspace` | **87 passed, 0 failed** (3 ignored gas benchmarks) |
+| `cargo test --workspace` | **91 passed, 0 failed** (3 ignored gas benchmarks) |
 | `cargo build --workspace --target wasm32v1-none --release` | **5 WASM artifacts** |
 | `cargo audit` | **exit 0** (2 allowed unmaintained warnings; 2 documented advisory ignores) |
 | SDK `npm ci` / `npm run build` / `npm run lint` | pass |
-| SDK `npm test` | **30 passed, 1 skipped** |
+| SDK `npm test` | **33 passed, 1 skipped** |
 | Backend `npm ci` / `npm test` | **80 passed, 10 suites** |
 | App `npm ci` / `npm test` | **31 passed, 6 suites** |
 | App `npm run build` (Next 16.5.0) | pass |
@@ -167,7 +167,7 @@ Maturity labels: **Implemented** (code exists) · **Local** (tests run here) ·
 | Backend rate limiting | `backend/src/rate-limit.js` | `tests/rate-limit*.test.js` | pass | n/a | Impl · Local · CI | Multi-replica needs Redis |
 | Backend auth (constant-time) | `backend/src/app.js:73,86` | `tests/app.test.js` | pass | n/a | Impl · Local · CI | API-key model only |
 | Idempotent submissions | `backend/src/idempotency.js` | `tests/idempotency.test.js` | pass | n/a | Impl · Local · CI | In-process store only |
-| Structured audit log | `backend/src/audit-log.js` | `tests/audit-log.test.js` | pass | n/a | Impl · Local · CI | No metrics/alerting |
+| Structured audit log | `backend/src/audit-log.js` | `tests/audit-log.test.js` | pass | n/a | Impl · Local · CI | Metrics and alert hooks implemented; receiver not configured |
 | SDK simulate/sign/submit/confirm | `sdk/src/client.ts` | `sdk/src/__tests__` | 30 pass | lifecycle 2026-12-03 | Impl · Local · CI | E2E gated, not run here |
 | Browser/server signing boundary | `sdk/src/browser.ts` | `browser-entry.test.ts` | pass | n/a | Impl · Local · CI | Upstream stellar-sdk still bundles dead `KeypairSigner` |
 | Salted commitments | `sdk/src/commitment.ts` | `commitment.test.ts` | 15 pass | n/a | Impl · Local · CI | Contract does not enforce it |
@@ -260,8 +260,9 @@ documentation polish.
 
 - Admin compromise, oracle collusion, residual score gaming (heuristic
   governance, no decay), archived state, unsalted commitment *adoption*,
-  no dispute/slashing, no real-extension browser E2E, in-process idempotency
-  store, no alerting, no release process.
+  no slashing, no real-extension browser E2E. Dispute governance, alert hooks
+  and an optional Redis idempotency store are implemented in source; the live
+  contracts predate them and no alert receiver is configured.
 
 ### Missing evidence
 
@@ -275,7 +276,9 @@ documentation polish.
 
 1. Apply the 2-of-3 admin migration, replace the admin-address oracle, then
    finalize; deploy the timelock and hand over `reputation-score`.
-2. Add independent oracle operators with provenance and a dispute window.
+2. Add independent oracle operators and publish provenance. Provenance and the
+   dispute window exist in source ABI v3; deploy them, then exercise a dispute
+   on Testnet.
 3. Replace count-based signals with cost-weighted/diminishing signals.
 4. Commission an independent audit of contracts, oracle trust, and admin flows.
 5. Plan the contract v2 redeploy (longer TTL, `transfer_admin` on the three live
@@ -305,7 +308,7 @@ Implemented after the initial verdict, and verified locally unless noted:
 - **Reproducible WASM**: `scripts/build-wasm.sh` + `contracts/wasm-manifest.json`,
   verified by a clean rebuild and enforced in the contracts workflow.
 - **Property tests**: seeded random signals for score bounds/monotonicity and
-  quorum non-increase (87 contract tests total).
+  quorum non-increase (91 contract tests total).
 - **Benchmarks**: contract CPU/memory baselines and a backend load harness,
   with numbers in `docs/benchmarks.md`.
 
@@ -321,7 +324,7 @@ Run from a clean checkout:
 # Contracts
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace                    # expect 87 passed
+cargo test --workspace                    # expect 91 passed
 cargo build --workspace --target wasm32v1-none --release   # expect 5 .wasm
 cargo audit                               # expect exit 0, 2 warnings
 

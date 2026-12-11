@@ -92,7 +92,9 @@ ledger close. A credential or token that nobody reads or writes for that long
 can archive, and `credential_count` does not bump each credential key it scans.
 Production needs either a longer `TTL_EXTEND_TO`, a keeper that touches state,
 and/or automatic restore in the client. This is a source change that requires a
-redeploy; the policy is not admin-tunable today.
+redeploy; the policy is not admin-tunable today. No keeper is implemented; the
+required design and manual restore steps are in
+[`ttl-keeper.md`](ttl-keeper.md).
 
 ### Authorization
 
