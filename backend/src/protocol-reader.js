@@ -1,0 +1,211 @@
+/**
+ * SDK-backed read adapter for the `/v1` protocol API.
+ *
+ * Clients are constructed lazily so the process can start with only some
+ * contracts configured; an endpoint that needs a missing contract returns
+ * `CONTRACT_NOT_CONFIGURED` instead of failing at boot.
+ *
+ * Read calls never write to the network. They still need a source account for
+ * Soroban simulation, so configure `KEEPER_SECRET`, `ORACLE_SECRET` or
+ * `STELLAR_SOURCE_ACCOUNT`.
+ */
+
+import { Keypair } from "@stellar/stellar-sdk";
+import { SCORE_WEIGHTS, SCORE_VERSION, ContractNotConfiguredError } from "./protocol-api.js";
+
+// Imported lazily: the built SDK is only needed once an endpoint actually
+// reads, which keeps `createApp()` loadable without building the SDK first.
+let sdkModule;
+async function sdk() {
+  sdkModule ??= await import("@stellar-identity/sdk");
+  return sdkModule;
+}
+
+function hex(bytes) {
+  if (!bytes) return "";
+  return Buffer.from(bytes).toString("hex");
+}
+
+function readSourceAccount(env) {
+  const secret = env.KEEPER_SECRET ?? env.ORACLE_SECRET;
+  if (secret) return Keypair.fromSecret(secret).publicKey();
+  return env.STELLAR_SOURCE_ACCOUNT ?? null;
+}
+
+export function createProtocolReader(env = process.env) {
+  const sourceAccount = readSourceAccount(env);
+  const config = {
+    rpcUrl: env.SOROBAN_RPC_URL ?? "https://soroban-testnet.stellar.org",
+    networkPassphrase:
+      env.NETWORK_PASSPHRASE ?? "Test SDF Network ; September 2015",
+    sourceAccount,
+    contracts: {
+      soulboundToken: env.SOULBOUND_CONTRACT ?? "",
+      credentialRegistry: env.CREDENTIAL_CONTRACT ?? "",
+      reputationScore: env.REPUTATION_CONTRACT ?? "",
+      identityAggregator: env.AGGREGATOR_CONTRACT ?? "",
+    },
+  };
+
+  let credentials;
+  let reputation;
+  let aggregator;
+
+  function requireSource() {
+    if (!sourceAccount) {
+      throw new Error(
+        "a read source account is required; set KEEPER_SECRET, ORACLE_SECRET or STELLAR_SOURCE_ACCOUNT"
+      );
+    }
+  }
+
+  async function credentialClient() {
+    if (!config.contracts.credentialRegistry) {
+      throw new ContractNotConfiguredError("credentialRegistry");
+    }
+    requireSource();
+    if (!credentials) {
+      const { CredentialRegistryClient } = await sdk();
+      credentials = new CredentialRegistryClient(config);
+    }
+    return credentials;
+  }
+
+  async function reputationClient() {
+    if (!config.contracts.reputationScore) {
+      throw new ContractNotConfiguredError("reputationScore");
+    }
+    requireSource();
+    if (!reputation) {
+      const { ReputationScoreClient } = await sdk();
+      reputation = new ReputationScoreClient(config);
+    }
+    return reputation;
+  }
+
+  async function aggregatorClient() {
+    if (!config.contracts.identityAggregator) {
+      throw new ContractNotConfiguredError("identityAggregator");
+    }
+    requireSource();
+    if (!aggregator) {
+      const { IdentityAggregatorClient } = await sdk();
+      aggregator = new IdentityAggregatorClient(config);
+    }
+    return aggregator;
+  }
+
+  return {
+    metadata() {
+      return {
+        network: {
+          rpcUrl: config.rpcUrl,
+          passphrase: config.networkPassphrase,
+        },
+        contracts: { ...config.contracts },
+        scoreVersion: SCORE_VERSION,
+        scoreWeights: { ...SCORE_WEIGHTS },
+      };
+    },
+
+    async identityProfile(address) {
+      const profile = await (await aggregatorClient()).profile(address);
+      return {
+        hasSoulbound: profile.hasSoulbound,
+        reputationScore: profile.reputationScore,
+        credentialCount: profile.credentialCount,
+      };
+    },
+
+    async credentialCount(address) {
+      return (await credentialClient()).credentialCount(address);
+    },
+
+    /**
+     * Returns `null` when no credential exists, so the API can distinguish
+     * "absent" from "revoked" (both have no record; revocation is an event).
+     */
+    async credential(subject, credentialType) {
+      const client = await credentialClient();
+      if (!(await client.has(subject, credentialType))) return null;
+      const credential = await client.get(subject, credentialType);
+      return {
+        issuer: credential.issuer,
+        subject: credential.subject,
+        credentialType: credential.credentialType,
+        contentHash: hex(credential.contentHash),
+        issuedAt: Number(credential.issuedAt),
+        expiresAt: Number(credential.expiresAt),
+      };
+    },
+
+    async isIssuer(address) {
+      return (await credentialClient()).isIssuer(address);
+    },
+
+    async dispute(address) {
+      const dispute = await (await reputationClient()).dispute(address);
+      if (!dispute) return null;
+      return {
+        challenger: dispute.challenger,
+        openedAt: Number(dispute.openedAt),
+      };
+    },
+
+    async reputation(address) {
+      const client = await reputationClient();
+      const [score, signals, dispute, minOracles, maxSignalAge] =
+        await Promise.all([
+          client.score(address),
+          client.signals(address),
+          client.dispute(address),
+          client.minOracles(),
+          client.maxSignalAge(),
+        ]);
+      return {
+        score,
+        disputed: dispute !== null,
+        dispute: dispute
+          ? { challenger: dispute.challenger, openedAt: Number(dispute.openedAt) }
+          : null,
+        signals: {
+          txVolume: signals.txVolume,
+          credentialCount: signals.credentialCount,
+          governanceVotes: signals.governanceVotes,
+          accountAgeDays: signals.accountAgeDays,
+          defiInteractions: signals.defiInteractions,
+          updatedAt: Number(signals.updatedAt),
+          oracleCount: signals.oracleCount,
+        },
+        oracleCount: signals.oracleCount,
+        minOracles,
+        maxSignalAge: Number(maxSignalAge),
+      };
+    },
+
+    async oracles() {
+      const client = await reputationClient();
+      const [oracles, minOracles, version] = await Promise.all([
+        client.oracles(),
+        client.minOracles(),
+        client.version(),
+      ]);
+      const withProvenance = await Promise.all(
+        oracles.map(async (address) => {
+          const provenance = await client.oracleProvenance(address);
+          return {
+            address,
+            provenance: provenance
+              ? {
+                  name: provenance.name,
+                  url: provenance.url,
+                  recordedAt: Number(provenance.recordedAt),
+                }
+              : null,
+          };
+        })
+      );
+      return { oracles: withProvenance, minOracles, version };
+    },
+  };
+}
