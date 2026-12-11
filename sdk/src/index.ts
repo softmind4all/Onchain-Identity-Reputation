@@ -20,6 +20,8 @@ export {
   toTokenData,
   toCredential,
   toSignals,
+  toOracleProvenance,
+  toDispute,
   toIdentityProfile,
 } from "./convert";
 export type {
@@ -27,6 +29,8 @@ export type {
   Credential,
   Signals,
   SignalInput,
+  OracleProvenance,
+  Dispute,
   IdentityProfile,
   StellarIdentityConfig,
   Signer,

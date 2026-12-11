@@ -63,6 +63,10 @@ export abstract class SorobanContractClient {
     return nativeToScVal(asBigInt, { type: "u64" });
   }
 
+  protected boolArg(value: boolean): xdr.ScVal {
+    return nativeToScVal(value, { type: "bool" });
+  }
+
   protected bytesArg(value: Uint8Array): xdr.ScVal {
     return nativeToScVal(value, { type: "bytes" });
   }

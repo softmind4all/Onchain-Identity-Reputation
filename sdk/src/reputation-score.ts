@@ -1,7 +1,9 @@
 import { SorobanContractClient } from "./client";
-import { toSignals } from "./convert";
+import { toDispute, toOracleProvenance, toSignals } from "./convert";
 import type { SignerLike } from "./signer";
 import type {
+  Dispute,
+  OracleProvenance,
   SignalInput,
   Signals,
   StellarIdentityConfig,
@@ -57,9 +59,101 @@ export class ReputationScoreClient extends SorobanContractClient {
     return this.simulate<number>("min_oracles", []);
   }
 
-  /** Contract ABI version (2 = signal-age expiry). */
+  /** Contract ABI version (3 = signal ageing, provenance and disputes). */
   async version(): Promise<number> {
     return this.simulate<number>("version", []);
+  }
+
+  /**
+   * Attach an operator name and record URL to an authorized oracle. This is an
+   * admin attestation, not proof of independent ownership. Requires the admin
+   * signer.
+   */
+  async setOracleProvenance(
+    signer: SignerLike,
+    oracle: string,
+    name: string,
+    url: string
+  ): Promise<TransactionResult> {
+    return this.submit(
+      "set_oracle_provenance",
+      [this.addressArg(oracle), this.stringArg(name), this.stringArg(url)],
+      signer
+    );
+  }
+
+  /** Returns the recorded provenance for an oracle, or null if none. */
+  async oracleProvenance(oracle: string): Promise<OracleProvenance | null> {
+    const raw = await this.simulate<unknown>("oracle_provenance", [
+      this.addressArg(oracle),
+    ]);
+    return raw == null ? null : toOracleProvenance(raw);
+  }
+
+  /**
+   * Set how long after a submission a challenge may be filed. `0` disables
+   * challenges. Requires the admin signer.
+   */
+  async setDisputeWindow(
+    signer: SignerLike,
+    disputeWindow: bigint | number
+  ): Promise<TransactionResult> {
+    return this.submit(
+      "set_dispute_window",
+      [this.u64Arg(disputeWindow)],
+      signer
+    );
+  }
+
+  /** Configured challenge window in seconds. */
+  async disputeWindow(): Promise<bigint> {
+    return this.simulate<bigint>("dispute_window", []);
+  }
+
+  /**
+   * Freeze a subject's score pending review. The challenger must sign. Fails if
+   * the newest submission is outside `dispute_window`, a dispute is already
+   * open, or there is no submission to dispute.
+   */
+  async challenge(
+    signer: SignerLike,
+    challenger: string,
+    subject: string
+  ): Promise<TransactionResult> {
+    return this.submit(
+      "challenge",
+      [this.addressArg(challenger), this.addressArg(subject)],
+      signer
+    );
+  }
+
+  /**
+   * Resolve an open dispute. `clearSignals` deletes every stored submission so
+   * the score restarts from zero. Requires the admin signer.
+   */
+  async resolveDispute(
+    signer: SignerLike,
+    subject: string,
+    clearSignals = false
+  ): Promise<TransactionResult> {
+    return this.submit(
+      "resolve_dispute",
+      [this.addressArg(subject), this.boolArg(clearSignals)],
+      signer
+    );
+  }
+
+  /** True while the subject's score is frozen by an open dispute. */
+  async isDisputed(subject: string): Promise<boolean> {
+    return this.simulate<boolean>("is_disputed", [this.addressArg(subject)]);
+  }
+
+  /** Returns the open dispute for a subject, or null if none. */
+  async dispute(subject: string): Promise<Dispute | null> {
+    const raw = await this.simulate<unknown>("dispute", [
+      this.addressArg(subject),
+    ]);
+    return raw == null ? null : toDispute(raw);
   }
 
   /**

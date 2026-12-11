@@ -1,6 +1,8 @@
 import {
   toCredential,
+  toDispute,
   toIdentityProfile,
+  toOracleProvenance,
   toSignals,
   toTokenData,
 } from "../convert";
@@ -52,6 +54,36 @@ describe("value conversion", () => {
       defiInteractions: 25,
       updatedAt: 1234n,
       oracleCount: 3,
+    });
+  });
+
+  it("converts oracle provenance", () => {
+    const record = toOracleProvenance({
+      name: "Acme Oracle",
+      url: "https://example.org/oracles/acme",
+      recorded_at: 99n,
+    });
+    expect(record).toEqual({
+      name: "Acme Oracle",
+      url: "https://example.org/oracles/acme",
+      recordedAt: 99n,
+    });
+  });
+
+  it("converts an open dispute", () => {
+    const dispute = toDispute({
+      challenger: "GCHALLENGER",
+      opened_at: 77n,
+    });
+    expect(dispute).toEqual({ challenger: "GCHALLENGER", openedAt: 77n });
+  });
+
+  it("defaults missing dispute fields defensively", () => {
+    expect(toDispute(null)).toEqual({ challenger: "", openedAt: 0n });
+    expect(toOracleProvenance(undefined)).toEqual({
+      name: "",
+      url: "",
+      recordedAt: 0n,
     });
   });
 

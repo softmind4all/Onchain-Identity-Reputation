@@ -1,6 +1,8 @@
 import type {
   Credential,
+  Dispute,
   IdentityProfile,
+  OracleProvenance,
   Signals,
   TokenData,
 } from "./types";
@@ -78,6 +80,23 @@ export function toSignals(input: unknown): Signals {
     ),
     updatedAt: toBigInt(r?.updated_at ?? r?.updatedAt),
     oracleCount: toNumber(r?.oracle_count ?? r?.oracleCount),
+  };
+}
+
+export function toOracleProvenance(input: unknown): OracleProvenance {
+  const r = asRecord(input);
+  return {
+    name: String(r?.name ?? ""),
+    url: String(r?.url ?? ""),
+    recordedAt: toBigInt(r?.recorded_at ?? r?.recordedAt),
+  };
+}
+
+export function toDispute(input: unknown): Dispute {
+  const r = asRecord(input);
+  return {
+    challenger: String(r?.challenger ?? ""),
+    openedAt: toBigInt(r?.opened_at ?? r?.openedAt),
   };
 }
 
