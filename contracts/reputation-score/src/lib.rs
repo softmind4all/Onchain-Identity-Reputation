@@ -1419,6 +1419,69 @@ mod tests {
     }
 
     #[test]
+    fn unavailable_oracle_does_not_block_the_remaining_quorum() {
+        let (env, _admin, first, client) = setup();
+        let second = Address::generate(&env);
+        let third = Address::generate(&env);
+        client.add_oracle(&second);
+        client.add_oracle(&third);
+        client.set_min_oracles(&2);
+        let user = Address::generate(&env);
+
+        client.submit_signals(&first, &user, &100, &100, &100, &100, &100);
+        client.submit_signals(&second, &user, &100, &100, &100, &100, &100);
+        // The third operator is offline; the configured quorum is still met.
+
+        assert_eq!(client.submission_count(&user), 2);
+        assert_eq!(client.score(&user), 1000);
+    }
+
+    #[test]
+    fn unauthenticated_challenger_cannot_freeze_a_score() {
+        let (env, _admin, oracle, client) = setup();
+        let user = Address::generate(&env);
+        let challenger = Address::generate(&env);
+        client.submit_signals(&oracle, &user, &100, &0, &0, &0, &0);
+
+        env.mock_auths(&[]);
+        assert!(client.try_challenge(&challenger, &user).is_err());
+        assert!(!client.is_disputed(&user));
+        assert_eq!(client.score(&user), 250);
+    }
+
+    #[test]
+    fn dispute_only_freezes_the_named_subject() {
+        let (env, _admin, oracle, client) = setup();
+        let disputed = Address::generate(&env);
+        let untouched = Address::generate(&env);
+        let challenger = Address::generate(&env);
+
+        client.submit_signals(&oracle, &disputed, &100, &100, &100, &100, &100);
+        client.submit_signals(&oracle, &untouched, &100, &100, &100, &100, &100);
+        client.challenge(&challenger, &disputed);
+
+        assert_eq!(client.score(&disputed), 0);
+        assert_eq!(client.score(&untouched), 1000);
+    }
+
+    #[test]
+    fn clear_resolution_preserves_other_subjects() {
+        let (env, _admin, oracle, client) = setup();
+        let disputed = Address::generate(&env);
+        let untouched = Address::generate(&env);
+        let challenger = Address::generate(&env);
+
+        client.submit_signals(&oracle, &disputed, &100, &0, &0, &0, &0);
+        client.submit_signals(&oracle, &untouched, &100, &0, &0, &0, &0);
+        client.challenge(&challenger, &disputed);
+        client.resolve_dispute(&disputed, &true);
+
+        assert_eq!(client.submission_count(&disputed), 0);
+        assert_eq!(client.submission_count(&untouched), 1);
+        assert_eq!(client.score(&untouched), 250);
+    }
+
+    #[test]
     fn resolve_requires_an_open_dispute_and_admin_auth() {
         let (env, _admin, oracle, client) = setup();
         let user = Address::generate(&env);

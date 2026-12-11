@@ -25,6 +25,20 @@ export interface Signals {
   oracleCount: number;
 }
 
+/** Admin-attested operator record for an authorized oracle. */
+export interface OracleProvenance {
+  name: string;
+  /** Operator record URL (homepage, governance page, evidence bundle). */
+  url: string;
+  recordedAt: bigint;
+}
+
+/** An open dispute that freezes a subject's score pending admin review. */
+export interface Dispute {
+  challenger: string;
+  openedAt: bigint;
+}
+
 export interface IdentityProfile {
   subject: string;
   hasSoulbound: boolean;
