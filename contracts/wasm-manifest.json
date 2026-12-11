@@ -15,8 +15,8 @@
     },
     "reputation-score": {
       "artifact": "reputation_score.wasm",
-      "sha256": "31b653bc5ba10a98a336d84b0c24b4e150b01c311af60eae5fc33cfa51d444ab",
-      "bytes": 24460
+      "sha256": "d76c094031c78fb891acbe725057e9e15ecef975028e37c1448bba31f3eb0070",
+      "bytes": 34216
     },
     "identity-aggregator": {
       "artifact": "identity_aggregator.wasm",
