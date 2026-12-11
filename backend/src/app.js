@@ -8,6 +8,8 @@
  * DELETE /issuers/:address     — remove an issuer (admin API key)
  * POST /oracles                — whitelist an oracle (admin API key)
  * DELETE /oracles/:address     — remove an oracle (admin API key)
+ * GET  /v1/...                 — read-only protocol API for integrators
+ *                                (see protocol-api.js and docs/api.md)
  */
 
 import { randomUUID, timingSafeEqual } from "node:crypto";
@@ -23,6 +25,8 @@ import {
 } from "./horizon.js";
 import { computeSignals } from "./signals.js";
 import { createMetrics } from "./metrics.js";
+import { createProtocolRouter } from "./protocol-api.js";
+import { createProtocolReader } from "./protocol-reader.js";
 import { createRateLimiter, parseTrustProxy } from "./rate-limit.js";
 import {
   addIssuer,
@@ -43,6 +47,7 @@ export function createApp({
   idempotencyStoreKind = process.env.IDEMPOTENCY_STORE ?? "memory",
   alert = createAlerter(),
   metrics = createMetrics(),
+  read = createProtocolReader(),
 } = {}) {
   const app = express();
   const configuredTtl = Number(process.env.IDEMPOTENCY_TTL_MS);
@@ -166,6 +171,8 @@ export function createApp({
   app.get("/metrics", (_req, res) => {
     res.type("text/plain; version=0.0.4").send(metrics.render());
   });
+
+  app.use("/v1", createProtocolRouter({ read, metrics }));
 
   app.get("/health", (_req, res) => {
     res.json({
