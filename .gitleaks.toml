@@ -12,6 +12,13 @@
 #    removing them from history would require a destructive rewrite. They must
 #    never be reused for a real deployment; see SECURITY_REVIEW.md.
 #
+# 3. Two test commits used a public Testnet contract address as a fixture
+#    value under a `credentialRegistry`/`CREDENTIAL_CONTRACT` key, which the
+#    generic-api-key rule reads as a credential. Contract addresses are public
+#    chain data and cannot act as secrets. The literals were replaced with the
+#    low-entropy zero contract ID; this allowlist covers only those historical
+#    commits and is not a path-wide exemption.
+#
 # Keep this file narrow: do not add source or configuration directories.
 
 [extend]
@@ -28,4 +35,11 @@ paths = [
 description = "Generated Next.js build artifacts from an early commit"
 paths = [
   '''^app/\.next/''',
+]
+
+[[allowlists]]
+description = "Public Testnet contract ID used as a test fixture in two reviewed commits"
+commits = [
+  "3dac51b00f6707451294bb5a4ce1b36cd9c9c896",
+  "a557802dd431cfc0889ed3ceb6763ac38dd76727",
 ]
