@@ -52,7 +52,7 @@ Stellar application can read through a single aggregator query. It is a
 | [`docs/privacy-threat-model.md`](docs/privacy-threat-model.md) | Privacy threats, linkability, selective disclosure |
 | [`docs/oracle-operators.md`](docs/oracle-operators.md) | Independent oracle model, provenance and quorum failure modes |
 | [`docs/incident-response.md`](docs/incident-response.md) | Alert severities, key compromise, Redis outage and recovery |
-| [`docs/ttl-keeper.md`](docs/ttl-keeper.md) | TTL policy, keeper requirements and manual restore procedure |
+| [`docs/ttl-keeper.md`](docs/ttl-keeper.md) | TTL policy, keeper usage (`npm run keeper`) and manual restore procedure |
 
 ---
 

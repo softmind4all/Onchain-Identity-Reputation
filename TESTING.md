@@ -125,7 +125,7 @@ npm ci
 npm test
 ```
 
-Latest result: **80 passed**, 0 failed, across 10 suites:
+Latest result: **97 passed**, 0 failed, across 11 suites:
 
 | Suite | Coverage |
 |---|---|
@@ -139,6 +139,7 @@ Latest result: **80 passed**, 0 failed, across 10 suites:
 | `tests/redis-idempotency-store.test.js` | Atomic claim, result storage, TTL, corrupt entries, startup validation |
 | `tests/alerting.test.js` | Alert payloads, de-duplication, webhook delivery, failure isolation |
 | `tests/audit-log.test.js` | JSON record shape, sink failures, accepted/failed/rejected/replayed events |
+| `tests/ttl-keeper.test.js` | Keeper index validation/de-duplication, bounded concurrency, per-contract probes, unconfigured-contract skipping, failure collection |
 
 ### Rate limiter behavior
 

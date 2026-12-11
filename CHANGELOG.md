@@ -10,6 +10,12 @@ release does not imply a redeploy.
 
 ### Added
 
+- Automated TTL keeper (`backend/src/ttl-keeper.js`, CLI `npm run keeper` from
+  `backend/`): validates an operator-supplied subject/credential index and
+  performs harmless reads against every configured contract with bounded
+  concurrency, so indexed entries keep their TTL. Failures are collected and
+  reported with a non-zero exit code. Unit tested (17 backend tests); not yet
+  run against a live network.
 - SDK support for reputation ABI v3: oracle provenance getters/setters,
   dispute-window configuration, `challenge`, `resolveDispute`, `isDisputed`
   and `dispute`, with typed converters and tests (33 SDK tests).

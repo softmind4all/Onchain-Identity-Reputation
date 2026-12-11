@@ -90,8 +90,10 @@ access with a 100-ledger threshold and a 100,000-ledger extension
    using a funded source account.
 3. Re-run the read. Then run the keeper procedure in
    [`ttl-keeper.md`](ttl-keeper.md) so the entry does not archive again.
-4. There is no automated keeper in this repository yet. This is an operational
-   blocker for Mainnet.
+4. Run the automated keeper (`cd backend && npm run keeper` with
+   `TTL_KEEPER_INDEX` set) so neighbouring entries are touched too. It has unit
+   tests but has not been exercised against a live network here; schedule it
+   and verify the first production run manually.
 
 ## 7. Operator outage or quorum risk
 
