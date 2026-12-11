@@ -1,0 +1,19 @@
+{
+  "name": "@stellar-identity/example-identity-verifier",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Standalone example: verify identity, credentials and reputation using only the published Stellar Identity SDK",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.9"
+  },
+  "scripts": {
+    "start": "node src/index.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@stellar-identity/sdk": "file:../../sdk",
+    "@stellar/stellar-sdk": "^17.5.0"
+  }
+}
