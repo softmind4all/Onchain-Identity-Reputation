@@ -8,6 +8,8 @@ on:
   pull_request:
     paths:
       - "sdk/**"
+      - ".github/workflows/sdk.yml"
+  workflow_dispatch:
 
 jobs:
   build-and-test:
@@ -16,11 +18,11 @@ jobs:
       run:
         working-directory: sdk
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
-          node-version: "20"
+          node-version: "22"
           cache: "npm"
           cache-dependency-path: sdk/package-lock.json
 
@@ -32,4 +34,8 @@ jobs:
       - name: Type-check & build
         run: npm run build
 
-      - run: npm test
+      - name: Lint
+        run: npm run lint
+
+      - name: Tests with coverage thresholds
+        run: npm run test:coverage

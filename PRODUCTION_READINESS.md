@@ -1,27 +1,185 @@
 # Production Readiness Assessment
 
-## Current Status
-- **Stellar Testnet:** **Ready** — all 4 contracts are compiled, hardened, deployed, and verified end-to-end on Testnet alongside the TypeScript SDK.
-- **Stellar Mainnet:** **NOT Production-Ready** — do not deploy to Mainnet until all blockers below are resolved.
+**Assessment date:** 2026-12-04 (re-verified 2026-12-07 on `fb1341f`)
+**Verdict: NOT PRODUCTION-READY. Do not deploy to Mainnet.**
+
+Open-source acceptance is assessed separately: **Conditionally Ready** for public
+review and contribution. See
+[`OPEN_SOURCE_ACCEPTANCE_REPORT.md`](OPEN_SOURCE_ACCEPTANCE_REPORT.md).
+
+The protocol is functional and verified on Stellar Testnet. It is suitable for a
+reviewed Testnet pilot, not for Mainnet value. This assessment is deliberately
+conservative: the remaining blockers are architectural and governance-related,
+not fixable by more unit tests.
+
+No Mainnet deployment has been performed. The existing Testnet contracts are
+preserved as deployed.
 
 ---
 
-## Implemented vs. Deferred Functionality
+## 1. Scorecard
 
-| Feature | Status | Notes |
+| Area | State | Gate to production |
 |---|---|---|
-| `soulbound-token`, `credential-registry`, `reputation-score`, `identity-aggregator` | **Implemented & Testnet Verified** | Includes TTL management, admin rotation, issuer/oracle revocation, and cross-contract `profile()` |
-| TypeScript SDK (`@stellar-identity/sdk`) | **Implemented & Testnet Verified** | Supports simulation, signing (`Keypair` / wallet callback), submission, and polling |
-| Oracle & Issuer REST Backend (`backend/`) | **Implemented & Locally Tested** | Horizon pagination, creation-time age, security headers, rate limiting, API-key-gated write endpoints |
-| Next.js Dashboard (`app/`) | **Implemented & Built** | Freighter connect/disconnect, profile lookup, credential verify, SBT minting |
-| ZK Proof Selective Disclosure | **Not Implemented** | Planned future extension |
+| Contracts | Implemented; **70** tests; clippy/fmt clean; WASM builds including timelock | Independent audit, upgrade/migration plan |
+| SDK | Implemented; 30 tests; lint/build clean; browser entry without keypair code; salted commitments | Published package review |
+| Oracle backend | Implemented; **52** tests; shared-store rate limiting + `TRUST_PROXY`; authenticated, constant-time key checks; idempotent submissions; JSON audit log | Run Redis, metrics/alerts, secret manager |
+| Frontend | Implemented; 25 tests; nonce CSP; Testnet/Mainnet guard; production build passes | Role-aware UI, browser E2E |
+| Reputation model | Formula verified; median/quorum tested | **Signals are cheaply gameable**; see `docs/scoring-model.md` |
+| Privacy | Commitment/linkability documented | Salted commitments, public-policy review; see `docs/privacy-threat-model.md` |
+| Testnet | Deployed and exercised end to end | Re-run E2E against final artifacts |
+| Dependencies | 0 runtime npm vulnerabilities; dev-only moderate `glob` via Jest; two documented host-only Rust advisories; `serde_json` advisories patched | Dev-dependency refresh; keep high-severity gate green |
+| Admin controls | Staged 2-of-3 migration; on-chain timelock controller implemented and tested | Apply both to the live admin; redeploy/hand over the three fixed-admin contracts |
+| Oracle decentralization | 2-of-2 median implemented | Independent operators, provenance, dispute window |
+| Independent audit | **Not performed** | Mandatory before Mainnet |
+| Monitoring / incident response | **Not implemented** | Metrics, alerts, runbooks, on-call |
 
 ---
 
-## Outstanding Blockers for Mainnet
+## 2. What is verified
 
-1. **Independent Security Audit:** No third-party smart contract audit has been performed.
-2. **Multi-Sig / Governance Admin:** All contracts currently use a single `Admin` address; Mainnet requires multi-sig or DAO governance.
-3. **Distributed Rate Limiting:** `backend/` uses an in-memory per-process rate limiter; multi-instance deployments require Redis or an API gateway.
-4. **Remaining Major Dependency Advisories:** Upgrade `next` (`14.2.35` → `16.x` + React 19) and `@stellar/stellar-sdk` (`12.3.0` → `17.x`) when ready to absorb breaking changes.
-5. **Browser E2E Testing:** Add Playwright/Cypress tests for the Freighter wallet signing UX.
+- **Contracts:** `cargo fmt --check`, `cargo clippy -- -D warnings`, and
+  `cargo test --workspace` (**70** tests) pass; optimized `wasm32v1-none` builds
+  succeed for all five contracts, including the timelock controller.
+- **SDK:** TypeScript build, ESLint, and 30 unit tests pass; the Testnet
+  integration test is gated and skippable.
+- **Backend:** 52 tests pass, covering quota enforcement, HTTP 429, window
+  reset, a shared store across app instances, whitelist/invalid `TRUST_PROXY`
+  values, and Redis key/expiry behavior with an injected client. Writes require
+  API keys and confirm on chain.
+- **Frontend:** 25 tests pass and the Next.js 16.5.0 production build succeeds
+  under Turbopack. The build also type-checks the CSP proxy; the running server
+  was checked for the CSP header and nonce coverage.
+- **Dependencies:** `npm audit --omit=dev` reports 0 vulnerabilities in `sdk`,
+  `backend`, and `app`; low-severity dev-only advisories remain in Jest. `serde_json` was bumped to 1.0.157 to clear two new advisories. `cargo audit` reports 2 advisories, both in the host-only
+  `soroban-env-host` test runtime with no compatible fix inside `soroban-sdk`
+  21.x (accepted and documented in [`.cargo/audit.toml`](.cargo/audit.toml)).
+- **Live workflow:** mint → issue → verify → submit signals → profile → revoke
+  credential → revoke token, plus a 2-of-2 median quorum run, with transaction
+  hashes recorded in
+  [`TESTNET_DEPLOYMENT_EVIDENCE.md`](TESTNET_DEPLOYMENT_EVIDENCE.md).
+
+---
+
+## 3. Blocking issues
+
+### P0 — must be resolved before any Mainnet consideration
+
+1. **Independent security audit** of the four identity contracts, the timelock
+   controller, the oracle trust model, and admin flows. None has been performed.
+2. **Admin key migration to multisig + timelock.** The live Testnet admin is a
+   single key. The staged 2-of-3 migration
+   ([`scripts/migrate-admin-to-multisig.sh`](scripts/migrate-admin-to-multisig.sh))
+   and the on-chain timelock controller
+   ([`contracts/timelock-controller`](contracts/timelock-controller)) are
+   implemented but neither is applied. `reputation-score` can hand over in
+   place; soulbound, credential and aggregator must be redeployed first because
+   their live bytecode has no `transfer_admin`. See
+   [`docs/timelock-controller.md`](docs/timelock-controller.md).
+3. **Oracle decentralization.** The quorum is implemented, but both operators
+   are run by this project. A compromised majority can move the median.
+4. **Contract upgrade and migration strategy.** There is none; upgrades have
+   meant redeploying and rotating aggregator references.
+5. **Reputation model is gameable.** `tx_volume`, `governance` and `defi`
+   signals can be maxed by cheap self-generated activity, covering 55% of the
+   score. Count-based normalization must become cost-weighted and decaying
+   before the score has economic meaning. See
+   [`docs/scoring-model.md`](docs/scoring-model.md).
+6. **Credential commitments are unsalted.** A predictable off-chain document
+   can be confirmed by hashing candidates, and identical documents are
+   linkable across subjects. Issuers must adopt a salted, domain-separated
+   commitment. See [`docs/privacy-threat-model.md`](docs/privacy-threat-model.md).
+7. **TTL extension is short.** 100,000 ledgers (~5.8 days) can archive idle
+   credentials/tokens; `credential_count` does not refresh each key it reads.
+
+### P1 — required for a production service
+
+5. **Backend operability:** run Redis for the shared rate limit store and
+   configure `TRUST_PROXY`; add metrics/alerts and secret management with
+   rotation. Idempotency keys and a structured JSON audit log are implemented.
+6. **Frontend hardening:** role-aware UI and browser E2E coverage. The nonce
+   CSP, explicit Testnet/Mainnet guard, and browser-only SDK entry point are
+   in place.
+7. **Dependency audit gates:** `cargo audit` and `npm audit --audit-level=high`
+   now run in [`.github/workflows/security.yml`](.github/workflows/security.yml);
+   confirm the first run on the default branch is green.
+8. **Load, gas, and WASM size budgets**, plus a sustained soak test.
+
+### P2 — quality and maintainability
+
+9. Remove or wire in the unused `contracts/shared` crate.
+10. Add browser-level end-to-end tests; today Freighter is mocked.
+11. Enforce coverage thresholds and add a release/versioning process.
+
+---
+
+## 4. Operational readiness checklist
+
+| Item | Status |
+|---|---|
+| Reproducible build instructions | Yes — [`TESTING.md`](TESTING.md) |
+| Automated tests for every layer | Yes (see counts above) |
+| CI workflows defined | Yes; remote runs have passed on prior commits |
+| Dependency audit clean | Yes (npm); Rust host-only advisories accepted and documented |
+| Rate limiting | Yes; memory or Redis-backed shared store, explicit proxy trust |
+| Request authentication | Yes; API-key gated writes |
+| Secret management | No — environment variables only |
+| Credential commitments salted | **No** — plain SHA-256 accepted by the contract |
+| Score freshness | Partial — stale submissions are ignored in source v2 (default 7 days); no economic decay |
+| Independent oracle operators | **No** — both live oracles are project-run |
+| Constant-time API key comparison | Yes (fixed 2026-12-07) |
+| Structured audit logging | Yes — JSON lines for submissions and idempotency |
+| Metrics / alerting | No |
+| Alerting / on-call | No |
+| Backup / disaster recovery | No — contract state is on chain; keys are the risk |
+| Upgrade / rollback procedure | No |
+| Incident response runbook | No |
+| Independent audit | No |
+| Mainnet deployment | Not performed and not authorized |
+
+---
+
+## 5. Deployment topology notes
+
+- The backend can run as a single instance with the in-memory limiter, or as
+  multiple instances with `RATE_LIMIT_STORE=redis` so they share one budget.
+  Startup fails if Redis is unreachable rather than silently using per-instance
+  quotas.
+- If placed behind a reverse proxy, set `TRUST_PROXY` to the exact hop count or
+  CIDRs you operate; it defaults to trusting nothing so `X-Forwarded-For`
+  cannot be spoofed. Setting `TRUST_PROXY=true` trusts every hop and is not
+  recommended.
+- The SDK and backend expect Soroban RPC and Horizon URLs plus contract IDs;
+  the frontend uses `NEXT_PUBLIC_*` variables. See the README for the full
+  variable list.
+- The frontend must never hold `ORACLE_SECRET` or `ADMIN_SECRET`; signing is
+  delegated to Freighter.
+
+---
+
+## 6. Go / no-go criteria for Mainnet
+
+All of the following must be true:
+
+- [ ] Independent audit completed; critical/high findings resolved or formally
+      accepted with compensating controls.
+- [ ] Live admin is a 2-of-3 (or stronger) multisig with a timelock.
+- [ ] At least three independently operated oracles with documented provenance
+      and a dispute window.
+- [ ] Reputation signals are cost-weighted/diminishing and not grindable by
+      self-generated activity.
+- [x] Stale signals expire (source v2; default 7 days, admin-settable).
+- [ ] Credential commitments are salted and domain-separated.
+- [ ] Tested upgrade/migration and rollback procedure.
+- [x] Backend: idempotency keys and structured audit logs.
+- [ ] Backend: Redis-backed shared rate limiting configured and exercised,
+      trusted proxy config, metrics, alerts, and a secret manager.
+- [x] Frontend: nonce CSP and explicit Testnet/Mainnet guard.
+- [ ] Frontend: role-aware UI and browser E2E coverage.
+- [ ] `cargo audit` and `npm audit --audit-level=high` gates are green in CI.
+- [ ] Load and soak tests meet agreed budgets.
+- [ ] Incident response and key-compromise runbooks are rehearsed.
+- [ ] A full Testnet rehearsal of the final artifacts passes end to end.
+
+Until then, keep the project on Testnet. The Mainnet step remains explicitly out
+of scope and unauthorized.

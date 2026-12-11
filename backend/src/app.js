@@ -1,217 +1,292 @@
 /**
- * Oracle & Issuer REST API
+ * Oracle REST API
  *
- * GET  /health              — liveness & readiness check
- * GET  /signals/:address    — compute reputation signals for a Stellar address
- * POST /signals/:address    — compute & submit signals on-chain (API key protected)
- * POST /credentials/issue   — issue a verifiable credential on-chain (API key protected)
+ * GET  /health                  — liveness and configuration readiness
+ * GET  /signals/:address        — compute (but do not submit) signals
+ * POST /signals/:address       — compute + submit signals (oracle API key)
+ * POST /issuers                — whitelist an issuer (admin API key)
+ * DELETE /issuers/:address     — remove an issuer (admin API key)
+ * POST /oracles                — whitelist an oracle (admin API key)
+ * DELETE /oracles/:address     — remove an oracle (admin API key)
  */
 
-import crypto from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import express from "express";
+import { createAuditLogger } from "./audit-log.js";
+import { createIdempotency } from "./idempotency.js";
 import {
   fetchAccount,
-  fetchAccountCreationTime,
+  fetchFirstTransactionTime,
   fetchOperations,
   fetchTransactions,
 } from "./horizon.js";
 import { computeSignals } from "./signals.js";
-import { issueCredentialOnChain, submitSignalsOnChain } from "./soroban.js";
+import { createRateLimiter, parseTrustProxy } from "./rate-limit.js";
+import {
+  addIssuer,
+  addOracle,
+  readCredentialCount,
+  removeIssuer,
+  removeOracle,
+  submitSignals,
+} from "./soroban.js";
 
-export const app = express();
-app.disable("x-powered-by");
-app.use(express.json({ limit: "32kb" }));
-
-function logEvent(level, event, meta = {}) {
-  if (process.env.NODE_ENV === "test") return;
-  console.log(
-    JSON.stringify({
-      ts: new Date().toISOString(),
-      level,
-      event,
-      ...meta,
-    })
-  );
-}
-
-// Security headers
-app.use((_req, res, next) => {
-  res.setHeader("X-Content-Type-Options", "nosniff");
-  res.setHeader("X-Frame-Options", "DENY");
-  res.setHeader("Referrer-Policy", "no-referrer");
-  res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
-  next();
-});
-
-// Bounded sliding-window in-memory rate limiter per IP
-const RATE_LIMIT_WINDOW_MS = 60_000;
-const RATE_LIMIT_MAX = Number(process.env.RATE_LIMIT_MAX ?? 60);
-const MAX_RATE_BUCKETS = 10_000;
-const rateBuckets = new Map();
-
-function pruneRateBuckets(now) {
-  if (rateBuckets.size <= MAX_RATE_BUCKETS) return;
-  for (const [k, v] of rateBuckets.entries()) {
-    if (now - v.windowStart >= RATE_LIMIT_WINDOW_MS) {
-      rateBuckets.delete(k);
-    }
-  }
-}
-
-export function rateLimitMiddleware(req, res, next) {
-  if (process.env.NODE_ENV === "test" && req.header("x-test-rate-limit") !== "1") {
-    return next();
-  }
-  const ip = req.ip || "unknown";
-  const now = Date.now();
-  pruneRateBuckets(now);
-
-  const entry = rateBuckets.get(ip);
-  if (!entry || now - entry.windowStart >= RATE_LIMIT_WINDOW_MS) {
-    rateBuckets.set(ip, { windowStart: now, count: 1 });
-    return next();
-  }
-  entry.count += 1;
-  if (entry.count > RATE_LIMIT_MAX) {
-    return res.status(429).json({ error: "rate limit exceeded" });
-  }
-  return next();
-}
-
-app.use(rateLimitMiddleware);
-
-const STELLAR_ADDR_RE = /^G[A-Z2-7]{55}$/;
-const SHA256_HEX_RE = /^[a-fA-F0-9]{64}$/;
-
-function timingSafeMatch(a, b) {
-  const bufA = Buffer.from(a, "utf8");
-  const bufB = Buffer.from(b, "utf8");
-  if (bufA.length !== bufB.length) return false;
-  return crypto.timingSafeEqual(bufA, bufB);
-}
-
-function requireApiKey(req, res, next) {
-  const expected = process.env.ORACLE_API_KEY;
-  if (!expected) {
-    return res.status(503).json({ error: "write endpoints not configured" });
-  }
-  const provided = req.header("x-api-key");
-  if (!provided || !timingSafeMatch(provided, expected)) {
-    logEvent("warn", "auth_failed", { path: req.path, ip: req.ip });
-    return res.status(401).json({ error: "unauthorized" });
-  }
-  return next();
-}
-
-function parseNonNegInt(val, max) {
-  if (val === undefined || val === null) return 0;
-  const n = Number(val);
-  if (!Number.isInteger(n) || n < 0 || n > max) return null;
-  return n;
-}
-
-app.get("/health", (_req, res) => {
-  res.json({
-    status: "ok",
-    uptimeSeconds: Math.floor(process.uptime()),
-    writeEnabled: Boolean(process.env.ORACLE_API_KEY),
-  });
-});
-
-app.get("/signals/:address", async (req, res) => {
-  const { address } = req.params;
-  if (!STELLAR_ADDR_RE.test(address)) {
-    return res.status(400).json({ error: "invalid Stellar address" });
-  }
-
-  try {
-    const account = await fetchAccount(address);
-    if (!account) {
-      return res.status(404).json({ error: "account not found" });
-    }
-
-    const [createdAt, transactions, operations] = await Promise.all([
-      fetchAccountCreationTime(address),
-      fetchTransactions(address),
-      fetchOperations(address),
-    ]);
-
-    const signals = computeSignals(account, transactions, operations, { createdAt });
-    return res.json({ address, signals });
-  } catch (err) {
-    logEvent("error", "signals_fetch_failed", { address, message: err.message });
-    return res.status(502).json({ error: "upstream error" });
-  }
-});
-
-app.post("/signals/:address", requireApiKey, async (req, res) => {
-  const { address } = req.params;
-  if (!STELLAR_ADDR_RE.test(address)) {
-    return res.status(400).json({ error: "invalid Stellar address" });
-  }
-
-  const activeCredentials = parseNonNegInt(req.body?.activeCredentials, 1000);
-  const governanceVotes = parseNonNegInt(req.body?.governanceVotes, 10_000);
-  if (activeCredentials === null || governanceVotes === null) {
-    return res.status(400).json({ error: "invalid activeCredentials or governanceVotes" });
-  }
-
-  try {
-    const account = await fetchAccount(address);
-    if (!account) {
-      return res.status(404).json({ error: "account not found" });
-    }
-
-    const [createdAt, transactions, operations] = await Promise.all([
-      fetchAccountCreationTime(address),
-      fetchTransactions(address),
-      fetchOperations(address),
-    ]);
-
-    const signals = computeSignals(account, transactions, operations, {
-      createdAt,
-      activeCredentials,
-      governanceVotes,
+export function createApp({
+  rateLimit,
+  trustProxy = process.env.TRUST_PROXY,
+  rateLimitStore = process.env.RATE_LIMIT_STORE ?? "memory",
+  audit = createAuditLogger(),
+  idempotency,
+} = {}) {
+  const app = express();
+  const configuredTtl = Number(process.env.IDEMPOTENCY_TTL_MS);
+  const idempotencyTtlMs =
+    Number.isFinite(configuredTtl) && configuredTtl > 0
+      ? Math.floor(configuredTtl)
+      : undefined;
+  const idempotent =
+    idempotency ??
+    createIdempotency({
+      ttlMs: idempotencyTtlMs,
+      onEvent: (event, fields) => audit(`idempotency.${event}`, fields),
     });
 
-    const tx = await submitSignalsOnChain(address, signals);
-    logEvent("info", "signals_submitted", { address, txHash: tx.hash });
-    return res.json({ address, signals, txHash: tx.hash });
-  } catch (err) {
-    logEvent("error", "signals_submit_failed", { address, message: err.message });
-    return res.status(502).json({ error: err.message ?? "submission failed" });
-  }
-});
-
-app.post("/credentials/issue", requireApiKey, async (req, res) => {
-  const { subject, credentialType, contentHashHex, expiresAt = 0 } = req.body ?? {};
-  if (!subject || !STELLAR_ADDR_RE.test(subject)) {
-    return res.status(400).json({ error: "invalid subject address" });
-  }
-  if (
-    !credentialType ||
-    typeof credentialType !== "string" ||
-    credentialType.trim().length === 0 ||
-    credentialType.length > 64
-  ) {
-    return res.status(400).json({ error: "invalid credentialType" });
-  }
-  if (!contentHashHex || !SHA256_HEX_RE.test(contentHashHex)) {
-    return res.status(400).json({ error: "contentHashHex must be 64 hex characters (SHA-256)" });
+  // Only trust forwarded client addresses from proxies we configure. Without
+  // this, a caller could spoof X-Forwarded-For and evade rate limiting.
+  const trustedProxies = parseTrustProxy(trustProxy);
+  if (trustedProxies !== false) {
+    app.set("trust proxy", trustedProxies);
   }
 
-  const exp = Number(expiresAt);
-  const nowSec = Math.floor(Date.now() / 1000);
-  if (!Number.isInteger(exp) || exp < 0 || (exp !== 0 && exp <= nowSec)) {
-    return res.status(400).json({ error: "invalid expiresAt timestamp" });
+  app.use(express.json({ limit: "64kb" }));
+  // Throttle every endpoint except the unauthenticated liveness probe.
+  app.use(rateLimit ?? createRateLimiter());
+
+  const STELLAR_ADDRESS = /^G[A-Z2-7]{55}$/;
+
+  /**
+   * Constant-time string comparison. A plain `!==` exits on the first
+   * differing byte, which leaks the shared prefix of an API key to a caller
+   * who can measure response timing. Compare equal-length buffers with
+   * `timingSafeEqual` and always do a full comparison for mismatched lengths.
+   */
+  function safeEqual(actual, expected) {
+    if (typeof actual !== "string") return false;
+    const provided = Buffer.from(actual, "utf8");
+    const secret = Buffer.from(expected, "utf8");
+    if (provided.length !== secret.length) {
+      // Compare the secret with itself so the branch does no less work than
+      // the equal-length path; the result is discarded.
+      timingSafeEqual(secret, secret);
+      return false;
+    }
+    return timingSafeEqual(provided, secret);
   }
 
-  try {
-    const tx = await issueCredentialOnChain(subject, credentialType, contentHashHex, BigInt(exp));
-    logEvent("info", "credential_issued", { subject, credentialType, txHash: tx.hash });
-    return res.json({ subject, credentialType, txHash: tx.hash });
-  } catch (err) {
-    logEvent("error", "credential_issue_failed", { subject, message: err.message });
-    return res.status(502).json({ error: err.message ?? "issuance failed" });
+  function requireApiKey(req, res, envName) {
+    const expected = process.env[envName];
+    if (!expected) {
+      // Distinguish "not configured" (503, operator error) from a bad key
+      // (401, caller error) so a deployment misconfiguration is obvious.
+      res.status(503).json({ error: `${envName} is not configured` });
+      return false;
+    }
+    if (!safeEqual(req.header("x-api-key"), expected)) {
+      res.status(401).json({ error: "unauthorized" });
+      return false;
+    }
+    return true;
   }
-});
+
+  function validAddress(value) {
+    return typeof value === "string" && STELLAR_ADDRESS.test(value);
+  }
+
+  async function collectSignals(address) {
+    const [account, transactions, operations, firstTransactionTime] =
+      await Promise.all([
+        fetchAccount(address),
+        fetchTransactions(address),
+        fetchOperations(address),
+        fetchFirstTransactionTime(address),
+      ]);
+
+    if (!account) return null;
+
+    const credentialCount = await readCredentialCount(address);
+    return computeSignals(
+      account,
+      transactions,
+      operations,
+      firstTransactionTime,
+      credentialCount
+    );
+  }
+
+  app.get("/health", (_req, res) => {
+    res.json({
+      status: "ok",
+      horizonUrl:
+        process.env.HORIZON_URL ?? "https://horizon-testnet.stellar.org",
+      oracleSubmission: Boolean(
+        process.env.ORACLE_SECRET && process.env.REPUTATION_CONTRACT
+      ),
+      issuerManagement: Boolean(
+        process.env.ADMIN_SECRET && process.env.CREDENTIAL_CONTRACT
+      ),
+      rateLimitStore: rateLimitStore === "redis" ? "redis" : "memory",
+    });
+  });
+
+  app.get("/signals/:address", async (req, res) => {
+    const { address } = req.params;
+    if (!validAddress(address)) {
+      return res.status(400).json({ error: "invalid Stellar address" });
+    }
+    try {
+      const signals = await collectSignals(address);
+      if (!signals) {
+        return res.status(404).json({ error: "account not found" });
+      }
+      return res.json({ address, signals });
+    } catch (err) {
+      console.error(err);
+      return res.status(502).json({ error: "oracle pipeline error" });
+    }
+  });
+
+  app.post("/signals/:address", async (req, res) => {
+    if (!requireApiKey(req, res, "ORACLE_API_KEY")) return;
+    const { address } = req.params;
+    const requestId = req.header("x-request-id") ?? randomUUID();
+    if (!validAddress(address)) {
+      audit("oracle.submission.rejected", {
+        requestId,
+        reason: "invalid_address",
+      });
+      return res.status(400).json({ error: "invalid Stellar address" });
+    }
+
+    const startedAt = Date.now();
+    await idempotent(req, res, async () => {
+      try {
+        const signals = await collectSignals(address);
+        if (!signals) {
+          audit("oracle.submission.rejected", {
+            requestId,
+            address,
+            reason: "account_not_found",
+          });
+          return { status: 404, body: { error: "account not found" } };
+        }
+        const result = await submitSignals(address, signals);
+        audit("oracle.submission.accepted", {
+          requestId,
+          address,
+          transactionHash: result.hash,
+          ledger: result.ledger,
+          durationMs: Date.now() - startedAt,
+          signals,
+        });
+        return {
+          status: 200,
+          body: {
+            address,
+            signals,
+            transactionHash: result.hash,
+            ledger: result.ledger,
+          },
+        };
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : "oracle submission failed";
+        audit("oracle.submission.failed", {
+          requestId,
+          address,
+          durationMs: Date.now() - startedAt,
+          error: message,
+        });
+        console.error(err);
+        return { status: 502, body: { error: message } };
+      }
+    });
+  });
+
+  app.post("/issuers", async (req, res) => {
+    if (!requireApiKey(req, res, "ADMIN_API_KEY")) return;
+    const { issuer } = req.body ?? {};
+    if (!validAddress(issuer)) {
+      return res.status(400).json({ error: "invalid issuer address" });
+    }
+    try {
+      const result = await addIssuer(issuer);
+      return res
+        .status(201)
+        .json({ issuer, transactionHash: result.hash });
+    } catch (err) {
+      console.error(err);
+      return res.status(502).json({
+        error: err instanceof Error ? err.message : "issuer update failed",
+      });
+    }
+  });
+
+  app.delete("/issuers/:issuer", async (req, res) => {
+    if (!requireApiKey(req, res, "ADMIN_API_KEY")) return;
+    if (!validAddress(req.params.issuer)) {
+      return res.status(400).json({ error: "invalid issuer address" });
+    }
+    try {
+      const result = await removeIssuer(req.params.issuer);
+      return res.json({
+        issuer: req.params.issuer,
+        transactionHash: result.hash,
+      });
+    } catch (err) {
+      console.error(err);
+      return res.status(502).json({
+        error: err instanceof Error ? err.message : "issuer update failed",
+      });
+    }
+  });
+
+  app.post("/oracles", async (req, res) => {
+    if (!requireApiKey(req, res, "ADMIN_API_KEY")) return;
+    const { oracle } = req.body ?? {};
+    if (!validAddress(oracle)) {
+      return res.status(400).json({ error: "invalid oracle address" });
+    }
+    try {
+      const result = await addOracle(oracle);
+      return res.status(201).json({ oracle, transactionHash: result.hash });
+    } catch (err) {
+      console.error(err);
+      return res.status(502).json({
+        error: err instanceof Error ? err.message : "oracle update failed",
+      });
+    }
+  });
+
+  app.delete("/oracles/:oracle", async (req, res) => {
+    if (!requireApiKey(req, res, "ADMIN_API_KEY")) return;
+    if (!validAddress(req.params.oracle)) {
+      return res.status(400).json({ error: "invalid oracle address" });
+    }
+    try {
+      const result = await removeOracle(req.params.oracle);
+      return res.json({
+        oracle: req.params.oracle,
+        transactionHash: result.hash,
+      });
+    } catch (err) {
+      console.error(err);
+      return res.status(502).json({
+        error: err instanceof Error ? err.message : "oracle update failed",
+      });
+    }
+  });
+
+  return app;
+}
+
+export const app = createApp();

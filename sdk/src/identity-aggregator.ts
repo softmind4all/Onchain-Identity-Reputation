@@ -1,43 +1,56 @@
-import { Address } from "@stellar/stellar-sdk";
-import { SorobanClientBase } from "./client-base";
-import type { IdentityProfile, StellarIdentityConfig } from "./types";
+import { SorobanContractClient } from "./client";
+import { toIdentityProfile } from "./convert";
+import type { SignerLike } from "./signer";
+import type {
+  IdentityProfile,
+  StellarIdentityConfig,
+  TransactionResult,
+} from "./types";
 
 /**
  * High-level client for the identity-aggregator contract.
  * This is the primary entry point for most dApp integrations.
+ *
+ * ## Usage
+ * ```ts
+ * const client = new IdentityAggregatorClient(config);
+ * const profile = await client.profile("G...");
+ * console.log(profile.reputationScore);
+ * ```
  */
-export class IdentityAggregatorClient extends SorobanClientBase {
+export class IdentityAggregatorClient extends SorobanContractClient {
   constructor(config: StellarIdentityConfig) {
     super(config, config.contracts.identityAggregator);
   }
 
-  /**
-   * Returns the full aggregated identity profile for `subject`.
-   */
-  async profile(subject: string): Promise<IdentityProfile> {
-    const raw = await this.simulateRead<{
-      subject: string;
-      has_soulbound: boolean;
-      reputation_score: number;
-      credential_count: number;
-    }>("profile", [new Address(subject).toScVal()], subject);
-
-    return {
-      subject: raw.subject,
-      hasSoulbound: Boolean(raw.has_soulbound),
-      reputationScore: Number(raw.reputation_score),
-      credentialCount: Number(raw.credential_count),
-    };
+  async initialize(
+    signer: SignerLike,
+    admin: string,
+    soulboundContract: string,
+    credentialContract: string,
+    reputationContract: string
+  ): Promise<TransactionResult> {
+    return this.submit(
+      "initialize",
+      [
+        this.addressArg(admin),
+        this.addressArg(soulboundContract),
+        this.addressArg(credentialContract),
+        this.addressArg(reputationContract),
+      ],
+      signer
+    );
   }
 
-  /**
-   * Quick check: does this address hold a soulbound token?
-   */
-  async hasToken(subject: string): Promise<boolean> {
-    return this.simulateRead<boolean>(
-      "has_token",
-      [new Address(subject).toScVal()],
-      subject
+  /** Returns the full aggregated identity profile for `subject`. */
+  async profile(subject: string): Promise<IdentityProfile> {
+    return toIdentityProfile(
+      await this.simulate<unknown>("profile", [this.addressArg(subject)])
     );
+  }
+
+  /** Quick check: does this address hold a soulbound token? */
+  async hasToken(subject: string): Promise<boolean> {
+    return this.simulate<boolean>("has_token", [this.addressArg(subject)]);
   }
 }

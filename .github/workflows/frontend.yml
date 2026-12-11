@@ -4,10 +4,14 @@ on:
   push:
     paths:
       - "app/**"
+      - "sdk/**"
       - ".github/workflows/frontend.yml"
   pull_request:
     paths:
       - "app/**"
+      - "sdk/**"
+      - ".github/workflows/frontend.yml"
+  workflow_dispatch:
 
 jobs:
   test:
@@ -16,17 +20,30 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
-          node-version: "20"
+          node-version: "22"
           cache: "npm"
           cache-dependency-path: app/package-lock.json
 
+      - name: Build local SDK
+        working-directory: sdk
+        run: |
+          npm ci
+          npm run build
+
       - run: npm ci
 
-      - run: npm test
+      - name: Tests with coverage thresholds
+        run: npm run test:coverage
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Browser E2E
+        run: npm run test:e2e
 
       - name: Build
         run: npm run build

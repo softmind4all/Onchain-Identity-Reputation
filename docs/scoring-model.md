@@ -1,0 +1,251 @@
+# Reputation Scoring Model
+
+**Date:** 2026-12-07
+**Scope:** the formula in `contracts/reputation-score`, the signal pipeline in
+`backend/src/signals.js`, and the oracle/quorum design.
+
+This document (a) verifies that the documented formula matches the code, (b)
+records how gameable each signal is today, and (c) proposes a defensible model
+that separates what is *implemented*, what is *tested*, and what is only a
+*proposal*.
+
+---
+
+## 1. What the contract actually computes
+
+`contracts/reputation-score/src/lib.rs`:
+
+```text
+W_TX_VOLUME   = 250   (25%)
+W_CREDENTIALS = 300   (30%)
+W_GOV_VOTES   = 150   (15%)
+W_ACCOUNT_AGE = 150   (15%)
+W_DEFI        = 150   (15%)
+                  sum 1000
+
+each submitted signal is clamped:  v = min(v, 100)
+weighted = Σ (signal × weight)        (max 100 × 1000 = 100 000)
+score    = min(weighted / 100, 1000)  (integer division, truncates)
+```
+
+Both boundaries hold: all-zero signals → 0; all-100 signals → 1000. There is no
+overflow: the largest intermediate is `100 × 1000 = 100 000`, far below
+`u32::MAX`. `cargo test` covers `0`, `1000`, the credential-only `300`, clamping
+of `10 000` inputs, and the even/odd median cases.
+
+### Resolving the documented ambiguity
+
+The README and module doc use three different units. They are consistent once
+read together:
+
+- A **raw** metric (transactions, days, credentials) is normalized by the
+  backend to a **0–100 signal**.
+- The contract multiplies that signal by a **basis-point weight** (sum 1000) and
+  divides by 100, producing the **0–1000 score**.
+
+So "25%" is a weight, "0–100" is the normalized input, and "0–1000" is the
+output. The one place the docs were ambiguous is that the contract's signal
+parameter is itself called `tx_volume`; it is not a transaction count, it is
+already the normalized 0–100 value. `sdk/src/types.ts` uses `SignalInput` to
+make this explicit for integrators.
+
+---
+
+## 2. Quorum and median verification
+
+`aggregate()` reads the current authorized oracle set, collects each oracle's
+**latest** submission for the subject, and takes the per-signal median.
+
+Verified by test:
+
+| Property | Test |
+|---|---|
+| Each oracle stored independently | `duplicate_submission_replaces_and_counts_once` |
+| Duplicate submit replaces, does not add a vote | same |
+| Odd count → middle value | `quorum_uses_median_not_average_or_single_oracle` |
+| Even count → mean of two middle values | `even_number_of_oracles_uses_mean_of_two_middle_values` |
+| Below quorum → score 0 | `quorum_requires_minimum_submissions` |
+| Removing an oracle deletes all its submissions | `removing_oracle_drops_every_submission_it_made` |
+| Re-adding an oracle does not restore old data | `readding_an_oracle_does_not_restore_old_submissions` |
+| Quorum raise/lower in both directions | `quorum_changes_control_when_a_score_exists` |
+| Two colluding oracles cannot move a 5-oracle median | `two_colluding_oracles_cannot_move_a_five_oracle_median` |
+| Outlier cannot drag a 3-oracle median | `quorum_uses_median_not_average_or_single_oracle` |
+
+### Can two oracle addresses be controlled by one operator?
+
+**Yes, and the live deployment demonstrates it.**
+`TESTNET_DEPLOYMENT_EVIDENCE.md` records two oracles,
+`GB3OAG…MQINDY` (the admin account) and `GDOAP6DZ…WLLEK`, both operated by this
+project. `require_auth` only proves control of a key, not independent
+ownership. With `min_oracles = 2` and both addresses under one operator, the
+"2-of-2 median" is a single-operator score with extra steps.
+
+The code cannot detect collusion. Decentralization is an **operational**
+property: independent operators, independent key custody, and a published
+provenance record are required before the word is justified.
+
+---
+
+## 3. How gameable is each signal today?
+
+The backend (`backend/src/signals.js`) computes:
+
+| Signal | Source | Cap | Cheap manipulation |
+|---|---|---|---|
+| `tx_volume` | `transactions.length` | 500 | Send 500 self-payments (dust + base fee). Reaches max for a few XLM. |
+| `credential_count` | on-chain active count | 100 | Requires 100 distinct credential types from whitelisted issuers; costly but issuer-dependent. Credential spam is bounded by the issuer allow-list, not by the subject. |
+| `governance_votes` | `manage_data` ops whose name starts `gov`/`vote` | 100 | **Trivial.** 100 `manage_data` ops with `gov:1` reach max. The proxy is not a governance index. |
+| `account_age_days` | first transaction `created_at` | 730 | Cannot be backdated, but aged accounts can be bought/reused; sock-puppet accounts are cheap to age. |
+| `defi_interactions` | `invoke_host_function`, offers, LP deposits | 200 | **Trivial.** A loop of cheap contract invocations reaches max. |
+
+Score impact of the cheapest full max: `tx 250 + gov 150 + defi 150 = 550`
+(55% of the score) for a self-dealing account with no credentials and no real
+usage. Account age adds up to 150 over two years. That is the core problem: the
+majority of the weight is purchased with self-generated activity.
+
+`GET /signals/:address` exposes exactly these values, so an attacker can
+measure progress toward the maximum in real time.
+
+---
+
+## 4. Proposed defensible model
+
+The goal is not to make reputation ungameable — it is to make the **cost** of a
+fake unit of reputation exceed its value, and to make the model explainable.
+
+### 4.1 Principles
+
+1. **Cost-weighted, not count-weighted.** Weight activity by the economic value
+   moved or the fee paid, not by the number of operations. One 1 000 XLM
+   payment should count more than 1 000 dust payments.
+2. **Diminishing returns.** Use a saturating curve (for example
+   `100 × (1 − e^(−x/k))`) so the first units of activity matter most and
+   grinding returns almost nothing near the cap.
+3. **Independent evidence required.** A signal only counts if it is attested by
+   an actor with something at stake (a whitelisted issuer, a contract that
+   holds value), not by the subject's own repeated calls.
+4. **Decay.** Every submission carries `updated_at`; a score older than a
+   policy window should be treated as stale rather than authoritative.
+5. **Separate "proof of personhood" from "proof of activity".** A sybil can
+   manufacture activity; it cannot manufacture a unique-human attestation
+   without a real external check.
+6. **Publish the score decomposition.** The subject and any verifier should see
+   which factors contributed, so an unexplained number is never trusted.
+
+### 4.2 A concrete candidate formula
+
+Keep the 0–1000 output and the five-factor shape, but change what the inputs
+mean:
+
+| Factor | Weight | Input | Anti-gaming control |
+|---|---|---|---|
+| Credential trust | 300 | Σ issuer trust weight of **active, unexpired** credentials, saturating | Issuer allow-list; credential type allow-list; expiry required for high-trust types |
+| Value-weighted activity | 250 | Saturating function of XLM value moved over a trailing window, excluding self-transfers | Self-transfer exclusion; value weighting; trailing window |
+| Account age & continuity | 150 | Age since first tx × activity continuity, saturating at 2 years | Requires non-trivial activity in the window; cannot be bought cheaply |
+| Governance participation | 150 | Votes recorded by a **canonical** governance source (contract event or allow-listed governance contract) | Remove the `manage_data` prefix heuristic |
+| DeFi depth | 150 | Distinct allow-listed protocols with value at risk, saturating | Distinctness + value; cheap repeated invocations do not count |
+
+Additional rules:
+
+- **Freshness:** `score()` should return 0 (or a `stale` flag) when the newest
+  submission is older than `max_signal_age`. This needs a contract entry point
+  (`set_max_signal_age`) and an `aggregate` check; it is **not implemented**.
+- **Revocation propagation:** a credential revocation should invalidate the
+  credential component immediately. Today it does not; an oracle must resubmit.
+- **Dispute window:** a subject (or any watcher) can flag a submission during a
+  short window before it influences the score. Requires on-chain state and is
+  **not implemented**.
+- **Per-oracle stake/provenance:** oracles publish an operator identity and,
+  ideally, post a bond that is slashed for provably bad submissions. Requires
+  token economics; **not implemented**.
+
+### 4.3 What stays out of the contract
+
+Value-weighted activity needs Horizon data the contract cannot see. The backend
+oracle must compute it and the contract can only clamp it. This means the
+**oracle remains the trust boundary**; the model above reduces gaming surface,
+it does not remove the oracle trust assumption.
+
+---
+
+## 5. Honest limitations
+
+- The score is **not sybil-resistant** on its own. It measures activity and
+  attestations, not unique humanity.
+- The median resists a minority of bad oracles, not a majority. With one
+  operator holding both live oracles, the median is not a control at all.
+- Integer truncation biases low; a max score requires every signal at 100.
+- Account age and credential count are the only factors not directly grindable
+  by the subject, and both are proxy measures.
+- No dispute window or slashing exists; those remain proposals in section 4.2.
+- Staleness exclusion is implemented (section 7); it treats old data as absent,
+  which is not the same as economically decaying a score.
+- The backend normalization caps (500 tx, 200 DeFi, 100 governance, 730 days)
+  are product choices and can be tuned by whoever runs the oracle; they are not
+  enshrined on chain.
+
+---
+
+## 6. Status
+
+| Item | State |
+|---|---|
+| Weighted formula, clamping, [0,1000] bounds | Implemented and tested |
+| Per-oracle storage, duplicate prevention, median (odd/even) | Implemented and tested |
+| Quorum minimum, oracle removal cleanup | Implemented and tested |
+| Independent oracle operation | **Not achieved**; both live oracles are project-run |
+| Stale-signal expiry | **Implemented in source (v2)**; see section 7 |
+| Score refresh after credential revocation | **Not implemented** |
+| Dispute window / oracle slashing | **Not implemented** |
+| Canonical governance signal | **Not implemented** (heuristic proxy) |
+| Cost-weighted activity | **Not implemented** (count-based today) |
+
+---
+
+## 7. Scoring v2 in source (stale-signal expiry)
+
+The contract source now implements the freshness half of the proposal. This is
+**source only**: the preserved live `reputation-score` bytecode does not have it
+until a redeploy is approved.
+
+### Behaviour
+
+- `max_signal_age` is an admin-set number of seconds. Default: **604800**
+  (7 days). `0` disables expiry.
+- A submission counts while `now <= updated_at + max_signal_age`. At exactly the
+  boundary it still counts; one second later it does not.
+- `aggregate()` skips stale submissions before computing the median, so
+  `score()`, `signals()`, and `submission_count()` all operate on fresh data
+  only. A stale oracle cannot hold the median up, even with a high value.
+- If fewer than `min_oracles` fresh submissions remain, `score()` returns 0.
+- Stale entries are not deleted; they are ignored, so a later re-submission by
+  the same oracle replaces the record as before.
+- `version()` returns `2`.
+
+### New entry points
+
+| Function | Auth | Purpose |
+|---|---|---|
+| `set_max_signal_age(seconds)` | admin | Set the freshness window; emits `setmaxage`. |
+| `max_signal_age()` | none | Read the window in seconds. |
+| `version()` | none | ABI version (`2`). |
+
+SDK: `ReputationScoreClient.version()`, `.maxSignalAge()`,
+`.setMaxSignalAge(signer, seconds)`.
+
+### Tests added
+
+| Test | What it proves |
+|---|---|
+| `version_is_two_and_default_max_age_is_one_week` | ABI version and default window |
+| `stale_submissions_expire_and_recover_on_resubmit` | Boundary freshness, zero score when stale, recovery |
+| `median_ignores_stale_oracles_only` | A stale high oracle drops out of the median |
+| `zero_max_signal_age_disables_expiry` | Explicit opt-out works |
+| `unauthorized_max_signal_age_change_is_rejected` | Config is admin-only |
+
+### What v2 still does not do
+
+It does not recompute the score when a credential is revoked (the reputation
+contract has no registry reference), does not decay a value economically, and
+does not add a dispute window. Those need a cross-contract call or new state and
+are deliberately out of scope here.

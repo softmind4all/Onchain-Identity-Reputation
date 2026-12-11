@@ -1,108 +1,116 @@
 /**
- * Soroban transaction submission helper for Oracle and Issuer endpoints.
+ * Soroban write/read bridge for the oracle service.
+ *
+ * Reads simulation through the SDK. Writes are signed with the configured
+ * oracle/admin keypair and confirmed before returning.
  */
 
+import { Keypair } from "@stellar/stellar-sdk";
 import {
-  Address,
-  BASE_FEE,
-  Contract,
-  Keypair,
-  SorobanRpc,
-  TransactionBuilder,
-  nativeToScVal,
-} from "@stellar/stellar-sdk";
+  CredentialRegistryClient,
+  KeypairSigner,
+  ReputationScoreClient,
+} from "@stellar-identity/sdk";
 
-const RPC_URL = process.env.SOROBAN_RPC_URL ?? "https://soroban-testnet.stellar.org";
-const NETWORK_PASSPHRASE =
-  process.env.NETWORK_PASSPHRASE ?? "Test SDF Network ; September 2015";
-
-const MAX_POLL_ATTEMPTS = 15;
-const POLL_INTERVAL_MS = 2000;
-
-async function submitContractCall(contractId, method, args, signerSecret) {
-  const server = new SorobanRpc.Server(RPC_URL);
-  const keypair = Keypair.fromSecret(signerSecret);
-  const sourceAccount = await server.getAccount(keypair.publicKey());
-  const contract = new Contract(contractId);
-
-  const tx = new TransactionBuilder(sourceAccount, {
-    fee: BASE_FEE,
-    networkPassphrase: NETWORK_PASSPHRASE,
-  })
-    .addOperation(contract.call(method, ...args))
-    .setTimeout(30)
-    .build();
-
-  const simulated = await server.simulateTransaction(tx);
-  if (SorobanRpc.Api.isSimulationError(simulated)) {
-    throw new Error(`Simulation failed: ${simulated.error}`);
+function rpcConfig(contracts, sourceAccount) {
+  const rpcUrl =
+    process.env.SOROBAN_RPC_URL ?? "https://soroban-testnet.stellar.org";
+  if (!sourceAccount) {
+    throw new Error(
+      "STELLAR_SOURCE_ACCOUNT or ORACLE_SECRET is required"
+    );
   }
-
-  const assembled = SorobanRpc.assembleTransaction(tx, simulated).build();
-  assembled.sign(keypair);
-
-  const sent = await server.sendTransaction(assembled);
-  if (sent.status === "ERROR") {
-    throw new Error(`Transaction rejected: ${JSON.stringify(sent.errorResult)}`);
-  }
-
-  for (let i = 0; i < MAX_POLL_ATTEMPTS; i++) {
-    const status = await server.getTransaction(sent.hash);
-    if (status.status === SorobanRpc.Api.GetTransactionStatus.SUCCESS) {
-      return { hash: sent.hash, status: "SUCCESS" };
-    }
-    if (status.status === SorobanRpc.Api.GetTransactionStatus.FAILED) {
-      throw new Error(`Transaction failed on-chain: ${sent.hash}`);
-    }
-    await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
-  }
-
-  throw new Error(`Transaction confirmation timed out: ${sent.hash}`);
+  return {
+    rpcUrl,
+    networkPassphrase:
+      process.env.NETWORK_PASSPHRASE ??
+      "Test SDF Network ; September 2015",
+    sourceAccount,
+    contracts: {
+      soulboundToken: process.env.SOULBOUND_CONTRACT ?? "",
+      credentialRegistry: process.env.CREDENTIAL_CONTRACT ?? "",
+      reputationScore: process.env.REPUTATION_CONTRACT ?? "",
+      identityAggregator: process.env.AGGREGATOR_CONTRACT ?? "",
+    },
+  };
 }
 
-export async function submitSignalsOnChain(subject, signals) {
-  const contractId = process.env.REPUTATION_CONTRACT_ID;
-  const oracleSecret = process.env.ORACLE_SECRET_KEY;
-  if (!contractId || !oracleSecret) {
-    throw new Error("REPUTATION_CONTRACT_ID and ORACLE_SECRET_KEY must be configured");
-  }
+function oracleKeypair() {
+  const secret = process.env.ORACLE_SECRET;
+  if (!secret) throw new Error("ORACLE_SECRET is not configured");
+  return Keypair.fromSecret(secret);
+}
 
-  const oraclePub = Keypair.fromSecret(oracleSecret).publicKey();
-  return submitContractCall(
-    contractId,
-    "submit_signals",
-    [
-      new Address(oraclePub).toScVal(),
-      new Address(subject).toScVal(),
-      nativeToScVal(signals.txVolume, { type: "u32" }),
-      nativeToScVal(signals.credentialCount, { type: "u32" }),
-      nativeToScVal(signals.governanceVotes, { type: "u32" }),
-      nativeToScVal(signals.accountAgeDays, { type: "u32" }),
-      nativeToScVal(signals.defiInteractions, { type: "u32" }),
-    ],
-    oracleSecret
+function adminKeypair() {
+  const secret = process.env.ADMIN_SECRET;
+  if (!secret) throw new Error("ADMIN_SECRET is not configured");
+  return Keypair.fromSecret(secret);
+}
+
+function readSourceAccount() {
+  const secret = process.env.ORACLE_SECRET;
+  if (secret) return Keypair.fromSecret(secret).publicKey();
+  return process.env.STELLAR_SOURCE_ACCOUNT ?? null;
+}
+
+/**
+ * Read the on-chain credential count. Returns 0 when the registry is not
+ * configured; throws when configured but unreachable so a bad signal is not
+ * silently reported as zero.
+ */
+export async function readCredentialCount(address) {
+  const contract = process.env.CREDENTIAL_CONTRACT;
+  if (!contract) return 0;
+  const client = new CredentialRegistryClient(
+    rpcConfig({}, readSourceAccount())
+  );
+  return client.credentialCount(address);
+}
+
+/** Submit reputation signals as the configured oracle. */
+export async function submitSignals(address, signals) {
+  const contract = process.env.REPUTATION_CONTRACT;
+  if (!contract) throw new Error("REPUTATION_CONTRACT is not configured");
+  const keypair = oracleKeypair();
+  const client = new ReputationScoreClient(
+    rpcConfig({}, keypair.publicKey())
+  );
+  return client.submitSignals(
+    new KeypairSigner(keypair),
+    keypair.publicKey(),
+    address,
+    signals
   );
 }
 
-export async function issueCredentialOnChain(subject, credentialType, contentHashHex, expiresAt = 0n) {
-  const contractId = process.env.CREDENTIAL_CONTRACT_ID;
-  const issuerSecret = process.env.ISSUER_SECRET_KEY;
-  if (!contractId || !issuerSecret) {
-    throw new Error("CREDENTIAL_CONTRACT_ID and ISSUER_SECRET_KEY must be configured");
-  }
-
-  const issuerPub = Keypair.fromSecret(issuerSecret).publicKey();
-  const hashBytes = Buffer.from(contentHashHex, "hex");
-  return submitContractCall(
-    contractId,
-    "issue",
-    [
-      new Address(issuerPub).toScVal(),
-      new Address(subject).toScVal(),
-      nativeToScVal(credentialType, { type: "string" }),
-      nativeToScVal(hashBytes, { type: "bytes" }),
-      nativeToScVal(BigInt(expiresAt), { type: "u64" }),
-    ],
-    issuerSecret
+export async function addIssuer(issuer) {
+  const keypair = adminKeypair();
+  const client = new CredentialRegistryClient(
+    rpcConfig({}, keypair.publicKey())
   );
+  return client.addIssuer(new KeypairSigner(keypair), issuer);
+}
+
+export async function removeIssuer(issuer) {
+  const keypair = adminKeypair();
+  const client = new CredentialRegistryClient(
+    rpcConfig({}, keypair.publicKey())
+  );
+  return client.removeIssuer(new KeypairSigner(keypair), issuer);
+}
+
+export async function addOracle(oracle) {
+  const keypair = adminKeypair();
+  const client = new ReputationScoreClient(
+    rpcConfig({}, keypair.publicKey())
+  );
+  return client.addOracle(new KeypairSigner(keypair), oracle);
+}
+
+export async function removeOracle(oracle) {
+  const keypair = adminKeypair();
+  const client = new ReputationScoreClient(
+    rpcConfig({}, keypair.publicKey())
+  );
+  return client.removeOracle(new KeypairSigner(keypair), oracle);
 }

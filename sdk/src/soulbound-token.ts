@@ -1,85 +1,70 @@
-import { Address, nativeToScVal } from "@stellar/stellar-sdk";
-import { SorobanClientBase, type TransactionSigner } from "./client-base";
-import type { TokenData, StellarIdentityConfig } from "./types";
+import { SorobanContractClient } from "./client";
+import { toTokenData } from "./convert";
+import type { SignerLike } from "./signer";
+import type {
+  StellarIdentityConfig,
+  TokenData,
+  TransactionResult,
+} from "./types";
 
 /**
  * Client for the soulbound-token Soroban contract.
+ *
+ * ## Usage
+ * ```ts
+ * const client = new SoulboundTokenClient(config);
+ * const token = await client.get("G...");
+ * ```
  */
-export class SoulboundTokenClient extends SorobanClientBase {
+export class SoulboundTokenClient extends SorobanContractClient {
   constructor(config: StellarIdentityConfig) {
     super(config, config.contracts.soulboundToken);
   }
 
-  /**
-   * Returns token metadata for `owner`, or null if no token exists.
-   */
-  async get(owner: string): Promise<TokenData | null> {
-    try {
-      const raw = await this.simulateRead<{ uri: string; issued_at: bigint | number }>(
-        "get",
-        [new Address(owner).toScVal()],
-        owner
-      );
-      return {
-        uri: raw.uri,
-        issuedAt: BigInt(raw.issued_at),
-      };
-    } catch (err) {
-      if (err instanceof Error && /NotFound|Error\(Contract, #3\)/i.test(err.message)) {
-        return null;
-      }
-      throw err;
-    }
+  /** Initialize the contract with an admin. Deploy and initialize atomically. */
+  async initialize(
+    signer: SignerLike,
+    admin: string
+  ): Promise<TransactionResult> {
+    return this.submit("initialize", [this.addressArg(admin)], signer);
   }
 
-  /**
-   * Returns true if `owner` holds a soulbound token.
-   */
-  async hasToken(owner: string): Promise<boolean> {
-    return this.simulateRead<boolean>(
-      "has_token",
-      [new Address(owner).toScVal()],
-      owner
+  /** Returns token metadata for `owner`, or null if no token exists. */
+  async get(owner: string): Promise<TokenData | null> {
+    if (!(await this.has(owner))) return null;
+    return toTokenData(
+      await this.simulate<unknown>("get", [this.addressArg(owner)])
     );
   }
 
-  /**
-   * Returns true if the token is locked (always true for soulbound tokens).
-   */
+  /** Non-panicking existence check. */
+  async has(owner: string): Promise<boolean> {
+    return this.simulate<boolean>("has", [this.addressArg(owner)]);
+  }
+
+  /** Returns true — soulbound tokens are always locked. */
   async locked(): Promise<boolean> {
-    return this.simulateRead<boolean>("locked", []);
+    return this.simulate<boolean>("locked");
   }
 
-  /**
-   * Mint a soulbound token. Requires admin signer.
-   */
-  async mint(signer: TransactionSigner, recipient: string, uri: string): Promise<string> {
-    return this.submitWrite(signer, "mint", [
-      new Address(recipient).toScVal(),
-      nativeToScVal(uri, { type: "string" }),
-    ]);
+  /** Mint a soulbound token. Requires the admin signer. */
+  async mint(
+    signer: SignerLike,
+    recipient: string,
+    uri: string
+  ): Promise<TransactionResult> {
+    return this.submit(
+      "mint",
+      [this.addressArg(recipient), this.stringArg(uri)],
+      signer
+    );
   }
 
-  /**
-   * Revoke a soulbound token. Requires admin signer.
-   */
-  async revoke(signer: TransactionSigner, owner: string): Promise<string> {
-    return this.submitWrite(signer, "revoke", [new Address(owner).toScVal()]);
-  }
-
-  /**
-   * Return the current admin address.
-   */
-  async admin(): Promise<string> {
-    return this.simulateRead<string>("admin", []);
-  }
-
-  /**
-   * Extend persistent TTL for a soulbound token entry.
-   */
-  async extendTokenTtl(signer: TransactionSigner, owner: string): Promise<string> {
-    return this.submitWrite(signer, "extend_token_ttl", [
-      new Address(owner).toScVal(),
-    ]);
+  /** Revoke a token. Requires the admin signer. */
+  async revoke(
+    signer: SignerLike,
+    owner: string
+  ): Promise<TransactionResult> {
+    return this.submit("revoke", [this.addressArg(owner)], signer);
   }
 }

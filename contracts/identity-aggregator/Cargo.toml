@@ -6,9 +6,15 @@ edition = "2021"
 [lib]
 crate-type = ["cdylib"]
 
+[features]
+testutils = ["soroban-sdk/testutils"]
+
 [dependencies]
 soroban-sdk = { workspace = true }
-shared = { workspace = true }
 
 [dev-dependencies]
 soroban-sdk = { workspace = true, features = ["testutils"] }
+# Sibling contracts are deployed by the integration test only.
+soulbound-token = { path = "../soulbound-token", features = ["testutils"] }
+credential-registry = { path = "../credential-registry", features = ["testutils"] }
+reputation-score = { path = "../reputation-score", features = ["testutils"] }

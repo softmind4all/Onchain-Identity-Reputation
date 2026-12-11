@@ -2,7 +2,54 @@
 
 A decentralized identity and reputation protocol built on [Stellar](https://stellar.org) using [Soroban](https://developers.stellar.org/docs/build/smart-contracts) smart contracts.
 
-Soulbound tokens, verifiable credentials, and on-chain history combine to form a portable, privacy-respecting identity layer for the Stellar ecosystem.
+Soulbound tokens, verifiable credentials, and on-chain reputation combine into a portable identity layer for the Stellar ecosystem.
+
+## The problem
+
+A Stellar account is pseudonymous. It carries no portable proof that its holder
+passed KYC, contributed to a project, or behaves in good faith. Every dApp that
+needs such a signal today builds its own allow-list, its own credential format,
+and its own reputation heuristic — none of which travel with the user. This
+project provides a shared, composable layer: one soulbound identity anchor,
+issuer-whitelisted credentials, and an oracle-fed reputation score that any
+Stellar application can read through a single aggregator query. It is a
+**Testnet prototype**, not a production identity provider; see
+[`PRODUCTION_READINESS.md`](PRODUCTION_READINESS.md).
+
+---
+
+## Status
+
+| Layer | State |
+|---|---|
+| Soroban contracts | Implemented, 73 tests passing, clippy/fmt clean, reproducible WASM manifest (timelock included) |
+| TypeScript SDK | Implemented: simulation, signing, submission, confirmation, typed parsing, salted credential commitments; browser entry point without keypair code; ESLint clean, 30 unit tests |
+| Oracle backend | Implemented: paginated Horizon pipeline, 5 signals, API-key-gated writes (constant-time compare), shared-store rate limiting, idempotent submissions, JSON audit log; 52 tests |
+| Next.js frontend | Next.js 16.5.0 / React 19, production build passes; nonce CSP + network guard; 25 unit tests + Playwright browser smoke test |
+| Testnet | Deployed and exercised end to end |
+| Dependencies | Runtime tree (`npm audit --omit=dev`): **0 vulnerabilities**. Dev-only: moderate `glob` via Jest 29, no non-breaking fix; `--audit-level=high` gate passes. Two documented host-only Rust advisories. |
+| Open-source acceptance | **Conditionally Ready** for review/contribution — [`OPEN_SOURCE_ACCEPTANCE_REPORT.md`](OPEN_SOURCE_ACCEPTANCE_REPORT.md) |
+| Independent audit | **Not performed** |
+| Mainnet | **Not deployed** |
+
+### Documentation
+
+| Document | Purpose |
+|---|---|
+| [`TESTNET_DEPLOYMENT_EVIDENCE.md`](TESTNET_DEPLOYMENT_EVIDENCE.md) | Contract IDs, WASM hashes, and transaction evidence |
+| [`SECURITY_REVIEW.md`](SECURITY_REVIEW.md) | Threat model, findings, dependency audit, residual risks |
+| [`TESTING.md`](TESTING.md) | How to run every suite and what the results mean |
+| [`OPEN_SOURCE_ACCEPTANCE_REPORT.md`](OPEN_SOURCE_ACCEPTANCE_REPORT.md) | Acceptance verdict, gap audit, feature-to-evidence matrix |
+| [`CHANGELOG.md`](CHANGELOG.md) | Released and unreleased changes |
+| [`docs/roadmap.md`](docs/roadmap.md) | Shipped, next, and externally blocked work |
+| [`docs/release-process.md`](docs/release-process.md) | Versioning, tagging and deployment separation |
+| [`docs/benchmarks.md`](docs/benchmarks.md) | Reproducible WASM hashes and gas/HTTP baselines |
+| [`SECURITY.md`](SECURITY.md) | Supported versions, private vulnerability reporting, scope |
+| [`PRODUCTION_READINESS.md`](PRODUCTION_READINESS.md) | Go/no-go assessment and blocking items |
+| [`docs/audit.md`](docs/audit.md) | Original engineering audit |
+| [`docs/architecture.md`](docs/architecture.md) | Architecture and data flow |
+| [`docs/scoring-model.md`](docs/scoring-model.md) | Verified formula, per-signal gameability, proposed model |
+| [`docs/privacy-threat-model.md`](docs/privacy-threat-model.md) | Privacy threats, linkability, selective disclosure |
 
 ---
 
@@ -11,21 +58,47 @@ Soulbound tokens, verifiable credentials, and on-chain history combine to form a
 | Layer | Contract | Purpose |
 |---|---|---|
 | Identity anchor | `soulbound-token` | Non-transferable token bound to one address |
-| Credentials | `credential-registry` | Issue & verify W3C-style credentials on-chain |
-| Reputation | `reputation-score` | Weighted score [0–1000] from 5 on-chain signals |
-| Aggregation | `identity-aggregator` | Single query returns full identity profile |
+| Credentials | `credential-registry` | Issue, verify, and revoke W3C-style credentials |
+| Reputation | `reputation-score` | Weighted score [0–1000] from 5 oracle signals |
+| Aggregation | `identity-aggregator` | One query returns token status + credentials + score |
+| Governance | `timelock-controller` | Delays and queues admin calls; intended admin of the above |
+
+### Identity → reputation workflow
+
+1. Admin mints a soulbound token to a subject.
+2. A whitelisted issuer issues a typed credential (32-byte content hash).
+3. A whitelisted oracle submits five normalized signals.
+4. The aggregator cross-calls all three contracts and returns a profile.
+5. Issuer/admin can revoke a credential; admin can revoke a token.
 
 ---
 
-## Inspiration & Prior Art
+## Live Testnet Deployment
 
-This protocol draws from three proven approaches in other ecosystems:
+| Contract | Contract ID |
+|---|---|
+| soulbound-token | `CAO5TYTYR7YXLAZWEXDP2NXVHEU3QJYSPC26T7LLEMDNMUP5DAFSQPRY` |
+| credential-registry | `CD6THEE2K3D7ZTALPWV64YQW7CGEYR5XI5GQVUWCGWHTJWX4YRN7PJ7V` |
+| reputation-score (v3, quorum) | `CCBXVRYST7U3Z6PIAHHXGE5JNV5MGZV5BW7LYLM4CR4QJGPRHIHCJGT2` |
+| identity-aggregator | `CCSPV66AF56L6HLZI5QZ6Z2GBFDXNJXYQXKB55GTKYZUB7LLA4S574DE` |
+| timelock-controller | **not deployed** — see [`docs/timelock-controller.md`](docs/timelock-controller.md) |
 
-- **Gitcoin Passport** (Ethereum) — aggregating attestations ("stamps") from multiple sources into a single Sybil-resistance score. We adopt the same multi-source credential model.
-- **Nomis Protocol** (multi-chain) — computing a numeric reputation score from 50+ on-chain metrics. We adapt this into a 5-signal weighted model suited to Stellar's data model.
-- **Privado ID / Polygon ID** — ZK-based verifiable credentials with selective disclosure. Our credential registry is designed to support a ZK proof hook in a future iteration.
+The current quorum deployment produced:
 
-None of these exist on Stellar. This project brings the pattern natively to Soroban.
+```json
+{
+  "hasSoulbound": false,
+  "reputationScore": 637,
+  "credentialCount": 0
+}
+```
+
+That is the median of two oracle submissions: tx volume 90, credentials 100,
+governance 0, account age 50, DeFi 25. The original single-oracle lifecycle
+produced 662/1 before revocation; see the deployment evidence for both runs.
+
+Scores are oracle-fed and are not recomputed automatically on credential
+revocation. The oracle must submit updated signals.
 
 ---
 
@@ -33,15 +106,16 @@ None of these exist on Stellar. This project brings the pattern natively to Soro
 
 ```
 contracts/
-  soulbound-token/        Non-transferable identity token (Rust/Soroban)
-  credential-registry/    Verifiable credential issuance & verification
-  reputation-score/       Oracle-fed scoring engine
-  identity-aggregator/    Unified profile API
-  shared/                 Shared error codes and constants
-
+  soulbound-token/        Non-transferable identity token
+  credential-registry/    Credential issuance, verification, revocation
+  reputation-score/       Oracle-fed weighted scoring
+  identity-aggregator/    Cross-contract profile query
+  timelock-controller/    Delayed admin execution (not deployed)
+  shared/                 Reserved shared constants (currently unused)
 sdk/                      TypeScript SDK (@stellar-identity/sdk)
+backend/                  Oracle REST service
 app/                      Next.js reference frontend
-docs/                     Architecture and contributor guides
+docs/                     Architecture, audit, Testnet evidence
 ```
 
 ---
@@ -50,73 +124,274 @@ docs/                     Architecture and contributor guides
 
 ### Prerequisites
 
+- Node.js **20.9+** (Next.js 16 requirement) and npm; `.nvmrc` pins 22 for CI parity
+- Rust 1.100.1 — `rust-toolchain.toml` pins the exact release and installs `rustfmt`, `clippy` and the wasm targets automatically
+- Stellar CLI 30.x (needed for `stellar contract build` and deployment)
+
 ```bash
-rustup target add wasm32-unknown-unknown
-cargo install --locked stellar-cli
+# rust-toolchain.toml handles the components and targets; these are equivalent
+rustup target add wasm32-unknown-unknown wasm32v1-none
+rustup component add rustfmt clippy
+cargo install --locked stellar-cli   # or download a release
 ```
 
-### Build & test contracts
+One command runs the whole local gate:
 
 ```bash
+make install   # npm ci in sdk/, backend/, app/
+make verify    # contracts + SDK + backend + frontend, as CI runs them
+make evidence  # read-only re-check of the recorded Testnet contracts
+make admin     # read-only admin signer/threshold posture
+make wasm-check # rebuild and compare against the published WASM manifest
+make bench     # contract gas + backend load baselines
+```
+
+### Contracts
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
 stellar contract build
-cargo test
 ```
 
-### Run the frontend
+### SDK
 
 ```bash
-cd app
-cp .env.example .env.local
-npm install
+cd sdk
+npm ci
+npm run lint
+npm run build
+npm test
+```
+
+### Backend
+
+```bash
+cd sdk && npm ci && npm run build && cd ../backend
+npm ci
+npm test
+npm start            # listens on :3001
+```
+
+### Frontend
+
+```bash
+cd sdk && npm ci && npm run build && cd ../app
+cp .env.example .env.local          # fill in deployed contract IDs
+npm ci
+npm test
 npm run dev
 ```
 
 ---
 
+## SDK
+
+```ts
+import {
+  IdentityAggregatorClient,
+  KeypairSigner,
+} from "@stellar-identity/sdk";
+
+const config = {
+  rpcUrl: "https://soroban-testnet.stellar.org",
+  networkPassphrase: "Test SDF Network ; September 2015",
+  sourceAccount: "G...", // used for read-only simulations
+  contracts: {
+    soulboundToken: "C...",
+    credentialRegistry: "C...",
+    reputationScore: "C...",
+    identityAggregator: "C...",
+  },
+};
+
+const aggregator = new IdentityAggregatorClient(config);
+const profile = await aggregator.profile("G...");
+```
+
+Writes take a signer: `KeypairSigner` for services, or the frontend's
+`FreighterSigner` adapter. The SDK simulates, prepares, signs, submits, and
+polls until confirmed; it throws on simulation, submission, or ledger failure.
+
+Browsers should import the wallet-safe entry point:
+
+```ts
+import { IdentityAggregatorClient } from "@stellar-identity/sdk/browser";
+```
+
+`/browser` exports the clients, converters, and types but not `KeypairSigner`,
+so keypair-signing code stays out of the browser bundle. The root entry point
+remains the Node entry for services and scripts.
+
+Issue credentials with a **salted, domain-separated commitment** rather than a
+bare `SHA-256(document)`, so a predictable document cannot be confirmed by
+hashing candidates on chain:
+
+```ts
+import { buildCredentialCommitment } from "@stellar-identity/sdk";
+
+const { commitment, salt } = await buildCredentialCommitment({
+  issuer, subject, credentialType, expiresAt,
+  document: canonicalDocumentBytes, // keep `salt` with the off-chain document
+});
+await credentials.issue(signer, issuer, subject, credentialType, commitment, expiresAt);
+```
+
+See [`docs/privacy-threat-model.md`](docs/privacy-threat-model.md) for the
+exact `oir.v1` preimage and why the salt must never go on chain.
+
+The Testnet integration test is skipped unless `STELLAR_IDENTITY_E2E=1`:
+
+```bash
+cd sdk
+STELLAR_IDENTITY_E2E=1 \
+E2E_INITIALIZE=0 \
+STELLAR_ADMIN_SECRET=... \
+SOULBOUND_CONTRACT=... \
+CREDENTIAL_CONTRACT=... \
+REPUTATION_CONTRACT=... \
+AGGREGATOR_CONTRACT=... \
+npm test -- --runInBand src/__tests__/testnet.integration.test.ts
+```
+
+---
+
+## Backend API
+
+| Method | Path | Auth |
+|---|---|---|
+| GET | `/health` | none |
+| GET | `/signals/:address` | none |
+| POST | `/signals/:address` | `x-api-key: $ORACLE_API_KEY` |
+| POST | `/issuers` | `x-api-key: $ADMIN_API_KEY` |
+| DELETE | `/issuers/:address` | `x-api-key: $ADMIN_API_KEY` |
+| POST | `/oracles` | `x-api-key: $ADMIN_API_KEY` |
+| DELETE | `/oracles/:address` | `x-api-key: $ADMIN_API_KEY` |
+
+Oracle submission signs with `ORACLE_SECRET`; issuer/oracle management signs
+with `ADMIN_SECRET`. Never put either secret in the frontend.
+
+`POST /signals/:address` accepts an optional **`Idempotency-Key`** header. A
+completed request is replayed for `IDEMPOTENCY_TTL_MS` (default 5 minutes) with
+`Idempotent-Replayed: true`; the same key while in flight returns **409**; a 5xx
+is not cached so it can be retried. Requests without the header behave as
+before. The store is in-process, so a multi-replica deployment needs a shared
+store.
+
+Each submission emits one JSON audit line on stdout (`oracle.submission.accepted`
+/ `.failed` / `.rejected`, plus `idempotency.*`). Records carry a timestamp,
+`x-request-id` (or a generated UUID), address, transaction hash/ledger, duration
+and error message. No API key, secret, or signed XDR is logged.
+
+Every route except `/health` is rate limited per client IP with a fixed window:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `RATE_LIMIT_WINDOW_MS` | `60000` | Window length in milliseconds |
+| `RATE_LIMIT_MAX` | `120` | Requests per window per client |
+| `RATE_LIMIT_STORE` | `memory` | `memory` (per process) or `redis` (shared) |
+| `REDIS_URL` | — | Required when `RATE_LIMIT_STORE=redis` |
+| `TRUST_PROXY` | `false` | Trusted proxies: hop count, `loopback`, or CIDR list |
+
+Over-quota requests return **HTTP 429** with `Retry-After`. Run more than one
+replica with `RATE_LIMIT_STORE=redis` so they share one budget; startup fails if
+Redis is unreachable rather than silently enforcing per-instance quotas.
+`TRUST_PROXY` is off by default, so `X-Forwarded-For` cannot be spoofed to evade
+the limiter. Set it to the exact hops you operate (for example
+`TRUST_PROXY=loopback` or `TRUST_PROXY=10.0.0.0/8,172.16.0.0/12`). See
+[`SECURITY_REVIEW.md`](SECURITY_REVIEW.md).
+
+Other backend variables: `HORIZON_URL`, `HORIZON_TIMEOUT_MS`, `HORIZON_RETRIES`,
+`SOROBAN_RPC_URL`, `NETWORK_PASSPHRASE`, `STELLAR_SOURCE_ACCOUNT`, and the four
+contract ID variables (`SOULBOUND_CONTRACT`, `CREDENTIAL_CONTRACT`,
+`REPUTATION_CONTRACT`, `AGGREGATOR_CONTRACT`).
+
+---
+
 ## Scoring Model
 
-Reputation scores are computed from five normalized signals (each 0–100):
+Five normalized signals, each [0, 100]:
 
-| Signal | Weight |
-|---|---|
-| Credential count | 30% |
-| Transaction volume | 25% |
-| Account age | 15% |
-| Governance votes | 15% |
-| DeFi interactions | 15% |
+| Signal | Weight | Backend normalization cap |
+|---|---|---|
+| Credential count | 30% | 100 credentials |
+| Transaction volume | 25% | 500 transactions |
+| Account age | 15% | 730 days |
+| Governance votes | 15% | 100 vote operations (proxy) |
+| DeFi interactions | 15% | 200 DeFi operations |
 
-Final score = Σ(signal × weight) / 100 → **range [0, 1000]**
+```text
+score = min(Σ(signal × weight) / 100, 1000)
+```
+
+Signals are clamped on-chain. Governance is a documented `manage_data` prefix
+proxy, not a canonical governance index.
+
+Scoring v2 (source) adds **signal-age expiry**: a submission older than
+`max_signal_age` (default 7 days, admin-settable) is ignored by the median, so a
+score cannot stay authoritative on stale oracle data. `score`, `signals`, and
+`submission_count` all use fresh submissions only. See
+[`docs/scoring-model.md`](docs/scoring-model.md) §7.
+
+---
+
+## Security Model
+
+- Admin/oracle/issuer actions require Soroban authorization.
+- `initialize` requires admin auth; deploy and initialize atomically.
+- Soulbound tokens cannot be transferred; `transfer` always reverts.
+- Credentials require whitelisted issuers, 32-byte content hashes, and a future
+  expiry (or zero for no expiry). Self-issued credentials are rejected.
+- An active credential can only be replaced by its original issuer; an expired
+  one may be replaced by any whitelisted issuer so the type is never blocked.
+- TTL is bumped on state access; the SDK reports restore-required states.
+- Oracle signals are clamped; once quorum is enabled, the score is the median
+  across oracles, so one oracle cannot set the score alone. This only helps if
+  the oracle keys are independently operated: the current live quorum is two
+  keys run by this project, one of which is the admin.
+- Admin and configuration changes emit events; the backend compares API keys in
+  constant time.
+
+Known residual risks are listed in [`SECURITY_REVIEW.md`](SECURITY_REVIEW.md),
+[`docs/audit.md`](docs/audit.md) and [`PRODUCTION_READINESS.md`](PRODUCTION_READINESS.md).
+The project has **not** had an independent security audit and is **not**
+Mainnet-ready. See [`docs/scoring-model.md`](docs/scoring-model.md) for why the
+current signals are gameable and [`docs/privacy-threat-model.md`](docs/privacy-threat-model.md)
+for what the ledger leaks.
 
 ---
 
 ## Roadmap
 
-- [x] Contract scaffolding with skeleton code and tests
-- [x] Hardened contracts with TTL management, admin rotation, and issuer/oracle revocation
-- [x] Cross-contract calls in `identity-aggregator`
-- [x] Oracle & issuer service (`backend/`: Horizon API + `POST /signals/:address`)
-- [x] TypeScript SDK (`@stellar-identity/sdk`: simulation, signing, submission, polling)
-- [x] Next.js frontend with Freighter wallet connection
-- [x] Testnet deployment & end-to-end verification (see [docs/testnet-deployment.md](docs/testnet-deployment.md))
+- [x] Contract implementation with authorization, TTL, and tests
+- [x] SDK simulation, signing, submission, and confirmation
+- [x] Oracle service with Horizon pipeline and authenticated writes
+- [x] Freighter frontend with profile, issuance, and verification
+- [x] Testnet deployment and end-to-end workflow
+- [ ] Independent security audit
+- [x] Multi-oracle quorum/median
+- [x] Multisig admin runbook and scripts
+- [x] Backend rate limiting with 429 tests
+- [x] Dependency audit and Next.js 16 / React 19 upgrade
+- [x] Live admin migration tooling: staged 2-of-3 with a timelock window
+- [x] `cargo audit` and `npm audit --audit-level=high` CI gates
+- [x] Browser-only SDK entry point
+- [ ] Apply the multisig migration to the live Testnet admin (verified still single-key on 2026-12-07)
+- [ ] Replace project-run oracles with independently operated ones
+- [ ] Move from count-based to cost-weighted, decaying signals
+- [ ] Salt and domain-separate credential commitments
 - [ ] ZK proof hook for private credential disclosure
-- [ ] Independent third-party security audit + multi-sig admin setup
-- [ ] Mainnet launch
+- [ ] Mainnet deployment (only after the above)
 
 ---
 
-## Documentation & Audit Reports
+## Contributing
 
-- [docs/architecture.md](docs/architecture.md) — Protocol architecture and scoring model
-- [TESTNET_DEPLOYMENT_EVIDENCE.md](TESTNET_DEPLOYMENT_EVIDENCE.md) — Live Testnet contract IDs, WASM hashes, and E2E tx hashes
-- [SECURITY_REVIEW.md](SECURITY_REVIEW.md) — Internal engineering security review
-- [docs/DEPENDENCY_SECURITY_REVIEW.md](docs/DEPENDENCY_SECURITY_REVIEW.md) — Detailed `npm audit` and dependency compatibility review
-- [TESTING.md](TESTING.md) — Automated test suite and Testnet verification matrix
-- [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) — Mainnet blockers and readiness assessment
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for contributor guidelines.
-
----
+See [CONTRIBUTING.md](CONTRIBUTING.md), [TESTING.md](TESTING.md),
+[docs/architecture.md](docs/architecture.md), and
+[SECURITY_REVIEW.md](SECURITY_REVIEW.md).
 
 ## License
 
-MIT
+MIT — see [LICENSE](LICENSE).
