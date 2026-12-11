@@ -9,13 +9,13 @@ describe("createProtocolReader", () => {
     const reader = createProtocolReader({
       SOROBAN_RPC_URL: "https://rpc.example",
       NETWORK_PASSPHRASE: "Test",
-      REPUTATION_CONTRACT: "CCBXVRYST7U3Z6PIAHHXGE5JNV5MGZV5BW7LYLM4CR4QJGPRHIHCJGT2",
+      REPUTATION_CONTRACT: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4",
       STELLAR_SOURCE_ACCOUNT: SOURCE,
     });
     const metadata = reader.metadata();
     expect(metadata.network.rpcUrl).toBe("https://rpc.example");
     expect(metadata.contracts.reputationScore).toBe(
-      "CCBXVRYST7U3Z6PIAHHXGE5JNV5MGZV5BW7LYLM4CR4QJGPRHIHCJGT2"
+      "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4"
     );
     expect(metadata.contracts.credentialRegistry).toBe("");
     expect(metadata.scoreVersion).toBe(3);
@@ -36,7 +36,7 @@ describe("createProtocolReader", () => {
 
   test("requires a source account for reads", async () => {
     const reader = createProtocolReader({
-      CREDENTIAL_CONTRACT: "CCBXVRYST7U3Z6PIAHHXGE5JNV5MGZV5BW7LYLM4CR4QJGPRHIHCJGT2",
+      CREDENTIAL_CONTRACT: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4",
     });
     await expect(reader.credentialCount(SOURCE)).rejects.toThrow(
       /read source account is required/
