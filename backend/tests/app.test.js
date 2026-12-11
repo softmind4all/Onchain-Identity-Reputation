@@ -20,7 +20,7 @@ jest.unstable_mockModule("../src/soroban.js", () => ({
 process.env.ORACLE_API_KEY = "oracle-test-key";
 process.env.ADMIN_API_KEY = "admin-test-key";
 
-const { app } = await import("../src/app.js");
+const { app, createApp } = await import("../src/app.js");
 const horizon = await import("../src/horizon.js");
 const soroban = await import("../src/soroban.js");
 
@@ -43,6 +43,16 @@ describe("GET /health", () => {
     expect(res.body.status).toBe("ok");
     expect(res.body.oracleSubmission).toBe(false);
     expect(res.body.issuerManagement).toBe(false);
+    expect(res.body.idempotencyStore).toBe("memory");
+  });
+
+  it("reports the configured shared idempotency store", async () => {
+    const shared = createApp({
+      audit: () => {},
+      idempotencyStoreKind: "redis",
+    });
+    const res = await request(shared).get("/health");
+    expect(res.body.idempotencyStore).toBe("redis");
   });
 });
 
@@ -75,11 +85,14 @@ describe("GET /signals/:address", () => {
     const res = await request(app).get(`/signals/${VALID_ADDRESS}`);
     expect(res.status).toBe(200);
     expect(res.body.address).toBe(VALID_ADDRESS);
-    expect(res.body.signals.txVolume).toBe(10); // 50/500
-    expect(res.body.signals.credentialCount).toBe(3);
-    expect(res.body.signals.governanceVotes).toBe(1);
-    expect(res.body.signals.defiInteractions).toBe(1); // 2/200
+    // Cost-weighted v3: empty transactions carry no value or fees.
+    expect(res.body.signals.txVolume).toBe(0);
+    expect(res.body.signals.credentialCount).toBe(13); // 3 / (3 + 20)
+    expect(res.body.signals.governanceVotes).toBe(9); // 1 / (1 + 10)
+    expect(res.body.signals.defiInteractions).toBe(5); // 1 / (1 + 20)
     expect(res.body.signals.accountAgeDays).toBeGreaterThan(0);
+    expect(res.body.breakdown.txVolume.formula).toContain("100 * x");
+    expect(res.body.diagnostics.transactionsScored).toBe(50);
     expect(soroban.readCredentialCount).toHaveBeenCalledWith(
       VALID_ADDRESS
     );
@@ -141,22 +154,67 @@ describe("POST /signals/:address", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.transactionHash).toBe("abc123");
-    expect(res.body.signals.txVolume).toBe(10);
+    expect(res.body.signals.txVolume).toBe(0);
+    expect(res.body.breakdown).toBeDefined();
     expect(soroban.submitSignals).toHaveBeenCalledTimes(1);
+    // Only the five numeric signals are signed into the contract call.
+    expect(Object.keys(soroban.submitSignals.mock.calls[0][1]).sort()).toEqual([
+      "accountAgeDays",
+      "credentialCount",
+      "defiInteractions",
+      "governanceVotes",
+      "txVolume",
+    ]);
   });
 
-  it("reports a submission failure as 502", async () => {
+  it("reports a submission failure as 502 and raises an alert", async () => {
     horizon.fetchAccount.mockResolvedValue({
       last_modified_time: daysAgo(100),
     });
     horizon.fetchTransactions.mockResolvedValue([]);
     horizon.fetchOperations.mockResolvedValue([]);
     soroban.submitSignals.mockRejectedValue(new Error("tx failed"));
+    const alert = jest.fn();
+    const alertedApp = createApp({ audit: () => {}, alert });
 
-    const res = await request(app)
+    const res = await request(alertedApp)
       .post(`/signals/${VALID_ADDRESS}`)
       .set("x-api-key", "oracle-test-key");
     expect(res.status).toBe(502);
+
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(alert).toHaveBeenCalledWith(
+      "oracle_submission_failed",
+      expect.objectContaining({ severity: "critical" })
+    );
+  });
+});
+
+describe("API key rotation", () => {
+  afterEach(() => {
+    delete process.env.ORACLE_API_KEY_PREVIOUS;
+  });
+
+  it("accepts the previous key during a rotation window", async () => {
+    process.env.ORACLE_API_KEY_PREVIOUS = "oracle-old-key";
+    horizon.fetchAccount.mockResolvedValue({ last_modified_time: daysAgo(1) });
+    horizon.fetchTransactions.mockResolvedValue([]);
+    horizon.fetchOperations.mockResolvedValue([]);
+    soroban.submitSignals.mockResolvedValue({ hash: "rotated", ledger: 1 });
+
+    const res = await request(app)
+      .post(`/signals/${VALID_ADDRESS}`)
+      .set("x-api-key", "oracle-old-key");
+    expect(res.status).toBe(200);
+    expect(res.body.transactionHash).toBe("rotated");
+  });
+
+  it("still rejects a key that matches neither value", async () => {
+    process.env.ORACLE_API_KEY_PREVIOUS = "oracle-old-key";
+    const res = await request(app)
+      .post(`/signals/${VALID_ADDRESS}`)
+      .set("x-api-key", "oracle-wrong-key");
+    expect(res.status).toBe(401);
   });
 });
 

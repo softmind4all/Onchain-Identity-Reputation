@@ -17,8 +17,10 @@
  * - no header: no behaviour change
  *
  * The default store is process-local. A multi-replica deployment needs a shared
- * store (the same constraint as the rate limiter); this module exposes the
- * store interface so one can be supplied.
+ * store (the same constraint as the rate limiter); this module exposes an
+ * async store interface (`get`, `claimPending`, `setDone`, `clear`) so one can
+ * be supplied. `claimPending` must be atomic across replicas (`SET NX PX` in
+ * Redis), otherwise two concurrent retries can both execute the handler.
  */
 
 const CLEANUP_INTERVAL_MS = 60_000;
@@ -60,6 +62,16 @@ export class MemoryIdempotencyStore {
       state: "pending",
       expiresAt: this.now() + this.ttlMs,
     });
+  }
+
+  /**
+   * Atomically reserve a key as pending. Returns false when another request
+   * (including one in another replica with a shared store) already holds it.
+   */
+  claimPending(key) {
+    if (this.get(key)) return false;
+    this.setPending(key);
+    return true;
   }
 
   setDone(key, result) {
@@ -136,7 +148,7 @@ export function createIdempotency({
 
     // Scope includes method and path so one key cannot replay across endpoints.
     const scope = `${req.method} ${req.baseUrl ?? ""}${req.path} ${key}`;
-    const existing = resolvedStore.get(scope);
+    const existing = await resolvedStore.get(scope);
 
     if (existing?.state === "pending") {
       onEvent("conflict", { key });
@@ -150,22 +162,41 @@ export function createIdempotency({
       onEvent("replayed", { key, status: existing.status });
       res.set("Idempotent-Replayed", "true");
       res.status(existing.status).json(existing.body);
-      return existing.result;
+      return existing.result ?? { status: existing.status, body: existing.body };
     }
 
-    resolvedStore.setPending(scope);
+    // Reserve the key before doing any work. A store whose claim is atomic
+    // across replicas prevents two retries from both submitting on chain.
+    const claimed = resolvedStore.claimPending
+      ? await resolvedStore.claimPending(scope)
+      : (resolvedStore.setPending(scope), true);
+    if (!claimed) {
+      const latest = await resolvedStore.get(scope);
+      if (latest?.state === "done") {
+        onEvent("replayed", { key, status: latest.status });
+        res.set("Idempotent-Replayed", "true");
+        res.status(latest.status).json(latest.body);
+        return { status: latest.status, body: latest.body };
+      }
+      onEvent("conflict", { key });
+      res.status(409).json({
+        error: "a request with this idempotency key is already in progress",
+      });
+      return undefined;
+    }
+
     try {
       const result = await handler();
       if (result && result.status < 500) {
-        resolvedStore.setDone(scope, result);
+        await resolvedStore.setDone(scope, result);
       } else {
         // Let a transient 5xx be retried with the same key.
-        resolvedStore.clear(scope);
+        await resolvedStore.clear(scope);
       }
       send(res, result);
       return result;
     } catch (err) {
-      resolvedStore.clear(scope);
+      await resolvedStore.clear(scope);
       throw err;
     }
   }

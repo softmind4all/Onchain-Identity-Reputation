@@ -18,6 +18,12 @@ redeploy**. A roadmap item is not a claim that it exists.
   no-extension wallet path, with a fail-fast wallet adapter.
 - Deterministic WASM builds with a published hash manifest, enforced in CI.
 - Seeded property tests for score bounds and quorum behavior.
+- Backend scoring v3: cost-weighted saturating curves, distinctness-based
+  governance/DeFi inputs, self-transfer/duplicate/failed-tx exclusion, burst
+  penalties, age continuity and an explainable per-request breakdown.
+- Backend operability: Prometheus `/metrics` and constant-time API-key rotation
+  via `*_PREVIOUS`.
+- Frontend salted-commitment generation, with the salt kept off chain.
 - Contract gas and backend load baselines (`docs/benchmarks.md`).
 
 ## Next (engineering, no external dependency)
