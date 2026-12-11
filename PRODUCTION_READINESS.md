@@ -21,9 +21,9 @@ preserved as deployed.
 
 | Area | State | Gate to production |
 |---|---|---|
-| Contracts | Implemented; **73** tests (3 ignored); clippy/fmt clean; WASM builds including timelock | Independent audit, upgrade/migration plan |
+| Contracts | Implemented; **87** tests (3 ignored); clippy/fmt clean; WASM builds including timelock | Independent audit, upgrade/migration plan |
 | SDK | Implemented; 30 tests; lint/build clean; browser entry without keypair code; salted commitments; dedicated `./commitment` subpath | Published package review |
-| Oracle backend | Implemented; **65** tests; shared-store rate limiting + `TRUST_PROXY`; authenticated, constant-time key checks with rotation window; idempotent submissions; JSON audit log; Prometheus `/metrics` | Run Redis, alerts, secret manager |
+| Oracle backend | Implemented; **80** tests; shared-store rate limiting, idempotency + `TRUST_PROXY`; authenticated, constant-time key checks with rotation window; alert webhook hooks; JSON audit log; Prometheus `/metrics` | Run Redis, configure alert receiver, secret manager |
 | Frontend | Implemented; **31** tests; nonce CSP; Testnet/Mainnet guard; salted-commitment generation; production build passes | Role-aware UI, real-extension E2E |
 | Reputation model | Formula verified; median/quorum tested; backend v3 cost-weights value, deduplicates venues/keys and penalizes bursts | **Canonical governance signal and economic decay still missing**; the oracle remains the trust boundary. See `docs/scoring-model.md` §8 |
 | Privacy | Salted, domain-separated commitments implemented in the SDK and surfaced in the issuance UI | Public-policy review; see `docs/privacy-threat-model.md` |
@@ -39,12 +39,12 @@ preserved as deployed.
 ## 2. What is verified
 
 - **Contracts:** `cargo fmt --check`, `cargo clippy -- -D warnings`, and
-  `cargo test --workspace` (**73** tests, 3 ignored gas benchmarks) pass;
+  `cargo test --workspace` (**87** tests, 3 ignored gas benchmarks) pass;
   optimized `wasm32v1-none` builds succeed for all five contracts, including
   the timelock controller.
 - **SDK:** TypeScript build, ESLint, and 30 unit tests pass; the Testnet
   integration test is gated and skippable.
-- **Backend:** 65 tests pass, covering scoring v3 (cost weighting,
+- **Backend:** 80 tests pass, covering scoring v3 (cost weighting,
   distinctness, self-transfer/duplicate/burst controls), quota enforcement,
   HTTP 429, window reset, a shared store across app instances,
   whitelist/invalid `TRUST_PROXY` values, constant-time API-key rotation, and
@@ -99,11 +99,13 @@ preserved as deployed.
 
 ### P1 — required for a production service
 
-5. **Backend operability:** run Redis for the shared rate limit store and
+5. **Backend operability:** run Redis for the shared rate limit and
+   idempotency stores (`RATE_LIMIT_STORE=redis`, `IDEMPOTENCY_STORE=redis`) and
    configure `TRUST_PROXY`; wire the Prometheus `/metrics` endpoint into
    alerting and adopt a secret manager with rotation (in-app `*_PREVIOUS` key
-   rotation is implemented). Idempotency keys and a structured JSON audit log
-   are implemented.
+   rotation is implemented). Alert webhook hooks, idempotency keys and a
+   structured JSON audit log are implemented; receiver and on-call routing are
+   operational work, not code.
 6. **Frontend hardening:** role-aware UI and browser E2E coverage. The nonce
    CSP, explicit Testnet/Mainnet guard, and browser-only SDK entry point are
    in place.
@@ -150,10 +152,11 @@ preserved as deployed.
 
 ## 5. Deployment topology notes
 
-- The backend can run as a single instance with the in-memory limiter, or as
-  multiple instances with `RATE_LIMIT_STORE=redis` so they share one budget.
-  Startup fails if Redis is unreachable rather than silently using per-instance
-  quotas.
+- The backend can run as a single instance with in-memory stores, or as
+  multiple instances with `RATE_LIMIT_STORE=redis` and
+  `IDEMPOTENCY_STORE=redis` so replicas share one budget and one idempotency
+  reservation. Startup fails if Redis is unreachable rather than silently using
+  per-instance state.
 - If placed behind a reverse proxy, set `TRUST_PROXY` to the exact hop count or
   CIDRs you operate; it defaults to trusting nothing so `X-Forwarded-For`
   cannot be spoofed. Setting `TRUST_PROXY=true` trusts every hop and is not
