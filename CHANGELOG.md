@@ -10,6 +10,17 @@ release does not imply a redeploy.
 
 ### Added
 
+- Versioned read-only protocol API under `/v1`: identity profiles, credential
+  status (valid/expired/absent), issuer authorization, reputation with a
+  weight-based explanation, dispute status, oracle registry with provenance,
+  and deployment metadata. Stable error codes; legacy routes unchanged
+  ([`docs/api.md`](docs/api.md), 20 tests).
+- `examples/identity-verifier`: a standalone verifier app that imports only the
+  built `@stellar-identity/sdk` package, with 10 tests including a check of the
+  published client surface. Add `Examples` CI workflow.
+- `docs/ECOSYSTEM_COVERAGE_AUDIT.md`, `docs/END_TO_END_VERIFICATION.md` and
+  `docs/DEVELOPER_INTEGRATION_GUIDE.md` tracking requirement status, acceptance
+  gates and external integration.
 - Automated TTL keeper (`backend/src/ttl-keeper.js`, CLI `npm run keeper` from
   `backend/`): validates an operator-supplied subject/credential index and
   performs harmless reads against every configured contract with bounded

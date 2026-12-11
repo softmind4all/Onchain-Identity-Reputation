@@ -53,6 +53,10 @@ Stellar application can read through a single aggregator query. It is a
 | [`docs/oracle-operators.md`](docs/oracle-operators.md) | Independent oracle model, provenance and quorum failure modes |
 | [`docs/incident-response.md`](docs/incident-response.md) | Alert severities, key compromise, Redis outage and recovery |
 | [`docs/ttl-keeper.md`](docs/ttl-keeper.md) | TTL policy, keeper usage (`npm run keeper`) and manual restore procedure |
+| [`docs/api.md`](docs/api.md) | Versioned read API, error codes and response shapes |
+| [`docs/DEVELOPER_INTEGRATION_GUIDE.md`](docs/DEVELOPER_INTEGRATION_GUIDE.md) | Integrate identity, credentials and reputation from an external app |
+| [`docs/ECOSYSTEM_COVERAGE_AUDIT.md`](docs/ECOSYSTEM_COVERAGE_AUDIT.md) | Requirement-by-requirement status of the ecosystem program |
+| [`docs/END_TO_END_VERIFICATION.md`](docs/END_TO_END_VERIFICATION.md) | Acceptance-gate evidence and remaining blockers |
 
 ---
 

@@ -394,6 +394,12 @@ Changes in this pass:
 - New operational documents: [`docs/oracle-operators.md`](docs/oracle-operators.md),
   [`docs/incident-response.md`](docs/incident-response.md) and
   [`docs/ttl-keeper.md`](docs/ttl-keeper.md).
+- A read-only `/v1` protocol API (`backend/src/protocol-api.js`) exposes
+  identity, credential status, reputation, dispute and oracle state. It cannot
+  write, only simulates reads, validates addresses, bounds pagination and is
+  covered by the process-wide rate limiter. It is unauthenticated because the
+  underlying contract state is public; the residual risk is address
+  enumeration, so run the shared Redis limiter and do not add PII to responses.
 - A read-based TTL keeper (`backend/src/ttl-keeper.js`, CLI `npm run keeper`)
   touches every indexed subject and credential so entries do not archive. Unit
   tested; not yet run against a live network, and it needs an operator-maintained
