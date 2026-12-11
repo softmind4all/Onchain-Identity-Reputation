@@ -15,6 +15,7 @@ import {
   type Signals,
   type TransactionResult,
 } from "@stellar-identity/sdk/browser";
+import { buildSaltedCommitmentHex } from "@/lib/commitment";
 import { getNetworkConfig, getSdkConfig } from "@/lib/config";
 import { walletMatchesNetwork, type NetworkConfig } from "@/lib/network";
 import {
@@ -61,6 +62,8 @@ export function IdentityDashboard() {
   const [credentialType, setCredentialType] = useState("KYC");
   const [contentHash, setContentHash] = useState("");
   const [expiryDays, setExpiryDays] = useState(0);
+  const [documentText, setDocumentText] = useState("");
+  const [saltHex, setSaltHex] = useState<string | null>(null);
   const [verification, setVerification] = useState<boolean | null>(
     null
   );
@@ -179,6 +182,42 @@ export function IdentityDashboard() {
         expiresAt
       )
     );
+  }
+
+  async function handleGenerateCommitment() {
+    if (!wallet) return;
+    if (!documentText.trim()) {
+      setTx({
+        status: "error",
+        label: "Generate commitment",
+        error: "provide the canonical off-chain document first",
+      });
+      return;
+    }
+    try {
+      const expiresAt =
+        expiryDays > 0
+          ? BigInt(
+              Math.floor(Date.now() / 1000) + expiryDays * 86_400
+            )
+          : 0n;
+      const commitment = await buildSaltedCommitmentHex({
+        issuer: wallet.address,
+        subject: subject.trim(),
+        credentialType: credentialType.trim(),
+        expiresAt,
+        document: documentText,
+      });
+      setContentHash(commitment.commitmentHex);
+      setSaltHex(commitment.saltHex);
+      setTx({ status: "idle" });
+    } catch (err) {
+      setTx({
+        status: "error",
+        label: "Generate commitment",
+        error: formatError(err),
+      });
+    }
   }
 
   async function handleVerify(e: React.FormEvent) {
@@ -393,12 +432,34 @@ export function IdentityDashboard() {
                 />
               </label>
               <label>
+                Off-chain document (canonical JSON)
+                <textarea
+                  style={{ ...inputStyle, minHeight: 72 }}
+                  value={documentText}
+                  onChange={(e) => setDocumentText(e.target.value)}
+                  placeholder='{"name":"Ada","country":"GB"}'
+                />
+              </label>
+              <button
+                type="button"
+                onClick={handleGenerateCommitment}
+                style={{ marginBottom: 12 }}
+              >
+                Generate salted commitment
+              </button>
+              {saltHex && (
+                <p role="note" style={{ fontSize: 13 }}>
+                  Salt (store with the off-chain document; never submit it on
+                  chain): <code>{saltHex}</code>
+                </p>
+              )}
+              <label>
                 Content hash (64 hex characters)
                 <input
                   style={inputStyle}
                   value={contentHash}
                   onChange={(e) => setContentHash(e.target.value)}
-                  placeholder="SHA-256 of the off-chain credential"
+                  placeholder="Salted commitment or SHA-256"
                   required
                 />
               </label>

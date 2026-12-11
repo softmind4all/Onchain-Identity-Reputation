@@ -10,6 +10,19 @@ release does not imply a redeploy.
 
 ### Added
 
+- Backend scoring v3: cost-weighted signal normalization with saturating
+  curves, self-transfer/failed/duplicate exclusion, distinct governance-key and
+  DeFi-venue counting, burst and duplicate-ratio penalties, age continuity, and
+  a per-request breakdown/diagnostics payload. The five on-chain signal values
+  and the contract ABI are unchanged.
+- `GET /metrics` Prometheus endpoint with bounded route labels, request counters
+  and latency histograms; no addresses, keys or bodies are recorded.
+- API-key rotation window via `ORACLE_API_KEY_PREVIOUS` /
+  `ADMIN_API_KEY_PREVIOUS`, compared in constant time.
+- SDK `./commitment` subpath so browsers and tests can build salted commitments
+  without importing the contract clients or the Stellar SDK.
+- Frontend salted-commitment generation with the salt surfaced for off-chain
+  storage.
 - Cross-contract conformance test pinning the revocation semantics: credential
   state changes immediately, while the oracle-fed score changes on the next
   submission.
@@ -34,6 +47,9 @@ release does not imply a redeploy.
 
 - Clarified that `reputation-score::version()` is an ABI version, not a
   deployment label; deployed bytecode must be identified by wasm hash.
+- Backend signal normalization no longer counts raw transactions, repeated
+  governance writes or repeated contract invocations; see
+  `docs/scoring-model.md` section 8 for the new inputs and residual limits.
 
 ## [0.1.0] - 2026-12-07
 

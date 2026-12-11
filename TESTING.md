@@ -67,8 +67,8 @@ Test breakdown:
 | Crate | Tests |
 |---|---|
 | `credential-registry` | 12 |
-| `identity-aggregator` | 8 |
-| `reputation-score` | 25 |
+| `identity-aggregator` | 9 |
+| `reputation-score` | 27 |
 | `soulbound-token` | 11 |
 | `timelock-controller` | 14 |
 
@@ -125,15 +125,16 @@ npm ci
 npm test
 ```
 
-Latest result: **52 passed**, 0 failed, across 7 suites:
+Latest result: **65 passed**, 0 failed, across 8 suites:
 
 | Suite | Coverage |
 |---|---|
-| `tests/app.test.js` | Health, signals, auth, issuer/oracle management, error paths, key comparison |
+| `tests/app.test.js` | Health, signals + breakdown, auth, key rotation, issuer/oracle management, error paths, constant-time comparison |
 | `tests/rate-limit.test.js` | Quota enforcement, HTTP 429, headers, window reset, per-client isolation, shared store across instances, trusted-proxy behavior, `/health` exemption |
 | `tests/rate-limit-store.test.js` | Memory store windows, Redis store keys/expiry, `TRUST_PROXY` parsing |
 | `tests/horizon.test.js` | Horizon pagination/retry behavior |
-| `tests/signals.test.js` | Signal normalization and the five-signal model |
+| `tests/signals.test.js` | Cost-weighted scoring, saturating curves, self-transfer/duplicate/failed-tx exclusion, burst penalties, distinctness, age continuity, randomized invariants |
+| `tests/metrics.test.js` | Prometheus counter/histogram rendering, label escaping, bounded route labels, `/metrics` |
 | `tests/idempotency.test.js` | Replay, in-flight 409, 5xx retry, TTL expiry, invalid key |
 | `tests/audit-log.test.js` | JSON record shape, sink failures, accepted/failed/rejected/replayed events |
 
@@ -174,11 +175,13 @@ npm run build
 
 | Check | Result |
 |---|---|
-| `npm test` | **25 passed**, 5 suites |
+| `npm test` | **31 passed**, 6 suites |
 | `npm run build` | Pass (Next.js 16.5.0, Turbopack) |
 
 The suite covers the shared components plus the network guard
-(`__tests__/network.test.ts`) and the CSP builder (`__tests__/csp.test.ts`).
+(`__tests__/network.test.ts`), the CSP builder (`__tests__/csp.test.ts`) and
+the salted-commitment helper used by the issuance form
+(`__tests__/commitment.test.ts`).
 `next build` also type-checks `src/proxy.ts`, which emits the CSP and nonce.
 
 `next.config.js` sets `turbopack.root` to the repository root so Turbopack can
@@ -262,8 +265,8 @@ libraries; CI installs them with `npx playwright install --with-deps chromium`.
 |---|---|
 | Contracts | 73 tests; fmt, clippy, reproducible 5-contract wasm manifest, `cargo audit` all pass |
 | SDK | clean `npm ci`; build, lint, 30 tests pass (1 Testnet test skipped) |
-| Backend | clean `npm ci`; 52 tests pass |
-| Frontend | clean `npm ci`; 25 tests pass; Playwright browser smoke test passes; Next 16 production build passes |
+| Backend | clean `npm ci`; 65 tests pass (scoring v3, metrics, key rotation) |
+| Frontend | clean `npm ci`; 31 tests pass; Playwright browser smoke test passes; Next 16 production build passes |
 | CI | Contracts/SDK/Backend/Frontend workflows green on `fb1341f` |
 | Security workflow | did not run on `fb1341f` (lockfile-only trigger); last green `bc72c58` |
 | Testnet | deployment IDs and 3 deploy transactions re-checked read-only; E2E not re-run |

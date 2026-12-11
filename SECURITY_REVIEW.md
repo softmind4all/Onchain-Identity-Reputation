@@ -184,8 +184,18 @@ app instances, Redis key/expiry behavior, and the `/health` exemption.
   store is process-local; a multi-replica deployment needs a shared store.
 - Submissions and idempotency outcomes emit one JSON audit line on stdout
   (`oracle.submission.accepted`/`.failed`/`.rejected`, `idempotency.*`) with no
-  secrets or signed XDR. There is still no metrics endpoint or alerting.
-- Secrets live in process environment; no secret manager or rotation.
+  secrets or signed XDR.
+- `GET /metrics` exposes Prometheus counters and latency histograms. Labels are
+  route patterns (unmatched paths collapse to `unmatched`), status codes and
+  methods only; labels are escaped and no addresses, keys, bodies or signed XDR
+  are emitted. The endpoint is unauthenticated like `/health`; restrict it at
+  the proxy if deployment topology is sensitive. Alerting is not configured.
+- API keys can be rotated with a `*_PREVIOUS` value accepted during the window;
+  both values are compared in constant time. Secrets still live in process
+  environment; no secret manager, and rotation requires a restart/redeploy.
+- Backend scoring v3 removes trivial grinding (raw counts, repeated governance
+  writes, repeated invocations) and penalizes bursts/duplicates; the oracle
+  remains the trust boundary and can submit any clampable value.
 - The governance signal is a `manage_data` prefix heuristic, not a canonical
   governance index.
 - `GET /signals/:address` is unauthenticated by design and can be used for
