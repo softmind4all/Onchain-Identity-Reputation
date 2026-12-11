@@ -7,9 +7,11 @@ All contracts bump instance and persistent TTL on access:
 | `TTL_THRESHOLD` | 100 ledgers | Extend when fewer than ~8 minutes remain |
 | `TTL_EXTEND_TO` | 100,000 ledgers | Extend to ~5.8 days |
 
-The policy is compiled into the contracts and is not admin-tunable. There is
-**no automated keeper in this repository**; this document defines the required
-procedure and the minimum acceptable implementation.
+The policy is compiled into the contracts and is not admin-tunable. An
+automated keeper is implemented at `backend/src/ttl-keeper.js` with a CLI at
+`backend/scripts/ttl-keeper.mjs` (`npm run keeper` from `backend/`). It is unit
+tested but has **not** been run against a live network from this environment;
+see §2.1 before relying on it.
 
 ## 1. Why a keeper is needed
 
@@ -45,6 +47,52 @@ A correctness-first version should extend every known key regardless of the
 remaining TTL; it is idempotent and cheaper to reason about than selective
 extension.
 
+### 2.1 Implementation
+
+The keeper takes the correctness-first route: instead of reading
+`liveUntilLedger` and deciding selectively, it performs a harmless read for
+every indexed key. The contracts bump instance and persistent TTL on access, so
+the read itself extends the entry.
+
+It does not build ledger keys or enumerate state. The operator supplies an
+index derived from the backend database or contract events:
+
+```json
+{
+  "subjects": ["G...", "G..."],
+  "credentials": [{ "subject": "G...", "type": "kyc" }]
+}
+```
+
+Indexed subjects are read through every configured client: `score`,
+`credentialCount`, `has` and `hasToken` (reputation, credential registry,
+soulbound token, aggregator). Indexed credentials are read with `get`, which
+touches the credential key that `credentialCount` does not. Duplicates are
+removed, addresses are validated, and each read is bounded by a concurrency
+limit.
+
+Configuration:
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `TTL_KEEPER_INDEX` | yes | Path to the index JSON described above |
+| `KEEPER_SECRET` (or `ORACLE_SECRET`) | yes | Source account keypair; reads only |
+| `SOULBOUND_CONTRACT`, `CREDENTIAL_CONTRACT`, `REPUTATION_CONTRACT`, `AGGREGATOR_CONTRACT` | at least one | Contracts to touch; unset contracts are skipped |
+| `SOROBAN_RPC_URL` | no | Defaults to Testnet RPC |
+| `NETWORK_PASSPHRASE` | no | Defaults to Testnet passphrase |
+| `TTL_KEEPER_CONCURRENCY` | no | Parallel reads, default 4 |
+
+```bash
+cd backend
+TTL_KEEPER_INDEX=./ttl-index.json npm run keeper
+```
+
+Exit code 0 means every indexed entry was read; 1 means at least one failed
+(archived entry, insufficient funds, RPC error) and an operator must
+investigate; 2 is a configuration error. Schedule it at least daily and after
+any long period of inactivity. The keeper does not restore archived entries —
+that remains the manual procedure in §3.
+
 ## 3. Manual recovery
 
 When a read reports that entries must be restored:
@@ -64,8 +112,12 @@ When a read reports that entries must be restored:
 - Contract tests advance the ledger past `max_signal_age` and confirm stale
   submissions are ignored and recover on resubmission.
 - Contract tests read state after long timestamp jumps.
-- There is no test that forces a real Soroban archival/restore cycle; that
-  requires a network and `stellar` CLI, neither available in this environment.
+- The keeper is unit tested (`backend/tests/ttl-keeper.test.js`): index
+  validation and de-duplication, bounded concurrency, every configured probe,
+  skipping unconfigured contracts, failure collection and empty-input errors.
+- There is no test that forces a real Soroban archival/restore cycle, and the
+  keeper has not been executed against a live network; that requires a funded
+  account, a deployed ABI and `stellar` CLI, none available here.
 
 ## 5. Status
 
@@ -74,5 +126,5 @@ When a read reports that entries must be restored:
 | On-access TTL bump | Implemented and tested |
 | Restore-required error in SDK | Implemented |
 | Manual restore procedure | Documented here; not rehearsed on Testnet |
-| Automated keeper | **Not implemented** — Mainnet blocker |
+| Automated keeper | Implemented (`backend/src/ttl-keeper.js`, unit tested); needs a live-network run and scheduling before Mainnet |
 | Longer TTL / admin-tunable policy | Not implemented; requires redeploy |

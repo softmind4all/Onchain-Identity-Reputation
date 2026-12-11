@@ -64,7 +64,7 @@ Carried forward from [`docs/audit.md`](docs/audit.md), with current status.
 | ID | Finding | Severity | Status |
 |---|---|---|---|
 | C-1 | `initialize` could be front-run because it did not require admin auth | Critical | Fixed; `admin.require_auth()` in all four contracts, single-use initialization. Residual: split deploy/initialize transactions are still exposed unless the admin is a multisig. |
-| H-1 | No TTL management; state could archive | High | Fixed; TTL bumped on access with a 100-ledger threshold and 100,000-ledger extension. Residual: no automated keeper; design and manual restore procedure in [`docs/ttl-keeper.md`](docs/ttl-keeper.md). |
+| H-1 | No TTL management; state could archive | High | Fixed; TTL bumped on access with a 100-ledger threshold and 100,000-ledger extension. Residual: read-based keeper implemented and unit tested but not run against a live network, and it needs a maintained index and scheduling; manual restore procedure in [`docs/ttl-keeper.md`](docs/ttl-keeper.md). |
 | H-2 | Any whitelisted issuer could overwrite another issuer's credential | High | Fixed; only the original issuer may replace a credential. |
 | H-3 | Self-issued credentials were accepted | High | Fixed; `issuer == subject` rejected. |
 | H-4 | A single oracle could set arbitrary signals | High | Mitigated; per-oracle storage, configurable quorum, median aggregation, [0,100] input clamp, [0,1000] output clamp, events. ABI v3 adds admin-attested provenance and a dispute circuit breaker (score freezes at 0 pending review). Residual: a compromised majority still moves the median; provenance is an attestation, not proof. Live quorum is 2 and **one of the two oracles is the admin address**, so the current operators are not independent. See [`docs/oracle-operators.md`](docs/oracle-operators.md). |
@@ -394,11 +394,15 @@ Changes in this pass:
 - New operational documents: [`docs/oracle-operators.md`](docs/oracle-operators.md),
   [`docs/incident-response.md`](docs/incident-response.md) and
   [`docs/ttl-keeper.md`](docs/ttl-keeper.md).
+- A read-based TTL keeper (`backend/src/ttl-keeper.js`, CLI `npm run keeper`)
+  touches every indexed subject and credential so entries do not archive. Unit
+  tested; not yet run against a live network, and it needs an operator-maintained
+  index plus scheduling.
 
 These do not close the P0/P1 blockers: no independent audit, the live admin is
 still a single key, the live quorum still includes the admin address, no
-automated TTL keeper exists, and no alert receiver or on-call rotation is
-configured.
+live-network run of the TTL keeper exists, and no alert receiver or on-call
+rotation is configured.
 
 ---
 

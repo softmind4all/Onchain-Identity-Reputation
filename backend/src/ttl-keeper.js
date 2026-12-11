@@ -1,0 +1,213 @@
+/**
+ * Soroban TTL keeper.
+ *
+ * Every contract in this protocol bumps the instance TTL and the TTL of the
+ * persistent entries it touches on access. The keeper therefore keeps state
+ * alive by performing harmless authenticated reads for every subject and
+ * credential listed in an operator-maintained index.
+ *
+ * The index exists because there is no on-chain enumeration of credential keys
+ * or subject records. Operators derive it from the backend database or from
+ * contract events (`issued`, `revoked`, `minted`, `update`, `addoracle`) and
+ * keep it current.
+ *
+ * A correctness-first keeper touches every indexed key on every run: extension
+ * is idempotent, and "extend everything" is cheaper to reason about than a
+ * selective policy that depends on read TTLs.
+ *
+ * See docs/ttl-keeper.md for the operational procedure.
+ */
+
+import { StrKey } from "@stellar/stellar-sdk";
+
+/**
+ * Validate and normalise a keeper index.
+ *
+ * Shape:
+ *   {
+ *     "subjects": ["G..."],
+ *     "credentials": [{ "subject": "G...", "type": "kyc" }]
+ *   }
+ *
+ * Duplicates are removed so repeated entries do not multiply RPC traffic.
+ */
+export function parseIndex(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error("TTL keeper index must be a JSON object");
+  }
+  if (raw.subjects !== undefined && !Array.isArray(raw.subjects)) {
+    throw new Error("index.subjects must be an array");
+  }
+  if (raw.credentials !== undefined && !Array.isArray(raw.credentials)) {
+    throw new Error("index.credentials must be an array");
+  }
+
+  const subjects = [];
+  for (const subject of raw.subjects ?? []) {
+    subjects.push(assertAddress(subject, "index.subjects[]"));
+  }
+
+  const credentials = [];
+  for (const [i, entry] of (raw.credentials ?? []).entries()) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      throw new Error(`index.credentials[${i}] must be an object`);
+    }
+    const subject = assertAddress(entry.subject, `index.credentials[${i}].subject`);
+    if (typeof entry.type !== "string" || entry.type.length === 0) {
+      throw new Error(`index.credentials[${i}].type must be a non-empty string`);
+    }
+    credentials.push({ subject, credentialType: entry.type });
+  }
+
+  return {
+    subjects: unique(subjects),
+    credentials: uniqueBy(credentials, (c) => `${c.subject}:${c.credentialType}`),
+  };
+}
+
+function assertAddress(value, field) {
+  if (typeof value !== "string" || !StrKey.isValidEd25519PublicKey(value)) {
+    throw new Error(`${field} must be a valid Stellar account address`);
+  }
+  return value;
+}
+
+function unique(values) {
+  return [...new Set(values)];
+}
+
+function uniqueBy(values, keyOf) {
+  const seen = new Set();
+  return values.filter((value) => {
+    const key = keyOf(value);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/**
+ * Run `fn` over `items` with at most `limit` calls in flight, preserving
+ * input order in the result. `fn` is expected to handle its own errors.
+ */
+export async function mapLimit(items, limit, fn) {
+  if (!Number.isInteger(limit) || limit < 1) {
+    throw new Error("concurrency must be a positive integer");
+  }
+  const results = new Array(items.length);
+  let next = 0;
+
+  const worker = async () => {
+    while (true) {
+      const index = next++;
+      if (index >= items.length) return;
+      results[index] = await fn(items[index], index);
+    }
+  };
+
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, () => worker())
+  );
+  return results;
+}
+
+function buildProbes(index, clients) {
+  const probes = [];
+
+  for (const subject of index.subjects) {
+    if (clients.reputation) {
+      probes.push({
+        contract: "reputationScore",
+        probe: "score",
+        subject,
+        run: () => clients.reputation.score(subject),
+      });
+    }
+    if (clients.credentials) {
+      probes.push({
+        contract: "credentialRegistry",
+        probe: "credentialCount",
+        subject,
+        run: () => clients.credentials.credentialCount(subject),
+      });
+    }
+    if (clients.token) {
+      probes.push({
+        contract: "soulboundToken",
+        probe: "has",
+        subject,
+        run: () => clients.token.has(subject),
+      });
+    }
+    if (clients.aggregator) {
+      probes.push({
+        contract: "identityAggregator",
+        probe: "hasToken",
+        subject,
+        run: () => clients.aggregator.hasToken(subject),
+      });
+    }
+  }
+
+  for (const { subject, credentialType } of index.credentials) {
+    if (!clients.credentials) break;
+    probes.push({
+      contract: "credentialRegistry",
+      probe: `get:${credentialType}`,
+      subject,
+      credentialType,
+      run: () => clients.credentials.get(subject, credentialType),
+    });
+  }
+
+  return probes;
+}
+
+/**
+ * Touch every indexed entry once.
+ *
+ * `clients` holds optional typed clients (`reputation`, `credentials`, `token`,
+ * `aggregator`); a missing client skips its probes. Failures are collected
+ * rather than thrown so one archived or unreachable entry does not stop the
+ * run — the caller decides whether to alert.
+ */
+export async function runKeeper({
+  index,
+  clients = {},
+  concurrency = 4,
+  log = () => {},
+}) {
+  const configured = ["reputation", "credentials", "token", "aggregator"].some(
+    (name) => clients[name]
+  );
+  if (!configured) {
+    throw new Error("no contract clients configured for the TTL keeper");
+  }
+
+  const probes = buildProbes(index, clients);
+  if (probes.length === 0) {
+    throw new Error("TTL keeper index contains no subjects or credentials");
+  }
+
+  const results = await mapLimit(probes, concurrency, async (probe) => {
+    const base = { contract: probe.contract, probe: probe.probe, subject: probe.subject };
+    try {
+      await probe.run();
+      return { ...base, ok: true };
+    } catch (error) {
+      return { ...base, ok: false, error: error?.message ?? String(error) };
+    }
+  });
+
+  const failures = results.filter((result) => !result.ok);
+  log(
+    `ttl-keeper: touched ${results.length} entries, ${failures.length} failed`
+  );
+  for (const failure of failures) {
+    log(
+      `ttl-keeper: FAILED ${failure.contract}.${failure.probe} ${failure.subject}: ${failure.error}`
+    );
+  }
+
+  return { checked: results.length, results, failures };
+}
