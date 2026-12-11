@@ -88,7 +88,7 @@ fixed if the correction was run and verified in this pass.
 |---|---|---|---|---|---|---|---|---|
 | A-01 | **High** | Admin trust | Horizon account `GB3OAG…`; `docs/multisig-admin.md:191-195`; `PRODUCTION_READINESS.md:66-74` | Live admin is a single key with thresholds 0/0/0; no timelock applied | A single key can mint, revoke, whitelist issuers/oracles and rotate admin. Reviewers cannot treat the deployment as production-shaped | Apply the staged 2-of-3 migration, then the timelock (needs key holders; explicitly out of scope here) | `migrate-admin-to-multisig.sh verify` + Horizon shows 2/2/2, master 0 | **Open (operational)** |
 | A-02 | **High** | Oracle trust | `TESTNET_DEPLOYMENT_EVIDENCE.md:130-131`; `PRODUCTION_READINESS.md:75-78` | Both oracles are project-run and one is the admin account; 2-of-2 is not independent | The "median quorum" claim is only meaningful with independent operators | Recruit independent operators, publish provenance, add a dispute window | `oracles()` shows independent addresses; documented operator identities | **Open (operational)** |
-| A-03 | **High** | Scoring | `backend/src/signals.js:38`, `:75`; `docs/scoring-model.md` §3 | `tx_volume`, `governance` and `defi` are count-based and grindable for ~55% of the score | A reputation system whose score can be bought with dust is not credible | Cost-weighted, saturating signals; canonical governance; decay | New scoring tests + model doc | **Open (design)** |
+| A-03 | **High** | Scoring | `backend/src/signals.js`; `docs/scoring-model.md` §8 | `tx_volume`, `governance` and `defi` were count-based and grindable for ~55% of the score | A reputation system whose score can be bought with dust is not credible | Backend v3 cost-weights value, deduplicates governance keys and DeFi venues, excludes self/failed/duplicate activity and penalizes bursts | `tests/signals.test.js` (18 tests incl. randomized invariants) + model doc §8 | **Partially fixed** (canonical governance and economic decay open; contract ABI unchanged) |
 | A-04 | Medium | OSS process | repository root (absent); `CONTRIBUTING.md:103` | No `SECURITY.md` or private disclosure channel | Reviewers and reporters need a safe way to report issues | Added `SECURITY.md` | File exists; links resolve; `CONTRIBUTING.md` updated | **Fixed** |
 | A-05 | Medium | Reproducibility | `CONTRIBUTING.md:28`; `README.md:108`; package manifests | No Rust/Node pin; CONTRIBUTING says Node 20+ while Next 16 needs 20.9+ | "Works on my machine" is unverifiable; reviewers cannot reproduce CI | Added `rust-toolchain.toml`, `.nvmrc` (22), `engines >=20.9`; corrected docs | `npm ci` in all three packages; `cargo test`; `.nvmrc` matches CI | **Fixed** |
 | A-06 | Medium | Dependencies | `Cargo.lock` (`serde_json 1.0.154`) | Two new RustSec advisories published 2026-12-06 made `cargo audit` fail | The security gate was red after the docs claimed it was clean | Targeted lockfile bump to `serde_json 1.0.157` (host/build-only dependency) | `cargo audit` exit 0; 73 tests; reproducible 5-artifact wasm manifest | **Fixed** |
@@ -118,8 +118,8 @@ Commands were run from the reviewed commit after a clean `npm ci`.
 | `cargo audit` | **exit 0** (2 allowed unmaintained warnings; 2 documented advisory ignores) |
 | SDK `npm ci` / `npm run build` / `npm run lint` | pass |
 | SDK `npm test` | **30 passed, 1 skipped** |
-| Backend `npm ci` / `npm test` | **52 passed, 7 suites** |
-| App `npm ci` / `npm test` | **25 passed, 5 suites** |
+| Backend `npm ci` / `npm test` | **65 passed, 8 suites** |
+| App `npm ci` / `npm test` | **31 passed, 6 suites** |
 | App `npm run build` (Next 16.5.0) | pass |
 | `npm audit --omit=dev` (sdk, backend, app) | **0 vulnerabilities** each |
 | `npm audit --audit-level=high` (sdk, backend, app) | pass |
@@ -235,7 +235,9 @@ documentation polish.
 
 1. **Single-key admin with no timelock** (A-01).
 2. **Oracles are not independently operated** (A-02).
-3. **Reputation signals are cheaply gameable** (A-03).
+3. **Reputation signals remain partly gameable** (A-03): backend v3 removes
+   count-based grinding, but the governance signal is still a heuristic and
+   there is no economic decay or on-chain enforcement.
 4. **No independent security audit** (A-08/A-14 context).
 5. **No upgrade/migration path and short TTL** for three live contracts (A-09).
 
@@ -249,12 +251,17 @@ documentation polish.
   re-verification.
 - Corrected CONTRIBUTING/README environment guidance.
 - Re-ran every suite and the WASM build from a clean install.
+- Backend scoring v3 with explainable breakdowns, Prometheus `/metrics`, and
+  constant-time API-key rotation.
+- Salted-commitment generation in the frontend and an SDK `./commitment`
+  subpath that avoids the client/Stellar-SDK dependency.
 
 ### Outstanding technical risks
 
-- Admin compromise, oracle collusion, score gaming, archived state, unsalted
-  commitments, no dispute/slashing, no browser E2E, in-process idempotency store,
-  no metrics/alerting, no release process.
+- Admin compromise, oracle collusion, residual score gaming (heuristic
+  governance, no decay), archived state, unsalted commitment *adoption*,
+  no dispute/slashing, no real-extension browser E2E, in-process idempotency
+  store, no alerting, no release process.
 
 ### Missing evidence
 

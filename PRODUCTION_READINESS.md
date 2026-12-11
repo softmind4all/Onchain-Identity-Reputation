@@ -21,12 +21,12 @@ preserved as deployed.
 
 | Area | State | Gate to production |
 |---|---|---|
-| Contracts | Implemented; **70** tests; clippy/fmt clean; WASM builds including timelock | Independent audit, upgrade/migration plan |
-| SDK | Implemented; 30 tests; lint/build clean; browser entry without keypair code; salted commitments | Published package review |
-| Oracle backend | Implemented; **52** tests; shared-store rate limiting + `TRUST_PROXY`; authenticated, constant-time key checks; idempotent submissions; JSON audit log | Run Redis, metrics/alerts, secret manager |
-| Frontend | Implemented; 25 tests; nonce CSP; Testnet/Mainnet guard; production build passes | Role-aware UI, browser E2E |
-| Reputation model | Formula verified; median/quorum tested | **Signals are cheaply gameable**; see `docs/scoring-model.md` |
-| Privacy | Commitment/linkability documented | Salted commitments, public-policy review; see `docs/privacy-threat-model.md` |
+| Contracts | Implemented; **73** tests (3 ignored); clippy/fmt clean; WASM builds including timelock | Independent audit, upgrade/migration plan |
+| SDK | Implemented; 30 tests; lint/build clean; browser entry without keypair code; salted commitments; dedicated `./commitment` subpath | Published package review |
+| Oracle backend | Implemented; **65** tests; shared-store rate limiting + `TRUST_PROXY`; authenticated, constant-time key checks with rotation window; idempotent submissions; JSON audit log; Prometheus `/metrics` | Run Redis, alerts, secret manager |
+| Frontend | Implemented; **31** tests; nonce CSP; Testnet/Mainnet guard; salted-commitment generation; production build passes | Role-aware UI, real-extension E2E |
+| Reputation model | Formula verified; median/quorum tested; backend v3 cost-weights value, deduplicates venues/keys and penalizes bursts | **Canonical governance signal and economic decay still missing**; the oracle remains the trust boundary. See `docs/scoring-model.md` §8 |
+| Privacy | Salted, domain-separated commitments implemented in the SDK and surfaced in the issuance UI | Public-policy review; see `docs/privacy-threat-model.md` |
 | Testnet | Deployed and exercised end to end | Re-run E2E against final artifacts |
 | Dependencies | 0 runtime npm vulnerabilities; dev-only moderate `glob` via Jest; two documented host-only Rust advisories; `serde_json` advisories patched | Dev-dependency refresh; keep high-severity gate green |
 | Admin controls | Staged 2-of-3 migration; on-chain timelock controller implemented and tested | Apply both to the live admin; redeploy/hand over the three fixed-admin contracts |
@@ -39,15 +39,18 @@ preserved as deployed.
 ## 2. What is verified
 
 - **Contracts:** `cargo fmt --check`, `cargo clippy -- -D warnings`, and
-  `cargo test --workspace` (**70** tests) pass; optimized `wasm32v1-none` builds
-  succeed for all five contracts, including the timelock controller.
+  `cargo test --workspace` (**73** tests, 3 ignored gas benchmarks) pass;
+  optimized `wasm32v1-none` builds succeed for all five contracts, including
+  the timelock controller.
 - **SDK:** TypeScript build, ESLint, and 30 unit tests pass; the Testnet
   integration test is gated and skippable.
-- **Backend:** 52 tests pass, covering quota enforcement, HTTP 429, window
-  reset, a shared store across app instances, whitelist/invalid `TRUST_PROXY`
-  values, and Redis key/expiry behavior with an injected client. Writes require
-  API keys and confirm on chain.
-- **Frontend:** 25 tests pass and the Next.js 16.5.0 production build succeeds
+- **Backend:** 65 tests pass, covering scoring v3 (cost weighting,
+  distinctness, self-transfer/duplicate/burst controls), quota enforcement,
+  HTTP 429, window reset, a shared store across app instances,
+  whitelist/invalid `TRUST_PROXY` values, constant-time API-key rotation, and
+  Redis key/expiry behavior with an injected client. Writes require API keys and
+  confirm on chain.
+- **Frontend:** 31 tests pass and the Next.js 16.5.0 production build succeeds
   under Turbopack. The build also type-checks the CSP proxy; the running server
   was checked for the CSP header and nonce coverage.
 - **Dependencies:** `npm audit --omit=dev` reports 0 vulnerabilities in `sdk`,
@@ -80,11 +83,13 @@ preserved as deployed.
    are run by this project. A compromised majority can move the median.
 4. **Contract upgrade and migration strategy.** There is none; upgrades have
    meant redeploying and rotating aggregator references.
-5. **Reputation model is gameable.** `tx_volume`, `governance` and `defi`
-   signals can be maxed by cheap self-generated activity, covering 55% of the
-   score. Count-based normalization must become cost-weighted and decaying
-   before the score has economic meaning. See
-   [`docs/scoring-model.md`](docs/scoring-model.md).
+5. **Reputation model is gameable (partially addressed).** The backend now
+   cost-weights value moved, deduplicates governance keys and DeFi venues,
+   excludes self-transfers/failed/duplicate transactions, and penalizes bursts.
+   Cheapest-grind signals no longer saturate from repeated writes. Still open:
+   the governance signal is a `manage_data` heuristic rather than a canonical
+   source, economic decay is not implemented, and the oracle can submit any
+   clampable value. See [`docs/scoring-model.md`](docs/scoring-model.md) §8.
 6. **Credential commitments are unsalted.** A predictable off-chain document
    can be confirmed by hashing candidates, and identical documents are
    linkable across subjects. Issuers must adopt a salted, domain-separated
@@ -95,8 +100,10 @@ preserved as deployed.
 ### P1 — required for a production service
 
 5. **Backend operability:** run Redis for the shared rate limit store and
-   configure `TRUST_PROXY`; add metrics/alerts and secret management with
-   rotation. Idempotency keys and a structured JSON audit log are implemented.
+   configure `TRUST_PROXY`; wire the Prometheus `/metrics` endpoint into
+   alerting and adopt a secret manager with rotation (in-app `*_PREVIOUS` key
+   rotation is implemented). Idempotency keys and a structured JSON audit log
+   are implemented.
 6. **Frontend hardening:** role-aware UI and browser E2E coverage. The nonce
    CSP, explicit Testnet/Mainnet guard, and browser-only SDK entry point are
    in place.
@@ -126,10 +133,12 @@ preserved as deployed.
 | Secret management | No — environment variables only |
 | Credential commitments salted | **No** — plain SHA-256 accepted by the contract |
 | Score freshness | Partial — stale submissions are ignored in source v2 (default 7 days); no economic decay |
+| Cost-weighted scoring | Yes — backend v3 (saturating curves, distinctness, burst/duplicate penalties) |
+| Metrics | Partial — Prometheus text at `GET /metrics`; no alerting |
 | Independent oracle operators | **No** — both live oracles are project-run |
 | Constant-time API key comparison | Yes (fixed 2026-12-07) |
 | Structured audit logging | Yes — JSON lines for submissions and idempotency |
-| Metrics / alerting | No |
+| Metrics / alerting | Partial — `/metrics` counters and latency histograms; no alert rules |
 | Alerting / on-call | No |
 | Backup / disaster recovery | No — contract state is on chain; keys are the risk |
 | Upgrade / rollback procedure | No |
@@ -166,14 +175,16 @@ All of the following must be true:
 - [ ] Live admin is a 2-of-3 (or stronger) multisig with a timelock.
 - [ ] At least three independently operated oracles with documented provenance
       and a dispute window.
-- [ ] Reputation signals are cost-weighted/diminishing and not grindable by
-      self-generated activity.
+- [~] Reputation signals are cost-weighted and diminishing (backend v3).
+      Still open: canonical governance source and economic decay, so cheap
+      self-generated activity is reduced rather than eliminated.
 - [x] Stale signals expire (source v2; default 7 days, admin-settable).
 - [ ] Credential commitments are salted and domain-separated.
 - [ ] Tested upgrade/migration and rollback procedure.
 - [x] Backend: idempotency keys and structured audit logs.
-- [ ] Backend: Redis-backed shared rate limiting configured and exercised,
-      trusted proxy config, metrics, alerts, and a secret manager.
+- [~] Backend: Redis-backed shared rate limiting implemented and tested,
+      trusted proxy config, `/metrics` exposed, in-app key rotation. Still open:
+      alerts, secret manager, and a deployed Redis instance.
 - [x] Frontend: nonce CSP and explicit Testnet/Mainnet guard.
 - [ ] Frontend: role-aware UI and browser E2E coverage.
 - [ ] `cargo audit` and `npm audit --audit-level=high` gates are green in CI.

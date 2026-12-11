@@ -24,8 +24,8 @@ Stellar application can read through a single aggregator query. It is a
 |---|---|
 | Soroban contracts | Implemented, 73 tests passing, clippy/fmt clean, reproducible WASM manifest (timelock included) |
 | TypeScript SDK | Implemented: simulation, signing, submission, confirmation, typed parsing, salted credential commitments; browser entry point without keypair code; ESLint clean, 30 unit tests |
-| Oracle backend | Implemented: paginated Horizon pipeline, 5 signals, API-key-gated writes (constant-time compare), shared-store rate limiting, idempotent submissions, JSON audit log; 52 tests |
-| Next.js frontend | Next.js 16.5.0 / React 19, production build passes; nonce CSP + network guard; 25 unit tests + Playwright browser smoke test |
+| Oracle backend | Implemented: paginated Horizon pipeline, cost-weighted 5-signal scoring, API-key-gated writes (constant-time compare, rotation window), shared-store rate limiting, idempotent submissions, JSON audit log, Prometheus metrics; 65 tests |
+| Next.js frontend | Next.js 16.5.0 / React 19, production build passes; nonce CSP + network guard; salted-commitment generation; 31 unit tests + Playwright browser smoke test |
 | Testnet | Deployed and exercised end to end |
 | Dependencies | Runtime tree (`npm audit --omit=dev`): **0 vulnerabilities**. Dev-only: moderate `glob` via Jest 29, no non-breaking fix; `--audit-level=high` gate passes. Two documented host-only Rust advisories. |
 | Open-source acceptance | **Conditionally Ready** for review/contribution — [`OPEN_SOURCE_ACCEPTANCE_REPORT.md`](OPEN_SOURCE_ACCEPTANCE_REPORT.md) |
@@ -262,6 +262,7 @@ npm test -- --runInBand src/__tests__/testnet.integration.test.ts
 | Method | Path | Auth |
 |---|---|---|
 | GET | `/health` | none |
+| GET | `/metrics` | none (Prometheus text; no request data) |
 | GET | `/signals/:address` | none |
 | POST | `/signals/:address` | `x-api-key: $ORACLE_API_KEY` |
 | POST | `/issuers` | `x-api-key: $ADMIN_API_KEY` |
@@ -278,6 +279,13 @@ completed request is replayed for `IDEMPOTENCY_TTL_MS` (default 5 minutes) with
 is not cached so it can be retried. Requests without the header behave as
 before. The store is in-process, so a multi-replica deployment needs a shared
 store.
+
+API keys can be rotated without downtime: set the new value in `ORACLE_API_KEY`
+(or `ADMIN_API_KEY`) and keep the old one in `ORACLE_API_KEY_PREVIOUS` for the
+rotation window, then remove it. Both comparisons are constant-time.
+
+`GET /metrics` exposes Prometheus counters and request-duration histograms
+(bounded route labels, status codes, no addresses, keys or bodies).
 
 Each submission emits one JSON audit line on stdout (`oracle.submission.accepted`
 / `.failed` / `.rejected`, plus `idempotency.*`). Records carry a timestamp,
@@ -311,22 +319,32 @@ contract ID variables (`SOULBOUND_CONTRACT`, `CREDENTIAL_CONTRACT`,
 
 ## Scoring Model
 
-Five normalized signals, each [0, 100]:
+Five normalized signals, each [0, 100], produced by the oracle backend:
 
-| Signal | Weight | Backend normalization cap |
+| Signal | Weight | Backend input (v3) |
 |---|---|---|
-| Credential count | 30% | 100 credentials |
-| Transaction volume | 25% | 500 transactions |
-| Account age | 15% | 730 days |
-| Governance votes | 15% | 100 vote operations (proxy) |
-| DeFi interactions | 15% | 200 DeFi operations |
+| Credential count | 30% | Active credentials, saturating at `100·x/(x+20)` |
+| Transaction volume | 25% | Non-self XLM value moved + fees, saturating at 250 XLM |
+| Account age | 15% | Age up to 730 days, scaled by activity continuity |
+| Governance votes | 15% | *Distinct* `gov`/`vote` data keys, saturating at 10 |
+| DeFi interactions | 15% | *Distinct* contracts/venues, saturating at 20 |
 
 ```text
 score = min(Σ(signal × weight) / 100, 1000)
 ```
 
+All activity signals use the saturating curve `100·x/(x+k)`, so marginal
+activity earns less. Failed transactions, duplicate hashes and self-transfers
+are excluded; a burst (>50 tx in one hour) or a duplicate ratio above 25%
+applies a penalty to the activity components. Every `GET /signals/:address`
+response carries a `breakdown` (raw input, formula, resulting score) and
+`diagnostics` (what was excluded and why), so a score can be explained rather
+than trusted. Only the five numeric signals are submitted on chain.
+
 Signals are clamped on-chain. Governance is a documented `manage_data` prefix
-proxy, not a canonical governance index.
+proxy, not a canonical governance index; the v3 change only makes it cost more
+to fake (distinct keys, not repeated writes). It is still not sybil-resistant
+without independent evidence. See [`docs/scoring-model.md`](docs/scoring-model.md) §8.
 
 Scoring v2 (source) adds **signal-age expiry**: a submission older than
 `max_signal_age` (default 7 days, admin-settable) is ignored by the median, so a
