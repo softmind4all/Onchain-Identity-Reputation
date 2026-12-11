@@ -29,8 +29,15 @@
 //! - `score`                       → read the quorum-median score
 //! - `signals`                     → read the quorum-median signal breakdown
 //! - `submission_count`            → number of fresh oracles in the median
-//! - `version`                     → contract ABI version (2 = signal ageing)
+//! - `version`                     → contract ABI version (3)
 //! - `transfer_admin`              → rotate admin (e.g. to a multisig account)
+//! - `set_oracle_provenance` / `oracle_provenance` → operator identity record
+//! - `challenge` / `resolve_dispute` / `is_disputed` → disputed submissions
+//! - `set_dispute_window` / `dispute_window` → time to challenge a submission
+//!
+//! A dispute does not prove fraud. It freezes the subject's score at 0 until
+//! the admin resolves it, and blocks new submissions meanwhile. The window
+//! bounds when a challenge can be filed relative to the newest submission.
 
 #![no_std]
 // The signal vector is part of the public contract ABI; keeping it flat is
@@ -42,7 +49,7 @@
 #[cfg(not(target_family = "wasm"))]
 extern crate std;
 
-use soroban_sdk::{contract, contractimpl, contracttype, symbol_short, Address, Env, Vec};
+use soroban_sdk::{contract, contractimpl, contracttype, symbol_short, Address, Env, String, Vec};
 
 // ── TTL policy ───────────────────────────────────────────────────────────────
 const TTL_THRESHOLD: u32 = 100;
@@ -64,6 +71,10 @@ const W_DEFI: u32 = 150;
 /// enough that a once-good score cannot be treated as current forever.
 pub const DEFAULT_MAX_SIGNAL_AGE: u64 = 7 * 24 * 60 * 60;
 
+/// How long after a submission a challenge may be filed. One hour is enough
+/// for an automated watcher to react without leaving scores frozen for long.
+pub const DEFAULT_DISPUTE_WINDOW: u64 = 60 * 60;
+
 // ── Storage keys ─────────────────────────────────────────────────────────────
 
 #[contracttype]
@@ -75,6 +86,9 @@ pub enum DataKey {
     MaxSignalAge,
     OracleSignals(Address, Address),
     OracleSubjects(Address),
+    OracleProvenance(Address),
+    DisputeWindow,
+    Dispute(Address),
 }
 
 // ── Data types ────────────────────────────────────────────────────────────────
@@ -97,6 +111,32 @@ pub struct Signals {
     pub updated_at: u64,
     /// Number of oracle submissions represented by this aggregate
     pub oracle_count: u32,
+}
+
+/// Operator identity attached to an oracle by the admin.
+///
+/// Provenance is descriptive: it records who claims to operate the key. It
+/// cannot prove independent ownership or key custody, and it does not make a
+/// multi-key deployment decentralized on its own.
+#[contracttype]
+#[derive(Clone)]
+pub struct OracleProvenance {
+    /// Human-readable operator name.
+    pub name: String,
+    /// Operator record URL (homepage, governance page, evidence bundle).
+    pub url: String,
+    /// Ledger timestamp when the record was written.
+    pub recorded_at: u64,
+}
+
+/// An active dispute over a subject's submissions.
+#[contracttype]
+#[derive(Clone)]
+pub struct Dispute {
+    /// Address that filed the challenge; must authorize `challenge`.
+    pub challenger: Address,
+    /// Ledger timestamp when the challenge was filed.
+    pub opened_at: u64,
 }
 
 // ── Contract ──────────────────────────────────────────────────────────────────
@@ -166,6 +206,9 @@ impl ReputationScore {
         env.storage()
             .instance()
             .remove(&DataKey::Oracle(oracle.clone()));
+        env.storage()
+            .persistent()
+            .remove(&DataKey::OracleProvenance(oracle.clone()));
 
         let oracles = read_oracles(&env);
         let mut remaining = Vec::new(&env);
@@ -241,14 +284,15 @@ impl ReputationScore {
         read_max_signal_age(&env)
     }
 
-    /// Contract ABI version. `2` adds signal-age expiry and this getter.
+    /// Contract ABI version. `3` adds oracle provenance, disputes and the
+    /// dispute window on top of v2 signal-age expiry.
     ///
     /// This is an ABI version, not a deployment label. The live Testnet
     /// contract is recorded as "v3" in the deployment evidence because it was
     /// built before this getter existed; always identify deployed bytecode by
     /// its wasm hash, not by a marketing version number.
     pub fn version(_env: Env) -> u32 {
-        2
+        3
     }
 
     /// Rotate the admin address. The current admin must authorize.
@@ -259,6 +303,148 @@ impl ReputationScore {
         bump_instance(&env);
         env.events()
             .publish((symbol_short!("setadmin"),), (new_admin,));
+    }
+
+    /// Record operator provenance for an authorized oracle (admin only).
+    ///
+    /// This is an attestation by the admin, not cryptographic proof that the
+    /// operator is independent of other oracles. `name` and `url` must be
+    /// non-empty; both are stored on chain and should contain no personal data.
+    pub fn set_oracle_provenance(env: Env, oracle: Address, name: String, url: String) {
+        let admin = read_admin(&env);
+        admin.require_auth();
+        let authorized: bool = env
+            .storage()
+            .instance()
+            .get(&DataKey::Oracle(oracle.clone()))
+            .unwrap_or(false);
+        if !authorized {
+            panic!("oracle not authorized");
+        }
+        if name.len() == 0 || url.len() == 0 {
+            panic!("name and url are required");
+        }
+
+        let record = OracleProvenance {
+            name: name.clone(),
+            url,
+            recorded_at: env.ledger().timestamp(),
+        };
+        let key = DataKey::OracleProvenance(oracle.clone());
+        env.storage().persistent().set(&key, &record);
+        bump_persistent(&env, &key);
+        bump_instance(&env);
+        env.events()
+            .publish((symbol_short!("oracleprv"),), (oracle, name));
+    }
+
+    /// Return the recorded provenance for an oracle, if any.
+    pub fn oracle_provenance(env: Env, oracle: Address) -> Option<OracleProvenance> {
+        let key = DataKey::OracleProvenance(oracle);
+        let record = env
+            .storage()
+            .persistent()
+            .get::<DataKey, OracleProvenance>(&key);
+        if record.is_some() {
+            bump_persistent(&env, &key);
+        }
+        record
+    }
+
+    /// Set how long after a submission a challenge may be filed (admin only).
+    /// `0` disables challenges entirely and is not recommended.
+    pub fn set_dispute_window(env: Env, dispute_window: u64) {
+        let admin = read_admin(&env);
+        admin.require_auth();
+        env.storage()
+            .instance()
+            .set(&DataKey::DisputeWindow, &dispute_window);
+        bump_instance(&env);
+        env.events()
+            .publish((symbol_short!("setdwin"),), (dispute_window,));
+    }
+
+    /// Return the configured dispute window in seconds.
+    pub fn dispute_window(env: Env) -> u64 {
+        bump_instance(&env);
+        read_dispute_window(&env)
+    }
+
+    /// Freeze a subject's score pending review.
+    ///
+    /// Any account may challenge, but it must authorize the call and the
+    /// newest submission must be within `dispute_window`. While a dispute is
+    /// open `score` returns 0 and `submit_signals` is rejected. This is a
+    /// circuit breaker, not a finding of fraud: the admin resolves it.
+    pub fn challenge(env: Env, challenger: Address, subject: Address) {
+        challenger.require_auth();
+
+        let key = DataKey::Dispute(subject.clone());
+        if env.storage().persistent().has(&key) {
+            panic!("already disputed");
+        }
+
+        let window = read_dispute_window(&env);
+        if window == 0 {
+            panic!("dispute window disabled");
+        }
+
+        let latest = match latest_submission_at(&env, &subject) {
+            Some(timestamp) => timestamp,
+            None => panic!("no submission to dispute"),
+        };
+        let now = env.ledger().timestamp();
+        if now > latest.saturating_add(window) {
+            panic!("dispute window closed");
+        }
+
+        let dispute = Dispute {
+            challenger: challenger.clone(),
+            opened_at: now,
+        };
+        env.storage().persistent().set(&key, &dispute);
+        bump_persistent(&env, &key);
+        bump_instance(&env);
+        env.events()
+            .publish((symbol_short!("dispute"),), (subject, challenger));
+    }
+
+    /// Resolve an open dispute (admin only).
+    ///
+    /// `clear_signals` removes every stored oracle submission for the subject
+    /// so the score restarts from zero; otherwise the existing (now frozen)
+    /// submissions become authoritative again. Emits `resolved`.
+    pub fn resolve_dispute(env: Env, subject: Address, clear_signals: bool) {
+        let admin = read_admin(&env);
+        admin.require_auth();
+
+        let key = DataKey::Dispute(subject.clone());
+        if !env.storage().persistent().has(&key) {
+            panic!("no open dispute");
+        }
+
+        if clear_signals {
+            clear_subject_signals(&env, &subject);
+        }
+        env.storage().persistent().remove(&key);
+        bump_instance(&env);
+        env.events()
+            .publish((symbol_short!("resolved"),), (subject, clear_signals));
+    }
+
+    /// True while a subject's score is frozen by an open dispute.
+    pub fn is_disputed(env: Env, subject: Address) -> bool {
+        env.storage().persistent().has(&DataKey::Dispute(subject))
+    }
+
+    /// Return the open dispute for a subject, if any.
+    pub fn dispute(env: Env, subject: Address) -> Option<Dispute> {
+        let key = DataKey::Dispute(subject);
+        let dispute = env.storage().persistent().get::<DataKey, Dispute>(&key);
+        if dispute.is_some() {
+            bump_persistent(&env, &key);
+        }
+        dispute
     }
 
     /// Oracle submits updated signals for a subject address.
@@ -284,6 +470,13 @@ impl ReputationScore {
             .unwrap_or(false);
         if !trusted {
             panic!("oracle not authorized");
+        }
+        if env
+            .storage()
+            .persistent()
+            .has(&DataKey::Dispute(subject.clone()))
+        {
+            panic!("subject disputed");
         }
 
         let signals = Signals {
@@ -314,6 +507,13 @@ impl ReputationScore {
     /// until at least `min_oracles` authorized oracles have submitted fresh
     /// signals for the subject.
     pub fn score(env: Env, subject: Address) -> u32 {
+        if env
+            .storage()
+            .persistent()
+            .has(&DataKey::Dispute(subject.clone()))
+        {
+            return SCORE_MIN;
+        }
         let (signals, submissions) = aggregate(&env, &subject);
         if submissions < read_min_oracles(&env) {
             return SCORE_MIN;
@@ -474,6 +674,64 @@ fn read_max_signal_age(env: &Env) -> u64 {
         .instance()
         .get(&DataKey::MaxSignalAge)
         .unwrap_or(DEFAULT_MAX_SIGNAL_AGE)
+}
+
+fn read_dispute_window(env: &Env) -> u64 {
+    env.storage()
+        .instance()
+        .get(&DataKey::DisputeWindow)
+        .unwrap_or(DEFAULT_DISPUTE_WINDOW)
+}
+
+/// Timestamp of the newest stored submission for a subject, across authorized
+/// oracles. Freshness is not required: the dispute window is relative to when
+/// the data was written, not to whether it still counts.
+fn latest_submission_at(env: &Env, subject: &Address) -> Option<u64> {
+    let oracles = read_oracles(env);
+    let mut latest: Option<u64> = None;
+    for i in 0..oracles.len() {
+        let oracle = oracles.get(i).unwrap();
+        let key = DataKey::OracleSignals(subject.clone(), oracle);
+        if let Some(s) = env.storage().persistent().get::<DataKey, Signals>(&key) {
+            latest = Some(match latest {
+                Some(previous) => previous.max(s.updated_at),
+                None => s.updated_at,
+            });
+        }
+    }
+    latest
+}
+
+/// Remove every stored submission for a subject and prune the per-oracle
+/// subject index so a later `remove_oracle` does not walk dangling entries.
+fn clear_subject_signals(env: &Env, subject: &Address) {
+    let oracles = read_oracles(env);
+    for i in 0..oracles.len() {
+        let oracle = oracles.get(i).unwrap();
+        let signal_key = DataKey::OracleSignals(subject.clone(), oracle.clone());
+        env.storage().persistent().remove(&signal_key);
+
+        let subjects_key = DataKey::OracleSubjects(oracle);
+        if let Some(subjects) = env
+            .storage()
+            .persistent()
+            .get::<DataKey, Vec<Address>>(&subjects_key)
+        {
+            let mut remaining = Vec::new(env);
+            for j in 0..subjects.len() {
+                let candidate = subjects.get(j).unwrap();
+                if &candidate != subject {
+                    remaining.push_back(candidate);
+                }
+            }
+            if remaining.len() == 0 {
+                env.storage().persistent().remove(&subjects_key);
+            } else {
+                env.storage().persistent().set(&subjects_key, &remaining);
+                bump_persistent(env, &subjects_key);
+            }
+        }
+    }
 }
 
 /// A submission counts while `now <= updated_at + max_age`. `max_age == 0`
@@ -857,10 +1115,11 @@ mod tests {
     }
 
     #[test]
-    fn version_is_two_and_default_max_age_is_one_week() {
+    fn version_is_three_and_defaults_are_one_week_and_one_hour() {
         let (_env, _admin, _oracle, client) = setup();
-        assert_eq!(client.version(), 2);
+        assert_eq!(client.version(), 3);
         assert_eq!(client.max_signal_age(), 7 * 24 * 60 * 60);
+        assert_eq!(client.dispute_window(), DEFAULT_DISPUTE_WINDOW);
     }
 
     #[test]
@@ -987,5 +1246,189 @@ mod tests {
         // Generous ceilings catch pathological regressions, not noise.
         assert!(submit_cpu < 50_000_000);
         assert!(score_cpu < 50_000_000);
+    }
+
+    // ── Oracle provenance ───────────────────────────────────────────────
+
+    #[test]
+    fn oracle_provenance_round_trips() {
+        let (env, _admin, oracle, client) = setup();
+        let name = String::from_str(&env, "Acme Oracle");
+        let url = String::from_str(&env, "https://example.org/oracles/acme");
+        assert!(client.oracle_provenance(&oracle).is_none());
+
+        client.set_oracle_provenance(&oracle, &name, &url);
+
+        let record = client.oracle_provenance(&oracle).unwrap();
+        assert_eq!(record.name, name);
+        assert_eq!(record.url, url);
+        assert_eq!(record.recorded_at, 0);
+    }
+
+    #[test]
+    #[should_panic(expected = "oracle not authorized")]
+    fn provenance_requires_an_authorized_oracle() {
+        let (env, _admin, _oracle, client) = setup();
+        let rogue = Address::generate(&env);
+        client.set_oracle_provenance(
+            &rogue,
+            &String::from_str(&env, "Rogue"),
+            &String::from_str(&env, "https://example.org/rogue"),
+        );
+    }
+
+    #[test]
+    fn provenance_requires_admin_auth() {
+        let (env, _admin, oracle, client) = setup();
+        env.mock_auths(&[]);
+        assert!(client
+            .try_set_oracle_provenance(
+                &oracle,
+                &String::from_str(&env, "Acme"),
+                &String::from_str(&env, "https://example.org"),
+            )
+            .is_err());
+    }
+
+    #[test]
+    fn removing_an_oracle_clears_its_provenance() {
+        let (env, _admin, oracle, client) = setup();
+        client.set_oracle_provenance(
+            &oracle,
+            &String::from_str(&env, "Acme"),
+            &String::from_str(&env, "https://example.org"),
+        );
+        client.remove_oracle(&oracle);
+        assert!(client.oracle_provenance(&oracle).is_none());
+    }
+
+    // ── Dispute window and challenge process ────────────────────────────
+
+    #[test]
+    fn dispute_window_defaults_and_is_admin_settable() {
+        let (_env, _admin, _oracle, client) = setup();
+        assert_eq!(client.dispute_window(), DEFAULT_DISPUTE_WINDOW);
+        client.set_dispute_window(&120);
+        assert_eq!(client.dispute_window(), 120);
+    }
+
+    #[test]
+    fn dispute_window_requires_admin_auth() {
+        let (env, _admin, _oracle, client) = setup();
+        env.mock_auths(&[]);
+        assert!(client.try_set_dispute_window(&120).is_err());
+    }
+
+    #[test]
+    fn challenge_requires_a_submission() {
+        let (env, _admin, _oracle, client) = setup();
+        let user = Address::generate(&env);
+        let challenger = Address::generate(&env);
+        assert!(client.try_challenge(&challenger, &user).is_err());
+    }
+
+    #[test]
+    fn challenge_freezes_the_score_and_blocks_submissions() {
+        let (env, _admin, oracle, client) = setup();
+        let user = Address::generate(&env);
+        let challenger = Address::generate(&env);
+
+        client.submit_signals(&oracle, &user, &100, &100, &100, &100, &100);
+        assert_eq!(client.score(&user), 1000);
+
+        client.challenge(&challenger, &user);
+
+        assert!(client.is_disputed(&user));
+        assert_eq!(client.score(&user), 0);
+        let dispute = client.dispute(&user).unwrap();
+        assert_eq!(dispute.challenger, challenger);
+        assert!(client
+            .try_submit_signals(&oracle, &user, &100, &100, &100, &100, &100)
+            .is_err());
+        // The raw aggregate is still readable for transparency.
+        assert_eq!(client.submission_count(&user), 1);
+    }
+
+    #[test]
+    fn challenge_is_rejected_after_the_window_closes() {
+        let (env, _admin, oracle, client) = setup();
+        let user = Address::generate(&env);
+        let challenger = Address::generate(&env);
+        client.set_dispute_window(&100);
+
+        env.ledger().set_timestamp(1_000);
+        client.submit_signals(&oracle, &user, &50, &0, &0, &0, &0);
+
+        env.ledger().set_timestamp(1_101);
+        assert!(client.try_challenge(&challenger, &user).is_err());
+    }
+
+    #[test]
+    fn challenge_at_the_window_boundary_is_allowed() {
+        let (env, _admin, oracle, client) = setup();
+        let user = Address::generate(&env);
+        let challenger = Address::generate(&env);
+        client.set_dispute_window(&100);
+
+        env.ledger().set_timestamp(1_000);
+        client.submit_signals(&oracle, &user, &50, &0, &0, &0, &0);
+
+        env.ledger().set_timestamp(1_100);
+        client.challenge(&challenger, &user);
+        assert!(client.is_disputed(&user));
+    }
+
+    #[test]
+    fn duplicate_challenge_is_rejected() {
+        let (env, _admin, oracle, client) = setup();
+        let user = Address::generate(&env);
+        let challenger = Address::generate(&env);
+        client.submit_signals(&oracle, &user, &50, &0, &0, &0, &0);
+        client.challenge(&challenger, &user);
+        assert!(client.try_challenge(&challenger, &user).is_err());
+    }
+
+    #[test]
+    fn resolving_restores_the_existing_score() {
+        let (env, _admin, oracle, client) = setup();
+        let user = Address::generate(&env);
+        let challenger = Address::generate(&env);
+        client.submit_signals(&oracle, &user, &100, &100, &100, &100, &100);
+        client.challenge(&challenger, &user);
+
+        client.resolve_dispute(&user, &false);
+
+        assert!(!client.is_disputed(&user));
+        assert_eq!(client.score(&user), 1000);
+    }
+
+    #[test]
+    fn resolving_with_clear_drops_every_submission() {
+        let (env, _admin, oracle, client) = setup();
+        let user = Address::generate(&env);
+        let challenger = Address::generate(&env);
+        client.submit_signals(&oracle, &user, &100, &100, &100, &100, &100);
+        client.challenge(&challenger, &user);
+
+        client.resolve_dispute(&user, &true);
+
+        assert!(!client.is_disputed(&user));
+        assert_eq!(client.submission_count(&user), 0);
+        assert_eq!(client.signals(&user).tx_volume, 0);
+        assert_eq!(client.score(&user), 0);
+    }
+
+    #[test]
+    fn resolve_requires_an_open_dispute_and_admin_auth() {
+        let (env, _admin, oracle, client) = setup();
+        let user = Address::generate(&env);
+        let challenger = Address::generate(&env);
+
+        assert!(client.try_resolve_dispute(&user, &false).is_err());
+
+        client.submit_signals(&oracle, &user, &50, &0, &0, &0, &0);
+        client.challenge(&challenger, &user);
+        env.mock_auths(&[]);
+        assert!(client.try_resolve_dispute(&user, &false).is_err());
     }
 }

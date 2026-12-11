@@ -20,7 +20,7 @@ jest.unstable_mockModule("../src/soroban.js", () => ({
 process.env.ORACLE_API_KEY = "oracle-test-key";
 process.env.ADMIN_API_KEY = "admin-test-key";
 
-const { app } = await import("../src/app.js");
+const { app, createApp } = await import("../src/app.js");
 const horizon = await import("../src/horizon.js");
 const soroban = await import("../src/soroban.js");
 
@@ -43,6 +43,16 @@ describe("GET /health", () => {
     expect(res.body.status).toBe("ok");
     expect(res.body.oracleSubmission).toBe(false);
     expect(res.body.issuerManagement).toBe(false);
+    expect(res.body.idempotencyStore).toBe("memory");
+  });
+
+  it("reports the configured shared idempotency store", async () => {
+    const shared = createApp({
+      audit: () => {},
+      idempotencyStoreKind: "redis",
+    });
+    const res = await request(shared).get("/health");
+    expect(res.body.idempotencyStore).toBe("redis");
   });
 });
 
@@ -157,18 +167,26 @@ describe("POST /signals/:address", () => {
     ]);
   });
 
-  it("reports a submission failure as 502", async () => {
+  it("reports a submission failure as 502 and raises an alert", async () => {
     horizon.fetchAccount.mockResolvedValue({
       last_modified_time: daysAgo(100),
     });
     horizon.fetchTransactions.mockResolvedValue([]);
     horizon.fetchOperations.mockResolvedValue([]);
     soroban.submitSignals.mockRejectedValue(new Error("tx failed"));
+    const alert = jest.fn();
+    const alertedApp = createApp({ audit: () => {}, alert });
 
-    const res = await request(app)
+    const res = await request(alertedApp)
       .post(`/signals/${VALID_ADDRESS}`)
       .set("x-api-key", "oracle-test-key");
     expect(res.status).toBe(502);
+
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(alert).toHaveBeenCalledWith(
+      "oracle_submission_failed",
+      expect.objectContaining({ severity: "critical" })
+    );
   });
 });
 

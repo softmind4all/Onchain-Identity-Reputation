@@ -175,10 +175,10 @@ Run from a clean install on this branch:
 |---|---|
 | `cargo fmt --all -- --check` | pass |
 | `cargo clippy --workspace --all-targets -- -D warnings` | pass |
-| `cargo test --workspace` | **73 passed, 0 failed** (3 ignored gas benchmarks) |
+| `cargo test --workspace` | **87 passed, 0 failed** (3 ignored gas benchmarks) |
 | SDK `npm run lint` / `npm run build` | pass |
 | SDK `npm test` | **30 passed, 1 skipped** (gated Testnet E2E) |
-| Backend `npm run test:coverage` | **65 passed, 0 failed** (8 suites; thresholds pass) |
+| Backend `npm run test:coverage` | **80 passed, 0 failed** (10 suites; thresholds pass) |
 | App `npm run test:coverage` | **31 passed, 0 failed** (6 suites; thresholds pass) |
 | App `npm run build` (Next.js 16.5.0) | pass |
 | `npm audit --audit-level=high` (sdk/backend/app) | pass (moderate dev-only advisories remain) |
@@ -189,6 +189,23 @@ Run from a clean install on this branch:
 Regression coverage added: 13 scoring tests (including a 200-case randomized
 invariant test), 4 metrics tests, 2 key-rotation tests, 6 commitment-helper
 tests, and an assertion that only five numeric signals are submitted.
+
+### Post-report increments (2026-12-11)
+
+After the phased pass, three follow-up increments landed on the same branch
+without changing the five on-chain signal weights:
+
+- **Reputation contract ABI v3:** admin-attested oracle provenance plus a
+dispute window and challenge/resolve circuit breaker (14 new tests; 87 total).
+- **Backend alert hooks:** de-duplicated JSON webhook (`ALERT_WEBHOOK_URL`) for
+submission failures, missing API-key configuration and pipeline errors.
+- **Shared idempotency store:** `IDEMPOTENCY_STORE=redis` with an atomic
+`SET NX PX` reservation so retries on different replicas cannot double-submit
+(10 suites, 80 backend tests).
+
+These reduce items 6 and 8 below from "missing" to "implemented, needs
+operational rollout": no challenge was filed on Testnet and no alert receiver
+or Redis deployment has been exercised in production.
 
 ---
 
@@ -245,9 +262,11 @@ shows the score item and backend operability item as partial.
    enforcement of value-weighted inputs cannot exist without an oracle redesign.
 5. Contract v2 that enforces or attests salted commitments; adopt it in all
    issuer tooling.
-6. Dispute window, challenge process and oracle slashing.
+6. Oracle slashing and a governance policy for disputes. The dispute window
+   and challenge process are implemented in v3; slashing is not.
 7. Upgrade/migration and rollback procedure, longer TTL with a tested keeper.
-8. Alerting on the new metrics; secret manager; shared idempotency store.
+8. Wire `/metrics` and the alert webhook into an on-call receiver; secret
+   manager; operate the shared Redis rate-limit and idempotency stores.
 9. Real-extension browser E2E and a soak/load test against agreed budgets.
 10. Full Testnet rehearsal of the final artifacts.
 

@@ -22,9 +22,9 @@ Stellar application can read through a single aggregator query. It is a
 
 | Layer | State |
 |---|---|
-| Soroban contracts | Implemented, 73 tests passing, clippy/fmt clean, reproducible WASM manifest (timelock included) |
+| Soroban contracts | Implemented, 87 tests passing, clippy/fmt clean, reproducible WASM manifest (timelock included) |
 | TypeScript SDK | Implemented: simulation, signing, submission, confirmation, typed parsing, salted credential commitments; browser entry point without keypair code; ESLint clean, 30 unit tests |
-| Oracle backend | Implemented: paginated Horizon pipeline, cost-weighted 5-signal scoring, API-key-gated writes (constant-time compare, rotation window), shared-store rate limiting, idempotent submissions, JSON audit log, Prometheus metrics; 65 tests |
+| Oracle backend | Implemented: paginated Horizon pipeline, cost-weighted 5-signal scoring, API-key-gated writes (constant-time compare, rotation window), shared-store rate limiting, idempotent submissions, JSON audit log, Prometheus metrics, alerting hooks; 80 tests |
 | Next.js frontend | Next.js 16.5.0 / React 19, production build passes; nonce CSP + network guard; salted-commitment generation; 31 unit tests + Playwright browser smoke test |
 | Testnet | Deployed and exercised end to end |
 | Dependencies | Runtime tree (`npm audit --omit=dev`): **0 vulnerabilities**. Dev-only: moderate `glob` via Jest 29, no non-breaking fix; `--audit-level=high` gate passes. Two documented host-only Rust advisories. |
@@ -277,8 +277,12 @@ with `ADMIN_SECRET`. Never put either secret in the frontend.
 completed request is replayed for `IDEMPOTENCY_TTL_MS` (default 5 minutes) with
 `Idempotent-Replayed: true`; the same key while in flight returns **409**; a 5xx
 is not cached so it can be retried. Requests without the header behave as
-before. The store is in-process, so a multi-replica deployment needs a shared
-store.
+before. The default store is in-process; set `IDEMPOTENCY_STORE=redis` so
+replicas share one reservation and two concurrent retries cannot both submit.
+
+Operational failures (a failed on-chain submission, an unconfigured API key, a
+pipeline error) can be pushed to `ALERT_WEBHOOK_URL` as JSON. Alerts are
+de-duplicated and delivery is best-effort; they never fail the request.
 
 API keys can be rotated without downtime: set the new value in `ORACLE_API_KEY`
 (or `ADMIN_API_KEY`) and keep the old one in `ORACLE_API_KEY_PREVIOUS` for the
@@ -299,7 +303,10 @@ Every route except `/health` is rate limited per client IP with a fixed window:
 | `RATE_LIMIT_WINDOW_MS` | `60000` | Window length in milliseconds |
 | `RATE_LIMIT_MAX` | `120` | Requests per window per client |
 | `RATE_LIMIT_STORE` | `memory` | `memory` (per process) or `redis` (shared) |
-| `REDIS_URL` | — | Required when `RATE_LIMIT_STORE=redis` |
+| `REDIS_URL` | — | Required when `RATE_LIMIT_STORE=redis` or `IDEMPOTENCY_STORE=redis` |
+| `IDEMPOTENCY_STORE` | `memory` | `memory` (per process) or `redis` (shared) |
+| `ALERT_WEBHOOK_URL` | — | Optional JSON webhook for operational alerts |
+| `IDEMPOTENCY_TTL_MS` | `300000` | How long a completed response is replayed |
 | `TRUST_PROXY` | `false` | Trusted proxies: hop count, `loopback`, or CIDR list |
 
 Over-quota requests return **HTTP 429** with `Retry-After`. Run more than one
@@ -351,6 +358,16 @@ Scoring v2 (source) adds **signal-age expiry**: a submission older than
 score cannot stay authoritative on stale oracle data. `score`, `signals`, and
 `submission_count` all use fresh submissions only. See
 [`docs/scoring-model.md`](docs/scoring-model.md) §7.
+
+Contract ABI v3 adds **oracle provenance** and a **dispute window**. The admin
+can attach an operator name and record URL to each authorized oracle; this is
+an attestation, not proof of independent ownership. After a submission, any
+account can `challenge` the subject within `dispute_window` (default 1 hour).
+While a dispute is open the score is 0 and new submissions are rejected; the
+admin resolves it with `resolve_dispute(subject, clear_signals)`. A dispute is
+a circuit breaker, not a finding of fraud. Provenance and disputes are stored
+on chain beside the existing score state; no redeploy is implied by this
+repository change.
 
 ---
 

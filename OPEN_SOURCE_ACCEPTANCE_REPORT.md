@@ -113,12 +113,12 @@ Commands were run from the reviewed commit after a clean `npm ci`.
 |---|---|
 | `cargo fmt --all -- --check` | pass |
 | `cargo clippy --workspace --all-targets -- -D warnings` | pass |
-| `cargo test --workspace` | **73 passed, 0 failed** (3 ignored gas benchmarks) |
+| `cargo test --workspace` | **87 passed, 0 failed** (3 ignored gas benchmarks) |
 | `cargo build --workspace --target wasm32v1-none --release` | **5 WASM artifacts** |
 | `cargo audit` | **exit 0** (2 allowed unmaintained warnings; 2 documented advisory ignores) |
 | SDK `npm ci` / `npm run build` / `npm run lint` | pass |
 | SDK `npm test` | **30 passed, 1 skipped** |
-| Backend `npm ci` / `npm test` | **65 passed, 8 suites** |
+| Backend `npm ci` / `npm test` | **80 passed, 10 suites** |
 | App `npm ci` / `npm test` | **31 passed, 6 suites** |
 | App `npm run build` (Next 16.5.0) | pass |
 | `npm audit --omit=dev` (sdk, backend, app) | **0 vulnerabilities** each |
@@ -305,7 +305,7 @@ Implemented after the initial verdict, and verified locally unless noted:
 - **Reproducible WASM**: `scripts/build-wasm.sh` + `contracts/wasm-manifest.json`,
   verified by a clean rebuild and enforced in the contracts workflow.
 - **Property tests**: seeded random signals for score bounds/monotonicity and
-  quorum non-increase (73 contract tests total).
+  quorum non-increase (87 contract tests total).
 - **Benchmarks**: contract CPU/memory baselines and a backend load harness,
   with numbers in `docs/benchmarks.md`.
 
@@ -321,7 +321,7 @@ Run from a clean checkout:
 # Contracts
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace                    # expect 73 passed
+cargo test --workspace                    # expect 87 passed
 cargo build --workspace --target wasm32v1-none --release   # expect 5 .wasm
 cargo audit                               # expect exit 0, 2 warnings
 

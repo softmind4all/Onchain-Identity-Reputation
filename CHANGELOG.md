@@ -10,6 +10,17 @@ release does not imply a redeploy.
 
 ### Added
 
+- Reputation contract ABI v3: admin-attested **oracle provenance** (operator
+  name, record URL) and a **dispute window** with `challenge`,
+  `resolve_dispute(clear_signals)` and `is_disputed`. A disputed subject scores
+  0 and cannot receive new submissions until resolved. Covered by 14 new
+  contract tests (87 total).
+- Backend **alerting hooks**: `ALERT_WEBHOOK_URL` posts de-duplicated JSON on
+  failed submissions, missing API-key configuration and pipeline errors; sink
+  injection for tests. Delivery is best-effort and never fails the request.
+- Backend **shared idempotency store**: `IDEMPOTENCY_STORE=redis` uses an atomic
+  `SET NX PX` reservation so retries hitting different replicas cannot both
+  submit on chain; the default remains in-process.
 - Backend scoring v3: cost-weighted signal normalization with saturating
   curves, self-transfer/failed/duplicate exclusion, distinct governance-key and
   DeFi-venue counting, burst and duplicate-ratio penalties, age continuity, and

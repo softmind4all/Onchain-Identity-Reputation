@@ -59,7 +59,7 @@ Latest result:
 |---|---|
 | `cargo fmt --all -- --check` | Pass |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Pass |
-| `cargo test --workspace` | **73 passed**, 0 failed (3 ignored gas benchmarks) |
+| `cargo test --workspace` | **87 passed**, 0 failed (3 ignored gas benchmarks) |
 | `cargo build --workspace --target wasm32v1-none --release` | 5 contracts built |
 
 Test breakdown:
@@ -125,7 +125,7 @@ npm ci
 npm test
 ```
 
-Latest result: **65 passed**, 0 failed, across 8 suites:
+Latest result: **80 passed**, 0 failed, across 10 suites:
 
 | Suite | Coverage |
 |---|---|
@@ -136,6 +136,8 @@ Latest result: **65 passed**, 0 failed, across 8 suites:
 | `tests/signals.test.js` | Cost-weighted scoring, saturating curves, self-transfer/duplicate/failed-tx exclusion, burst penalties, distinctness, age continuity, randomized invariants |
 | `tests/metrics.test.js` | Prometheus counter/histogram rendering, label escaping, bounded route labels, `/metrics` |
 | `tests/idempotency.test.js` | Replay, in-flight 409, 5xx retry, TTL expiry, invalid key |
+| `tests/redis-idempotency-store.test.js` | Atomic claim, result storage, TTL, corrupt entries, startup validation |
+| `tests/alerting.test.js` | Alert payloads, de-duplication, webhook delivery, failure isolation |
 | `tests/audit-log.test.js` | JSON record shape, sink failures, accepted/failed/rejected/replayed events |
 
 ### Rate limiter behavior
@@ -147,7 +149,9 @@ The API throttles every route except `/health`:
 | `RATE_LIMIT_WINDOW_MS` | `60000` |
 | `RATE_LIMIT_MAX` | `120` |
 | `RATE_LIMIT_STORE` | `memory` (`memory` or `redis`) |
-| `REDIS_URL` | — (required for `redis`) |
+| `REDIS_URL` | — (required for `redis` stores) |
+| `IDEMPOTENCY_STORE` | `memory` (`memory` or `redis`) |
+| `ALERT_WEBHOOK_URL` | — (optional alert webhook) |
 | `TRUST_PROXY` | `false` |
 
 Exceeding the quota returns **HTTP 429** with `Retry-After` and
@@ -263,9 +267,9 @@ libraries; CI installs them with `npx playwright install --with-deps chromium`.
 
 | Layer | Result |
 |---|---|
-| Contracts | 73 tests; fmt, clippy, reproducible 5-contract wasm manifest, `cargo audit` all pass |
+| Contracts | 87 tests; fmt, clippy, reproducible 5-contract wasm manifest, `cargo audit` all pass |
 | SDK | clean `npm ci`; build, lint, 30 tests pass (1 Testnet test skipped) |
-| Backend | clean `npm ci`; 65 tests pass (scoring v3, metrics, key rotation) |
+| Backend | clean `npm ci`; 80 tests pass (scoring v3, metrics, key rotation, alerting, shared idempotency) |
 | Frontend | clean `npm ci`; 31 tests pass; Playwright browser smoke test passes; Next 16 production build passes |
 | CI | Contracts/SDK/Backend/Frontend workflows green on `fb1341f` |
 | Security workflow | did not run on `fb1341f` (lockfile-only trigger); last green `bc72c58` |

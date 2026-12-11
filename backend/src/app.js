@@ -12,6 +12,7 @@
 
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import express from "express";
+import { createAlerter } from "./alerting.js";
 import { createAuditLogger } from "./audit-log.js";
 import { createIdempotency } from "./idempotency.js";
 import {
@@ -38,6 +39,9 @@ export function createApp({
   rateLimitStore = process.env.RATE_LIMIT_STORE ?? "memory",
   audit = createAuditLogger(),
   idempotency,
+  idempotencyStore,
+  idempotencyStoreKind = process.env.IDEMPOTENCY_STORE ?? "memory",
+  alert = createAlerter(),
   metrics = createMetrics(),
 } = {}) {
   const app = express();
@@ -49,6 +53,7 @@ export function createApp({
   const idempotent =
     idempotency ??
     createIdempotency({
+      store: idempotencyStore,
       ttlMs: idempotencyTtlMs,
       onEvent: (event, fields) => audit(`idempotency.${event}`, fields),
     });
@@ -98,6 +103,11 @@ export function createApp({
     if (!current && !previous) {
       // Distinguish "not configured" (503, operator error) from a bad key
       // (401, caller error) so a deployment misconfiguration is obvious.
+      void alert("api_key_not_configured", {
+        severity: "critical",
+        message: `${envName} is not configured`,
+        fields: { envName },
+      });
       res.status(503).json({ error: `${envName} is not configured` });
       return false;
     }
@@ -169,6 +179,8 @@ export function createApp({
         process.env.ADMIN_SECRET && process.env.CREDENTIAL_CONTRACT
       ),
       rateLimitStore: rateLimitStore === "redis" ? "redis" : "memory",
+      idempotencyStore:
+        idempotencyStoreKind === "redis" ? "redis" : "memory",
     });
   });
 
@@ -190,6 +202,11 @@ export function createApp({
       });
     } catch (err) {
       console.error(err);
+      void alert("signal_pipeline_error", {
+        severity: "warning",
+        message: "signal pipeline failed",
+        fields: { address },
+      });
       return res.status(502).json({ error: "oracle pipeline error" });
     }
   });
@@ -254,6 +271,11 @@ export function createApp({
           error: message,
         });
         metrics.inc("oracle_submissions_total", { result: "failed" });
+        void alert("oracle_submission_failed", {
+          severity: "critical",
+          message: "oracle submission failed",
+          fields: { requestId, address, error: message },
+        });
         console.error(err);
         return { status: 502, body: { error: message } };
       }
