@@ -124,19 +124,23 @@ preserved as deployed.
    rotation is implemented). Alert webhook hooks, idempotency keys and a
    structured JSON audit log are implemented; receiver and on-call routing are
    operational work, not code.
-6. **Frontend hardening:** role-aware UI and browser E2E coverage. The nonce
+6. **Read API exposure:** `/v1` reads are unauthenticated and each one is a
+   Soroban simulation. Run the shared Redis limiter, put the API behind an edge
+   cache for hot addresses, and decide whether public read access is intended
+   before exposing it to the internet. See [`docs/api.md`](docs/api.md).
+7. **Frontend hardening:** role-aware UI and browser E2E coverage. The nonce
    CSP, explicit Testnet/Mainnet guard, and browser-only SDK entry point are
    in place.
-7. **Dependency audit gates:** `cargo audit` and `npm audit --audit-level=high`
+8. **Dependency audit gates:** `cargo audit` and `npm audit --audit-level=high`
    now run in [`.github/workflows/security.yml`](.github/workflows/security.yml);
    confirm the first run on the default branch is green.
-8. **Load, gas, and WASM size budgets**, plus a sustained soak test.
+9. **Load, gas, and WASM size budgets**, plus a sustained soak test.
 
 ### P2 — quality and maintainability
 
-9. Remove or wire in the unused `contracts/shared` crate.
-10. Add browser-level end-to-end tests; today Freighter is mocked.
-11. Enforce coverage thresholds and add a release/versioning process.
+10. Remove or wire in the unused `contracts/shared` crate.
+11. Add browser-level end-to-end tests; today Freighter is mocked.
+12. Enforce coverage thresholds and add a release/versioning process.
 
 ---
 

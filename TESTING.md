@@ -125,7 +125,7 @@ npm ci
 npm test
 ```
 
-Latest result: **97 passed**, 0 failed, across 11 suites:
+Latest result: **117 passed**, 0 failed, across 13 suites:
 
 | Suite | Coverage |
 |---|---|
@@ -140,6 +140,8 @@ Latest result: **97 passed**, 0 failed, across 11 suites:
 | `tests/alerting.test.js` | Alert payloads, de-duplication, webhook delivery, failure isolation |
 | `tests/audit-log.test.js` | JSON record shape, sink failures, accepted/failed/rejected/replayed events |
 | `tests/ttl-keeper.test.js` | Keeper index validation/de-duplication, bounded concurrency, per-contract probes, unconfigured-contract skipping, failure collection |
+| `tests/protocol-api.test.js` | `/v1` contract metadata, identity, credential valid/expired/absent, issuer, reputation explanation, disputes, oracle pagination, error-code mapping |
+| `tests/protocol-reader.test.js` | Reader metadata, missing-contract errors before SDK import, source-account requirement |
 
 ### Rate limiter behavior
 
@@ -287,7 +289,18 @@ libraries; CI installs them with `npx playwright install --with-deps chromium`.
 | CI | Contracts and Security audits green on `main`; dependency-review is skipped until the repository Dependency Graph is enabled |
 | Testnet | evidence not re-run in this pass; deployed bytecode predates ABI v3 |
 
-## 12. Acceptance run (2026-12-11, `1f71d88`)
+## 12. Standalone SDK sample (`examples/identity-verifier`)
+
+```bash
+cd sdk && npm ci && npm run build
+cd ../examples/identity-verifier && npm install && npm test
+```
+
+Latest result: **10 passed**. The sample imports only the built
+`@stellar-identity/sdk` package; tests cover report logic with fake clients and
+the published client surface. No network or funded account is needed.
+
+## 13. Acceptance run (2026-12-11, `1f71d88`)
 
 | Layer | Result |
 |---|---|
