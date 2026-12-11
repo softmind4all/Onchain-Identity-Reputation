@@ -1,0 +1,42 @@
+name: Examples
+
+on:
+  push:
+    paths:
+      - "examples/**"
+      - "sdk/**"
+      - ".github/workflows/examples.yml"
+  pull_request:
+    paths:
+      - "examples/**"
+      - "sdk/**"
+      - ".github/workflows/examples.yml"
+  workflow_dispatch:
+
+jobs:
+  identity-verifier:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: |
+            sdk/package-lock.json
+            examples/identity-verifier/package-lock.json
+
+      - name: Build published SDK
+        working-directory: sdk
+        run: |
+          npm ci
+          npm run build
+
+      - name: Install example against the built SDK
+        working-directory: examples/identity-verifier
+        run: npm ci
+
+      - name: Test example
+        working-directory: examples/identity-verifier
+        run: npm test
