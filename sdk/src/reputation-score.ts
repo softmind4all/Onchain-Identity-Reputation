@@ -1,112 +1,140 @@
-import { Address, nativeToScVal } from "@stellar/stellar-sdk";
-import { SorobanClientBase, type TransactionSigner } from "./client-base";
-import type { Signals, StellarIdentityConfig } from "./types";
+import { SorobanContractClient } from "./client";
+import { toSignals } from "./convert";
+import type { SignerLike } from "./signer";
+import type {
+  SignalInput,
+  Signals,
+  StellarIdentityConfig,
+  TransactionResult,
+} from "./types";
 
 /**
  * Client for the reputation-score Soroban contract.
+ *
+ * ## Usage
+ * ```ts
+ * const client = new ReputationScoreClient(config);
+ * const score = await client.score("G...");
+ * ```
  */
-export class ReputationScoreClient extends SorobanClientBase {
+export class ReputationScoreClient extends SorobanContractClient {
   constructor(config: StellarIdentityConfig) {
     super(config, config.contracts.reputationScore);
   }
 
+  async initialize(
+    signer: SignerLike,
+    admin: string
+  ): Promise<TransactionResult> {
+    return this.submit("initialize", [this.addressArg(admin)], signer);
+  }
+
+  async addOracle(
+    signer: SignerLike,
+    oracle: string
+  ): Promise<TransactionResult> {
+    return this.submit("add_oracle", [this.addressArg(oracle)], signer);
+  }
+
+  async removeOracle(
+    signer: SignerLike,
+    oracle: string
+  ): Promise<TransactionResult> {
+    return this.submit("remove_oracle", [this.addressArg(oracle)], signer);
+  }
+
+  async isOracle(oracle: string): Promise<boolean> {
+    return this.simulate<boolean>("is_oracle", [this.addressArg(oracle)]);
+  }
+
+  /** Returns the registered oracle set. */
+  async oracles(): Promise<string[]> {
+    return this.simulate<string[]>("oracles", []);
+  }
+
+  /** Returns the configured minimum oracle submission count. */
+  async minOracles(): Promise<number> {
+    return this.simulate<number>("min_oracles", []);
+  }
+
+  /** Contract ABI version (2 = signal-age expiry). */
+  async version(): Promise<number> {
+    return this.simulate<number>("version", []);
+  }
+
   /**
-   * Returns the reputation score [0, 1000] for `subject`.
+   * Maximum age, in seconds, of an oracle submission that still counts.
+   * `0n` means submissions never expire.
    */
+  async maxSignalAge(): Promise<bigint> {
+    return this.simulate<bigint>("max_signal_age", []);
+  }
+
+  /**
+   * Set the submission max age. `0` disables expiry (not recommended: a score
+   * then never goes stale). Requires the admin signer.
+   */
+  async setMaxSignalAge(
+    signer: SignerLike,
+    maxSignalAge: bigint | number
+  ): Promise<TransactionResult> {
+    return this.submit(
+      "set_max_signal_age",
+      [this.u64Arg(maxSignalAge)],
+      signer
+    );
+  }
+
+  /** Set the quorum size. Requires the admin signer. */
+  async setMinOracles(
+    signer: SignerLike,
+    minOracles: number
+  ): Promise<TransactionResult> {
+    return this.submit(
+      "set_min_oracles",
+      [this.u32Arg(minOracles)],
+      signer
+    );
+  }
+
+  /** Number of oracle submissions represented by the current aggregate. */
+  async submissionCount(subject: string): Promise<number> {
+    return this.simulate<number>("submission_count", [
+      this.addressArg(subject),
+    ]);
+  }
+
+  /** Returns the reputation score [0, 1000] for `subject`. */
   async score(subject: string): Promise<number> {
-    return this.simulateRead<number>(
-      "score",
-      [new Address(subject).toScVal()],
-      subject
-    );
+    return this.simulate<number>("score", [this.addressArg(subject)]);
   }
 
-  /**
-   * Returns the raw signal breakdown for `subject`.
-   */
+  /** Returns the raw signal breakdown for `subject`. */
   async signals(subject: string): Promise<Signals> {
-    const raw = await this.simulateRead<{
-      tx_volume: number;
-      credential_count: number;
-      governance_votes: number;
-      account_age_days: number;
-      defi_interactions: number;
-      updated_at: bigint | number;
-    }>("signals", [new Address(subject).toScVal()], subject);
-
-    return {
-      txVolume: Number(raw.tx_volume),
-      credentialCount: Number(raw.credential_count),
-      governanceVotes: Number(raw.governance_votes),
-      accountAgeDays: Number(raw.account_age_days),
-      defiInteractions: Number(raw.defi_interactions),
-      updatedAt: BigInt(raw.updated_at),
-    };
-  }
-
-  /**
-   * Submit signal data. Requires whitelisted oracle signer.
-   */
-  async submitSignals(
-    signer: TransactionSigner,
-    subject: string,
-    signals: Omit<Signals, "updatedAt">
-  ): Promise<string> {
-    const oraclePub =
-      "publicKey" in signer && typeof signer.publicKey === "string"
-        ? signer.publicKey
-        : (signer as { publicKey(): string }).publicKey();
-
-    return this.submitWrite(signer, "submit_signals", [
-      new Address(oraclePub).toScVal(),
-      new Address(subject).toScVal(),
-      nativeToScVal(signals.txVolume, { type: "u32" }),
-      nativeToScVal(signals.credentialCount, { type: "u32" }),
-      nativeToScVal(signals.governanceVotes, { type: "u32" }),
-      nativeToScVal(signals.accountAgeDays, { type: "u32" }),
-      nativeToScVal(signals.defiInteractions, { type: "u32" }),
-    ]);
-  }
-
-  /**
-   * Check whether a subject's reputation score is currently disputed/frozen.
-   */
-  async isDisputed(subject: string): Promise<boolean> {
-    return this.simulateRead<boolean>(
-      "is_disputed",
-      [new Address(subject).toScVal()],
-      subject
+    return toSignals(
+      await this.simulate<unknown>("signals", [this.addressArg(subject)])
     );
   }
 
-  /**
-   * Freeze a subject's score for dispute review. Callable by subject or admin.
-   */
-  async disputeScore(signer: TransactionSigner, subject: string): Promise<string> {
-    const callerPub =
-      "publicKey" in signer && typeof signer.publicKey === "string"
-        ? signer.publicKey
-        : (signer as { publicKey(): string }).publicKey();
-
-    return this.submitWrite(signer, "dispute_score", [
-      new Address(callerPub).toScVal(),
-      new Address(subject).toScVal(),
-    ]);
-  }
-
-  /**
-   * Return the minimum oracle quorum required to finalize scores.
-   */
-  async minQuorum(): Promise<number> {
-    return this.simulateRead<number>("min_quorum", []);
-  }
-
-  /**
-   * Extend persistent TTL for a subject's signals entry.
-   */
-  async extendSignalsTtl(signer: TransactionSigner, subject: string): Promise<string> {
-    return this.submitWrite(signer, "extend_signals_ttl", [
-      new Address(subject).toScVal(),
-    ]);
+  /** Submit signal data. Requires the oracle signer. */
+  async submitSignals(
+    signer: SignerLike,
+    oracle: string,
+    subject: string,
+    signals: SignalInput
+  ): Promise<TransactionResult> {
+    return this.submit(
+      "submit_signals",
+      [
+        this.addressArg(oracle),
+        this.addressArg(subject),
+        this.u32Arg(signals.txVolume),
+        this.u32Arg(signals.credentialCount),
+        this.u32Arg(signals.governanceVotes),
+        this.u32Arg(signals.accountAgeDays),
+        this.u32Arg(signals.defiInteractions),
+      ],
+      signer
+    );
   }
 }

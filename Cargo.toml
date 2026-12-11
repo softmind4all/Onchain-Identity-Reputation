@@ -1,18 +1,17 @@
 [workspace]
 resolver = "2"
 members = [
-    "contracts/shared",
     "contracts/soulbound-token",
     "contracts/credential-registry",
     "contracts/reputation-score",
     "contracts/identity-aggregator",
-    "contracts/multisig",
     "contracts/timelock-controller",
 ]
 
 [workspace.dependencies]
-soroban-sdk = "22.0.8"
-shared = { path = "contracts/shared" }
+# Pinned exactly: the contract ABI must be reproducible across local and CI builds.
+# `testutils` is intentionally NOT enabled here — it is a dev-only feature.
+soroban-sdk = { version = "=21.7.6" }
 
 [profile.release]
 opt-level = "z"

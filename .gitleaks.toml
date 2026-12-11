@@ -1,0 +1,31 @@
+# Gitleaks configuration.
+#
+# Two scoped allowlists, both intentional and reviewed:
+#
+# 1. Public Testnet evidence files contain 64-hex transaction and wasm hashes.
+#    They are public chain data, not credentials. The generic-api-key rule
+#    matches them because of their length and alphabet.
+#
+# 2. `app/.next/**` was committed in the repository's initial commit before
+#    the build directory was ignored. Those manifests contain Next.js
+#    build-time keys. They are generated artifacts, not operator secrets, and
+#    removing them from history would require a destructive rewrite. They must
+#    never be reused for a real deployment; see SECURITY_REVIEW.md.
+#
+# Keep this file narrow: do not add source or configuration directories.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Public Testnet hashes in the canonical evidence and runbook"
+paths = [
+  '''^TESTNET_DEPLOYMENT_EVIDENCE\.md$''',
+  '''^docs/testnet-deployment\.md$''',
+]
+
+[[allowlists]]
+description = "Generated Next.js build artifacts from an early commit"
+paths = [
+  '''^app/\.next/''',
+]

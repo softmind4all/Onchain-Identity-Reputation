@@ -6,7 +6,13 @@ dist/
 .soroban/
 *.wasm
 test_snapshots/
+deployments/
 
 # Next.js build output
 app/.next/
 sdk/dist/
+
+# Test output
+coverage/
+app/test-results/
+app/playwright-report/

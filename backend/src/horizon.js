@@ -1,53 +1,50 @@
 /**
  * Horizon client — fetches raw account data from the Stellar Horizon REST API.
  * Testnet by default; override HORIZON_URL env var for mainnet.
+ *
+ * Every request has a timeout and bounded retries with exponential backoff.
+ * 404 is treated as "not found" rather than an error.
  */
 
-const HORIZON_URL = process.env.HORIZON_URL ?? "https://horizon-testnet.stellar.org";
-const REQUEST_TIMEOUT_MS = 10_000;
-const MAX_RETRIES = 3;
+const HORIZON_URL =
+  process.env.HORIZON_URL ?? "https://horizon-testnet.stellar.org";
+const REQUEST_TIMEOUT_MS = Number(
+  process.env.HORIZON_TIMEOUT_MS ?? 10_000
+);
+const MAX_RETRIES = Number(process.env.HORIZON_RETRIES ?? 3);
+const PAGE_SIZE = 200;
+const TX_CAP = 500;
+const OPERATIONS_CAP = 200;
 
-async function fetchJson(url) {
-  let lastErr;
-  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
-    try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-      if (res.status === 404) return null;
-      if (res.status === 429 || res.status >= 500) {
-        lastErr = new Error(`Horizon error ${res.status}`);
-      } else if (!res.ok) {
-        throw new Error(`Horizon error ${res.status}`);
-      } else {
-        return res.json();
-      }
-    } catch (err) {
-      lastErr = err;
-      if (err?.message?.startsWith("Horizon error 4") && !err.message.includes("429")) {
-        throw err;
-      }
-    }
-    if (attempt < MAX_RETRIES - 1) {
-      await new Promise((r) => setTimeout(r, 250 * 2 ** attempt));
-    }
-  }
-  throw lastErr;
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function fetchPaginated(initialUrl, maxRecords) {
-  const records = [];
-  let nextUrl = initialUrl;
-
-  while (nextUrl && records.length < maxRecords) {
-    const data = await fetchJson(nextUrl);
-    if (!data) break;
-    const page = data._embedded?.records ?? [];
-    if (page.length === 0) break;
-    records.push(...page);
-    if (page.length < 200) break;
-    nextUrl = data._links?.next?.href ?? null;
+async function fetchJson(url, attempt = 0) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    if (res.status === 404) return null;
+    if (!res.ok) {
+      const retryable = res.status === 429 || res.status >= 500;
+      if (retryable && attempt < MAX_RETRIES) {
+        await sleep(2 ** attempt * 250);
+        return fetchJson(url, attempt + 1);
+      }
+      throw new Error(`Horizon error ${res.status} for ${url}`);
+    }
+    return res.json();
+  } catch (err) {
+    const isAbort = err?.name === "AbortError";
+    if ((isAbort || err?.name === "TypeError") && attempt < MAX_RETRIES) {
+      await sleep(2 ** attempt * 250);
+      return fetchJson(url, attempt + 1);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
   }
-
-  return records.slice(0, maxRecords);
 }
 
 /**
@@ -59,40 +56,64 @@ export async function fetchAccount(address) {
   return fetchJson(`${HORIZON_URL}/accounts/${address}`);
 }
 
+async function fetchPaginated(path, limit, maxRecords) {
+  const records = [];
+  let cursor = null;
+  while (records.length < maxRecords) {
+    const pageLimit = Math.min(PAGE_SIZE, maxRecords - records.length);
+    const cursorParam = cursor ? `&cursor=${encodeURIComponent(cursor)}` : "";
+    const page = await fetchJson(
+      `${HORIZON_URL}${path}?limit=${pageLimit}&order=desc${cursorParam}`
+    );
+    const pageRecords = page?._embedded?.records ?? [];
+    records.push(...pageRecords);
+    if (pageRecords.length < pageLimit) break;
+    cursor = pageRecords[pageRecords.length - 1].paging_token;
+    if (!cursor) break;
+  }
+  return records.slice(0, maxRecords);
+}
+
 /**
- * Fetch the earliest transaction timestamp as a proxy for account creation time.
+ * Fetch recent transactions for an account (up to 500, paginated).
+ * @param {string} address
+ * @returns {Promise<object[]>}
+ */
+export async function fetchTransactions(address) {
+  return fetchPaginated(
+    `/accounts/${address}/transactions`,
+    PAGE_SIZE,
+    TX_CAP
+  );
+}
+
+/**
+ * Fetch recent operations (DeFi proxy) for an account (up to 200).
+ * @param {string} address
+ * @returns {Promise<object[]>}
+ */
+export async function fetchOperations(address) {
+  return fetchPaginated(
+    `/accounts/${address}/operations`,
+    PAGE_SIZE,
+    OPERATIONS_CAP
+  );
+}
+
+/**
+ * Fetch the timestamp of the account's first transaction.
+ *
+ * Horizon accounts expose `last_modified_time`, which is not account age.
+ * The first transaction's `created_at` is the closest trustworthy proxy for
+ * account creation time. Returns null when the account has no transactions.
+ *
  * @param {string} address
  * @returns {Promise<string|null>}
  */
-export async function fetchAccountCreationTime(address) {
-  const data = await fetchJson(
+export async function fetchFirstTransactionTime(address) {
+  const page = await fetchJson(
     `${HORIZON_URL}/accounts/${address}/transactions?limit=1&order=asc`
   );
-  return data?._embedded?.records?.[0]?.created_at ?? null;
-}
-
-/**
- * Fetch recent transactions for an account (paginated up to `maxRecords`).
- * @param {string} address
- * @param {number} maxRecords
- * @returns {Promise<object[]>}
- */
-export async function fetchTransactions(address, maxRecords = 500) {
-  return fetchPaginated(
-    `${HORIZON_URL}/accounts/${address}/transactions?limit=200&order=desc`,
-    maxRecords
-  );
-}
-
-/**
- * Fetch operations (DeFi interactions proxy) for an account.
- * @param {string} address
- * @param {number} maxRecords
- * @returns {Promise<object[]>}
- */
-export async function fetchOperations(address, maxRecords = 200) {
-  return fetchPaginated(
-    `${HORIZON_URL}/accounts/${address}/operations?limit=200&order=desc`,
-    maxRecords
-  );
+  const first = page?._embedded?.records?.[0];
+  return first?.created_at ?? null;
 }

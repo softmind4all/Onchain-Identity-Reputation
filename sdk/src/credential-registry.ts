@@ -1,145 +1,128 @@
-import { Address, nativeToScVal } from "@stellar/stellar-sdk";
-import { SorobanClientBase, type TransactionSigner } from "./client-base";
-import type { Credential, StellarIdentityConfig } from "./types";
+import { SorobanContractClient } from "./client";
+import { toCredential } from "./convert";
+import type { SignerLike } from "./signer";
+import type {
+  Credential,
+  StellarIdentityConfig,
+  TransactionResult,
+} from "./types";
 
 /**
  * Client for the credential-registry Soroban contract.
+ *
+ * ## Usage
+ * ```ts
+ * const client = new CredentialRegistryClient(config);
+ * const isValid = await client.verify("G...", "KYC");
+ * ```
  */
-export class CredentialRegistryClient extends SorobanClientBase {
+export class CredentialRegistryClient extends SorobanContractClient {
   constructor(config: StellarIdentityConfig) {
     super(config, config.contracts.credentialRegistry);
   }
 
-  /**
-   * Returns true if the credential exists and has not expired.
-   */
+  async initialize(
+    signer: SignerLike,
+    admin: string
+  ): Promise<TransactionResult> {
+    return this.submit("initialize", [this.addressArg(admin)], signer);
+  }
+
+  async addIssuer(
+    signer: SignerLike,
+    issuer: string
+  ): Promise<TransactionResult> {
+    return this.submit("add_issuer", [this.addressArg(issuer)], signer);
+  }
+
+  async removeIssuer(
+    signer: SignerLike,
+    issuer: string
+  ): Promise<TransactionResult> {
+    return this.submit("remove_issuer", [this.addressArg(issuer)], signer);
+  }
+
+  async isIssuer(issuer: string): Promise<boolean> {
+    return this.simulate<boolean>("is_issuer", [this.addressArg(issuer)]);
+  }
+
+  /** Returns true if the credential exists and has not expired. */
   async verify(subject: string, credentialType: string): Promise<boolean> {
-    return this.simulateRead<boolean>(
-      "verify",
-      [
-        new Address(subject).toScVal(),
-        nativeToScVal(credentialType, { type: "string" }),
-      ],
-      subject
+    return this.simulate<boolean>("verify", [
+      this.addressArg(subject),
+      this.stringArg(credentialType),
+    ]);
+  }
+
+  /** Returns true if a credential exists, even if it has expired. */
+  async has(subject: string, credentialType: string): Promise<boolean> {
+    return this.simulate<boolean>("has", [
+      this.addressArg(subject),
+      this.stringArg(credentialType),
+    ]);
+  }
+
+  /** Fetch full credential data, or null if it does not exist. */
+  async get(
+    subject: string,
+    credentialType: string
+  ): Promise<Credential | null> {
+    if (!(await this.has(subject, credentialType))) return null;
+    return toCredential(
+      await this.simulate<unknown>("get", [
+        this.addressArg(subject),
+        this.stringArg(credentialType),
+      ])
     );
   }
 
-  /**
-   * Fetch full credential data.
-   */
-  async get(subject: string, credentialType: string): Promise<Credential> {
-    const raw = await this.simulateRead<{
-      issuer: string;
-      subject: string;
-      credential_type: string;
-      content_hash: Uint8Array;
-      issued_at: bigint | number;
-      expires_at: bigint | number;
-    }>(
-      "get",
-      [
-        new Address(subject).toScVal(),
-        nativeToScVal(credentialType, { type: "string" }),
-      ],
-      subject
-    );
-    return {
-      issuer: raw.issuer,
-      subject: raw.subject,
-      credentialType: raw.credential_type,
-      contentHash: raw.content_hash,
-      issuedAt: BigInt(raw.issued_at),
-      expiresAt: BigInt(raw.expires_at),
-    };
+  /** Number of credentials currently held by a subject. */
+  async credentialCount(subject: string): Promise<number> {
+    return this.simulate<number>("credential_count", [
+      this.addressArg(subject),
+    ]);
   }
 
-  /**
-   * Returns the count of currently active (non-expired) credentials for `subject`.
-   */
-  async activeCount(subject: string): Promise<number> {
-    return this.simulateRead<number>(
-      "active_count",
-      [new Address(subject).toScVal()],
-      subject
-    );
-  }
-
-  /**
-   * Issue a credential. Requires whitelisted issuer signer.
-   */
+  /** Issue a credential. Requires the issuer signer. */
   async issue(
-    signer: TransactionSigner,
+    signer: SignerLike,
+    issuer: string,
     subject: string,
     credentialType: string,
     contentHash: Uint8Array,
-    expiresAt: bigint = 0n
-  ): Promise<string> {
-    const issuerPub =
-      "publicKey" in signer && typeof signer.publicKey === "string"
-        ? signer.publicKey
-        : (signer as { publicKey(): string }).publicKey();
-
-    return this.submitWrite(signer, "issue", [
-      new Address(issuerPub).toScVal(),
-      new Address(subject).toScVal(),
-      nativeToScVal(credentialType, { type: "string" }),
-      nativeToScVal(Buffer.from(contentHash), { type: "bytes" }),
-      nativeToScVal(expiresAt, { type: "u64" }),
-    ]);
-  }
-
-  /**
-   * Revoke a credential. Requires original issuer or admin signer.
-   */
-  async revoke(
-    signer: TransactionSigner,
-    subject: string,
-    credentialType: string
-  ): Promise<string> {
-    const callerPub =
-      "publicKey" in signer && typeof signer.publicKey === "string"
-        ? signer.publicKey
-        : (signer as { publicKey(): string }).publicKey();
-
-    return this.submitWrite(signer, "revoke", [
-      new Address(callerPub).toScVal(),
-      new Address(subject).toScVal(),
-      nativeToScVal(credentialType, { type: "string" }),
-    ]);
-  }
-
-  /**
-   * Verify a salted, domain-separated commitment for an active credential.
-   */
-  async verifyCommitment(
-    subject: string,
-    credentialType: string,
-    salt: Uint8Array,
-    payloadHash: Uint8Array
-  ): Promise<boolean> {
-    return this.simulateRead<boolean>(
-      "verify_commitment",
+    expiresAt: bigint | number
+  ): Promise<TransactionResult> {
+    if (contentHash.length !== 32) {
+      throw new Error("contentHash must be exactly 32 bytes");
+    }
+    return this.submit(
+      "issue",
       [
-        new Address(subject).toScVal(),
-        nativeToScVal(credentialType, { type: "string" }),
-        nativeToScVal(Buffer.from(salt), { type: "bytes" }),
-        nativeToScVal(Buffer.from(payloadHash), { type: "bytes" }),
+        this.addressArg(issuer),
+        this.addressArg(subject),
+        this.stringArg(credentialType),
+        this.bytesArg(contentHash),
+        this.u64Arg(expiresAt),
       ],
-      subject
+      signer
     );
   }
 
-  /**
-   * Extend persistent TTL for a credential and its subject type index.
-   */
-  async extendCredentialTtl(
-    signer: TransactionSigner,
+  /** Revoke a credential. Requires the issuer or admin signer. */
+  async revoke(
+    signer: SignerLike,
+    caller: string,
     subject: string,
     credentialType: string
-  ): Promise<string> {
-    return this.submitWrite(signer, "extend_credential_ttl", [
-      new Address(subject).toScVal(),
-      nativeToScVal(credentialType, { type: "string" }),
-    ]);
+  ): Promise<TransactionResult> {
+    return this.submit(
+      "revoke",
+      [
+        this.addressArg(caller),
+        this.addressArg(subject),
+        this.stringArg(credentialType),
+      ],
+      signer
+    );
   }
 }

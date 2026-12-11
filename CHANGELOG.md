@@ -1,0 +1,54 @@
+# Changelog
+
+All notable changes to this project are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html). Contract ABI
+versions are tracked separately in `contracts/*/src/lib.rs`; a repository
+release does not imply a redeploy.
+
+## [Unreleased]
+
+### Added
+
+- Cross-contract conformance test pinning the revocation semantics: credential
+  state changes immediately, while the oracle-fed score changes on the next
+  submission.
+- Coverage thresholds for the SDK, backend and frontend, enforced in CI.
+- Security workflow now runs on every push and pull request (not only lockfile
+  changes), plus `gitleaks` history scanning and `dependency-review`.
+- Read-only `scripts/verify-testnet-evidence.sh` and
+  `scripts/check-admin-posture.sh`.
+- `Makefile` with `make verify`, `make evidence` and `make admin`.
+- `CHANGELOG.md`, `CODEOWNERS`, roadmap and release process.
+- Scoped `.gitleaks.toml` allowlist for public Testnet hashes and generated
+  `app/.next/` build artifacts, with a documented rotation warning.
+- Deterministic WASM builds with `--locked`, an exact Rust pin, path remapping
+  of the checkout, registry and sysroot, and a published
+  `contracts/wasm-manifest.json`; CI fails if the manifest is stale.
+- Seeded property tests for score bounds, per-signal monotonicity and quorum
+  non-increase.
+- Contract gas baselines (CPU/memory) and a dependency-free backend load
+  harness, documented in `docs/benchmarks.md`.
+
+### Changed
+
+- Clarified that `reputation-score::version()` is an ABI version, not a
+  deployment label; deployed bytecode must be identified by wasm hash.
+
+## [0.1.0] - 2026-12-07
+
+### Added
+
+- Four Soroban contracts: soulbound token, credential registry, reputation
+  score and identity aggregator.
+- TypeScript SDK with browser-safe entry point and salted credential
+  commitments.
+- Oracle backend with pagination, constant-time API-key auth, shared-store rate
+  limiting, idempotency and an audit log.
+- Next.js 16 frontend with CSP nonce and network guard.
+- Testnet deployment evidence, security review, testing guide, production
+  readiness and open-source acceptance report.
+- `SECURITY.md`, pinned Rust/Node toolchains and package metadata.
+
+[Unreleased]: https://github.com/softmind4all/Onchain-Identity-Reputation/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/softmind4all/Onchain-Identity-Reputation/releases/tag/v0.1.0

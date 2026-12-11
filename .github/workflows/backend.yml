@@ -4,10 +4,14 @@ on:
   push:
     paths:
       - "backend/**"
+      - "sdk/**"
       - ".github/workflows/backend.yml"
   pull_request:
     paths:
       - "backend/**"
+      - "sdk/**"
+      - ".github/workflows/backend.yml"
+  workflow_dispatch:
 
 jobs:
   test:
@@ -16,14 +20,21 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
-          node-version: "20"
+          node-version: "22"
           cache: "npm"
           cache-dependency-path: backend/package-lock.json
 
+      - name: Build local SDK
+        working-directory: sdk
+        run: |
+          npm ci
+          npm run build
+
       - run: npm ci
 
-      - run: npm test
+      - name: Tests with coverage thresholds
+        run: npm run test:coverage

@@ -2,19 +2,30 @@
   "name": "@stellar-identity/oracle",
   "version": "0.1.0",
   "description": "Oracle service: reads Stellar Horizon API and submits reputation signals on-chain",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.9"
+  },
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --forceExit"
+    "test": "node --experimental-vm-modules node_modules/.bin/jest --forceExit",
+    "test:coverage": "node --experimental-vm-modules node_modules/.bin/jest --forceExit --coverage",
+    "bench": "node bench/load.mjs"
   },
   "dependencies": {
-    "@stellar/stellar-sdk": "^12.3.0",
-    "express": "^4.22.3"
+    "@stellar-identity/sdk": "file:../sdk",
+    "@stellar/stellar-sdk": "^17.5.0",
+    "express": "^4.22.3",
+    "node-fetch": "3.3.2"
   },
   "devDependencies": {
     "jest": "29.7.0",
     "supertest": "7.0.0"
   },
-  "type": "module"
+  "type": "module",
+  "optionalDependencies": {
+    "redis": "^6.4.0"
+  }
 }

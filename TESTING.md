@@ -1,25 +1,272 @@
-# Testing & Verification Matrix
+# Testing Guide
 
-This document distinguishes between **locally tested functionality** (unit/mocked tests) and **live Stellar Testnet verification**.
+This document describes how to reproduce the local verification suite and
+records the results from the latest acceptance run on **2026-12-07**
+(commit `fb1341f`).
 
----
-
-## 1. Local Automated Tests
-
-| Workspace | Command | Scope & Mocking | Status |
-|---|---|---|---|
-| **Contracts (Rust)** | `cargo fmt --all -- --check` | Formatting across all 5 crates | Passed |
-| **Contracts (Rust)** | `cargo clippy --workspace --all-targets -- -D warnings` | Static lints across all 5 crates | Passed |
-| **Contracts (Rust)** | `cargo test --workspace` | 33 tests across 7 crates: unit tests, governance (multisig & timelock), multi-oracle median quorum, decay, disputes, salted commitments, and `contractimport!` cross-contract WASM E2E | 33 passed |
-| **Contracts (WASM)** | `cargo build --workspace --target wasm32v1-none --release` | Optimized `wasm32v1-none` release builds for all 6 contracts | 6/6 built |
-| **Backend (Node)** | `cd backend && npm test` | 15 tests: Sybil-resistant signal math, Horizon mocks, `404`/`400`/`401` validation, security headers, and `429` rate limiting | 15 passed |
-| **SDK (TypeScript)** | `cd sdk && npm run lint && npm run build && npm test` | ESLint, `tsc`, and 10 tests (type checks + mocked `SorobanRpc.Server` retries/simulation/error parsing) | 10 passed |
-| **Frontend (Next.js)** | `cd app && npm test && npm run build` | 4 component tests (`IdentityCard`) + Next.js `14.2.35` production build & type check | 4 passed / built |
+All commands are run from the repository root unless noted.
 
 ---
 
-## 2. Live Stellar Testnet Verification
+## 0. One command
 
-- **CLI E2E:** Deployed all 4 WASMs to Testnet, initialized all 4 contracts, registered issuer & oracle, minted SBT, issued `KYC` and `StellarDeveloper` credentials, verified `KYC`, revoked `StellarDeveloper`, verified revocation, submitted reputation signals, and queried `identity-aggregator::profile` (`has_soulbound: true, credential_count: 1, reputation_score: 545`).
-- **SDK Live Read:** Executed `IdentityAggregatorClient.profile("GAU4HJ2WWN3ZABV5DNB4VUL3G5Y7VNH45JIYJMGYFQEEYPP5IXG4A4OT")` against Testnet RPC, returning `{"hasSoulbound":true,"reputationScore":545,"credentialCount":1}`.
-- **Not Yet Live-Tested:** Interactive browser Freighter signing flow in `app/` (tested via `next build` and unit tests; requires Freighter browser extension).
+```bash
+make install    # npm ci in sdk/, backend/, app/
+make verify     # contracts + SDK + backend + frontend
+make wasm-check # rebuild and compare the published WASM hashes
+make bench      # contract gas + backend load baselines
+```
+
+Coverage thresholds are enforced by `npm run test:coverage` in each JS package;
+they are regression ratchets, not aspirational targets. `make evidence` and
+`make admin` are read-only checks of public Testnet state.
+
+## 1. Prerequisites
+
+| Tool | Version used | Notes |
+|---|---|---|
+| Rust | 1.100.1 (via rustup) | `rust-toolchain.toml` pins the exact release and components |
+| WASM targets | `wasm32v1-none`, `wasm32-unknown-unknown` | installed by `rust-toolchain.toml` |
+| Node.js | 24.22.2 (CI and `.nvmrc` use 22) | Next.js 16 requires Node **>= 20.9** |
+| npm | 11.19.1 | CI uses npm from Node 22 |
+| Stellar CLI | 30.0.1 | Optional locally; only needed for `stellar contract build` and deployment |
+
+```bash
+rustup target add wasm32v1-none wasm32-unknown-unknown
+rustup component add rustfmt clippy
+```
+
+The Testnet integration test additionally needs deployed contract IDs and a
+Testnet secret; it is skipped by default.
+
+---
+
+## 2. Contracts (Rust)
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo build --workspace --target wasm32v1-none --release
+```
+
+If the Stellar CLI is installed, `stellar contract build` is equivalent for the
+optimized WASM artifacts.
+
+Latest result:
+
+| Check | Result |
+|---|---|
+| `cargo fmt --all -- --check` | Pass |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Pass |
+| `cargo test --workspace` | **73 passed**, 0 failed (3 ignored gas benchmarks) |
+| `cargo build --workspace --target wasm32v1-none --release` | 5 contracts built |
+
+Test breakdown:
+
+| Crate | Tests |
+|---|---|
+| `credential-registry` | 12 |
+| `identity-aggregator` | 8 |
+| `reputation-score` | 25 |
+| `soulbound-token` | 11 |
+| `timelock-controller` | 14 |
+
+---
+
+## 3. SDK
+
+```bash
+cd sdk
+npm ci
+npm run lint
+npm run build
+npm test
+```
+
+| Check | Result |
+|---|---|
+| `npm run lint` | Pass (ESLint 10 flat config, 0 errors) |
+| `npm run build` | Pass (`tsc`) |
+| `npm test` | **30 passed**, 1 skipped (Testnet E2E) |
+
+The SDK Jest config transpiles `@stellar/stellar-sdk`'s ESM-only dependencies
+with Babel so the real packages are exercised rather than mocked.
+
+### Testnet integration test (opt-in)
+
+```bash
+cd sdk
+STELLAR_IDENTITY_E2E=1 \
+E2E_INITIALIZE=0 \
+STELLAR_ADMIN_SECRET=... \
+SOULBOUND_CONTRACT=... \
+CREDENTIAL_CONTRACT=... \
+REPUTATION_CONTRACT=... \
+AGGREGATOR_CONTRACT=... \
+npm test -- --runInBand src/__tests__/testnet.integration.test.ts
+```
+
+This test is **not** part of the default run and was **not executed** in the
+2026-12-04 pass (no Testnet secret was available in the environment). The last
+recorded live run is in
+[`TESTNET_DEPLOYMENT_EVIDENCE.md`](TESTNET_DEPLOYMENT_EVIDENCE.md).
+
+---
+
+## 4. Backend
+
+The backend depends on the built SDK (`file:../sdk`), so build it first.
+
+```bash
+cd sdk && npm ci && npm run build
+cd ../backend
+npm ci
+npm test
+```
+
+Latest result: **52 passed**, 0 failed, across 7 suites:
+
+| Suite | Coverage |
+|---|---|
+| `tests/app.test.js` | Health, signals, auth, issuer/oracle management, error paths, key comparison |
+| `tests/rate-limit.test.js` | Quota enforcement, HTTP 429, headers, window reset, per-client isolation, shared store across instances, trusted-proxy behavior, `/health` exemption |
+| `tests/rate-limit-store.test.js` | Memory store windows, Redis store keys/expiry, `TRUST_PROXY` parsing |
+| `tests/horizon.test.js` | Horizon pagination/retry behavior |
+| `tests/signals.test.js` | Signal normalization and the five-signal model |
+| `tests/idempotency.test.js` | Replay, in-flight 409, 5xx retry, TTL expiry, invalid key |
+| `tests/audit-log.test.js` | JSON record shape, sink failures, accepted/failed/rejected/replayed events |
+
+### Rate limiter behavior
+
+The API throttles every route except `/health`:
+
+| Variable | Default |
+|---|---|
+| `RATE_LIMIT_WINDOW_MS` | `60000` |
+| `RATE_LIMIT_MAX` | `120` |
+| `RATE_LIMIT_STORE` | `memory` (`memory` or `redis`) |
+| `REDIS_URL` | — (required for `redis`) |
+| `TRUST_PROXY` | `false` |
+
+Exceeding the quota returns **HTTP 429** with `Retry-After` and
+`{ "error": "rate limit exceeded", "retryAfterSeconds": N }`.
+
+With `RATE_LIMIT_STORE=memory` each process enforces its own quota; use
+`redis` when running more than one replica. Startup fails if the Redis store is
+unreachable, rather than silently falling back to per-instance limits.
+`TRUST_PROXY` is off by default so `X-Forwarded-For` cannot be spoofed; set it
+to the hop count or CIDRs of the proxies you operate. Store outages fail open
+(requests are allowed and the error is logged) so Redis cannot take the API
+down.
+
+---
+
+## 5. Frontend
+
+```bash
+cd sdk && npm ci && npm run build
+cd ../app
+npm ci
+npm test
+npm run build
+```
+
+| Check | Result |
+|---|---|
+| `npm test` | **25 passed**, 5 suites |
+| `npm run build` | Pass (Next.js 16.5.0, Turbopack) |
+
+The suite covers the shared components plus the network guard
+(`__tests__/network.test.ts`) and the CSP builder (`__tests__/csp.test.ts`).
+`next build` also type-checks `src/proxy.ts`, which emits the CSP and nonce.
+
+`next.config.js` sets `turbopack.root` to the repository root so Turbopack can
+resolve the `file:../sdk` symlink, which points outside `app/`. Without it, the
+Next 16 build fails with `Module not found: Can't resolve '@stellar-identity/sdk'`.
+
+`next lint` is deprecated/removed in Next 16; the app has no active ESLint
+configuration. Type checking runs as part of `next build`.
+
+---
+
+## 6. Dependency audit
+
+```bash
+for p in sdk backend app; do (cd "$p" && npm audit); done
+```
+
+- Runtime tree (`npm audit --omit=dev`): **0 vulnerabilities** in all three.
+- `npm audit --audit-level=high`: **pass**. Low-severity `npm audit` still
+  reports moderate, dev-only `glob` advisories through Jest 29; there is no
+  non-breaking fix.
+- `cargo audit`: **exit 0**. Two advisories in `soroban-env-host`'s host-only
+  tree are documented ignores in `.cargo/audit.toml`; two `serde_json`
+  advisories published 2026-12-06 were fixed by a targeted lockfile bump to
+  1.0.157.
+
+Details and the before/after table are in [`SECURITY_REVIEW.md`](SECURITY_REVIEW.md).
+
+---
+
+## 7. What CI runs
+
+| Workflow | Trigger | Steps |
+|---|---|---|
+| `.github/workflows/contracts.yml` | `contracts/**`, Cargo files | fmt, clippy, test, reproducible WASM build + manifest check |
+| `.github/workflows/sdk.yml` | `sdk/**` | `npm ci`, build, lint, tests with coverage thresholds |
+| `.github/workflows/backend.yml` | `backend/**`, `sdk/**` | build SDK, tests with coverage thresholds |
+| `.github/workflows/frontend.yml` | `app/**`, `sdk/**` | build SDK, tests with coverage, Playwright browser E2E, production build |
+| `.github/workflows/security.yml` | **every push/PR**, weekly | `cargo audit`, npm audit (high + runtime-only), `gitleaks`, dependency review |
+| `.github/workflows/testnet-e2e.yml` | manual dispatch | gated Testnet lifecycle |
+
+CI and `.nvmrc` pin Node 22; local runs here used Node 24. Both satisfy
+Next.js 16's `>= 20.9` requirement. Browser E2E needs Chromium and its system
+libraries; CI installs them with `npx playwright install --with-deps chromium`.
+
+---
+
+## 8. Troubleshooting
+
+| Symptom | Cause / fix |
+|---|---|
+| `cargo: command not found` | Add `$HOME/.cargo/bin` to `PATH` or install rustup |
+| `Module not found: @stellar-identity/sdk` during `next build` | Build the SDK first and keep `turbopack.root` pointed at the repository root |
+| Backend tests fail loading `uint8array-extras` as ESM | The backend suite runs with `--experimental-vm-modules`; keep the `sdk` build current and use the provided `npm test` script |
+| `Failed to type check` on `jest.fn()` mocks | Type the mock explicitly: `jest.fn<FreighterSign>()` |
+| Tests hang after completion | Backend scripts use `--forceExit`; the rate limiter's cleanup timer is `unref`'d |
+
+---
+
+## 9. Known gaps
+
+- Browser smoke coverage exists (`app/e2e/ui.spec.ts`); the real Freighter
+  extension flow is not automated because CI has no extension profile.
+- Coverage thresholds are per-module for the SDK and app (Jest's global
+  threshold double-counts harness files under ts-jest/next-jest); the backend
+  uses a global floor.
+- No load, gas, or size-budget benchmarks.
+- No coverage thresholds enforced.
+- The Testnet E2E test is manual and was not run in this pass (no Testnet
+  secret); its last recorded live run is 2026-12-03.
+- `cargo audit` runs in CI; two advisories in `soroban-env-host`'s host-only
+  dependency tree are documented ignores in `.cargo/audit.toml`.
+- The timelock controller is not deployed and the live admin migration has not
+  been executed (no admin keys or Stellar CLI in the build environment).
+- WASM artifacts cannot be byte-compared with the deployed ones without
+  `stellar contract build` 30.0.1; source is ahead of the live bytecode.
+
+## 10. Acceptance run (2026-12-07, `fb1341f`)
+
+| Layer | Result |
+|---|---|
+| Contracts | 73 tests; fmt, clippy, reproducible 5-contract wasm manifest, `cargo audit` all pass |
+| SDK | clean `npm ci`; build, lint, 30 tests pass (1 Testnet test skipped) |
+| Backend | clean `npm ci`; 52 tests pass |
+| Frontend | clean `npm ci`; 25 tests pass; Playwright browser smoke test passes; Next 16 production build passes |
+| CI | Contracts/SDK/Backend/Frontend workflows green on `fb1341f` |
+| Security workflow | did not run on `fb1341f` (lockfile-only trigger); last green `bc72c58` |
+| Testnet | deployment IDs and 3 deploy transactions re-checked read-only; E2E not re-run |
+
+See [`OPEN_SOURCE_ACCEPTANCE_REPORT.md`](OPEN_SOURCE_ACCEPTANCE_REPORT.md) for
+the full gap audit and feature-to-evidence matrix.
