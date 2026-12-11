@@ -12,6 +12,7 @@
 
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import express from "express";
+import { createAlerter } from "./alerting.js";
 import { createAuditLogger } from "./audit-log.js";
 import { createIdempotency } from "./idempotency.js";
 import {
@@ -21,6 +22,7 @@ import {
   fetchTransactions,
 } from "./horizon.js";
 import { computeSignals } from "./signals.js";
+import { createMetrics } from "./metrics.js";
 import { createRateLimiter, parseTrustProxy } from "./rate-limit.js";
 import {
   addIssuer,
@@ -37,6 +39,10 @@ export function createApp({
   rateLimitStore = process.env.RATE_LIMIT_STORE ?? "memory",
   audit = createAuditLogger(),
   idempotency,
+  idempotencyStore,
+  idempotencyStoreKind = process.env.IDEMPOTENCY_STORE ?? "memory",
+  alert = createAlerter(),
+  metrics = createMetrics(),
 } = {}) {
   const app = express();
   const configuredTtl = Number(process.env.IDEMPOTENCY_TTL_MS);
@@ -47,6 +53,7 @@ export function createApp({
   const idempotent =
     idempotency ??
     createIdempotency({
+      store: idempotencyStore,
       ttlMs: idempotencyTtlMs,
       onEvent: (event, fields) => audit(`idempotency.${event}`, fields),
     });
@@ -61,6 +68,7 @@ export function createApp({
   app.use(express.json({ limit: "64kb" }));
   // Throttle every endpoint except the unauthenticated liveness probe.
   app.use(rateLimit ?? createRateLimiter());
+  app.use(metrics.middleware());
 
   const STELLAR_ADDRESS = /^G[A-Z2-7]{55}$/;
 
@@ -83,15 +91,32 @@ export function createApp({
     return timingSafeEqual(provided, secret);
   }
 
+  /**
+   * Verify an API key against the current secret and, during a rotation
+   * window, the previous one (`<envName>_PREVIOUS`). Accepting both lets an
+   * operator roll a key without dropping in-flight clients; removing the
+   * previous value completes the rotation. Every comparison is constant-time.
+   */
   function requireApiKey(req, res, envName) {
-    const expected = process.env[envName];
-    if (!expected) {
+    const current = process.env[envName];
+    const previous = process.env[`${envName}_PREVIOUS`];
+    if (!current && !previous) {
       // Distinguish "not configured" (503, operator error) from a bad key
       // (401, caller error) so a deployment misconfiguration is obvious.
+      void alert("api_key_not_configured", {
+        severity: "critical",
+        message: `${envName} is not configured`,
+        fields: { envName },
+      });
       res.status(503).json({ error: `${envName} is not configured` });
       return false;
     }
-    if (!safeEqual(req.header("x-api-key"), expected)) {
+    const provided = req.header("x-api-key");
+    // Evaluate both comparisons so the accept path costs the same whether or
+    // not a rotation window is open.
+    const matchesCurrent = current ? safeEqual(provided, current) : false;
+    const matchesPrevious = previous ? safeEqual(provided, previous) : false;
+    if (!matchesCurrent && !matchesPrevious) {
       res.status(401).json({ error: "unauthorized" });
       return false;
     }
@@ -100,6 +125,21 @@ export function createApp({
 
   function validAddress(value) {
     return typeof value === "string" && STELLAR_ADDRESS.test(value);
+  }
+
+  /**
+   * Only the five numeric signals are submitted on chain. The breakdown and
+   * diagnostics are returned to callers for explainability but never signed
+   * into a contract argument.
+   */
+  function signalPayload(scored) {
+    return {
+      txVolume: scored.txVolume,
+      credentialCount: scored.credentialCount,
+      governanceVotes: scored.governanceVotes,
+      accountAgeDays: scored.accountAgeDays,
+      defiInteractions: scored.defiInteractions,
+    };
   }
 
   async function collectSignals(address) {
@@ -123,6 +163,10 @@ export function createApp({
     );
   }
 
+  app.get("/metrics", (_req, res) => {
+    res.type("text/plain; version=0.0.4").send(metrics.render());
+  });
+
   app.get("/health", (_req, res) => {
     res.json({
       status: "ok",
@@ -135,6 +179,8 @@ export function createApp({
         process.env.ADMIN_SECRET && process.env.CREDENTIAL_CONTRACT
       ),
       rateLimitStore: rateLimitStore === "redis" ? "redis" : "memory",
+      idempotencyStore:
+        idempotencyStoreKind === "redis" ? "redis" : "memory",
     });
   });
 
@@ -144,13 +190,23 @@ export function createApp({
       return res.status(400).json({ error: "invalid Stellar address" });
     }
     try {
-      const signals = await collectSignals(address);
-      if (!signals) {
+      const scored = await collectSignals(address);
+      if (!scored) {
         return res.status(404).json({ error: "account not found" });
       }
-      return res.json({ address, signals });
+      return res.json({
+        address,
+        signals: signalPayload(scored),
+        breakdown: scored.breakdown,
+        diagnostics: scored.diagnostics,
+      });
     } catch (err) {
       console.error(err);
+      void alert("signal_pipeline_error", {
+        severity: "warning",
+        message: "signal pipeline failed",
+        fields: { address },
+      });
       return res.status(502).json({ error: "oracle pipeline error" });
     }
   });
@@ -164,21 +220,26 @@ export function createApp({
         requestId,
         reason: "invalid_address",
       });
+      metrics.inc("oracle_submissions_total", { result: "rejected" });
       return res.status(400).json({ error: "invalid Stellar address" });
     }
 
     const startedAt = Date.now();
     await idempotent(req, res, async () => {
       try {
-        const signals = await collectSignals(address);
-        if (!signals) {
+        const scored = await collectSignals(address);
+        if (!scored) {
           audit("oracle.submission.rejected", {
             requestId,
             address,
             reason: "account_not_found",
           });
+          metrics.inc("oracle_submissions_total", {
+            result: "rejected",
+          });
           return { status: 404, body: { error: "account not found" } };
         }
+        const signals = signalPayload(scored);
         const result = await submitSignals(address, signals);
         audit("oracle.submission.accepted", {
           requestId,
@@ -188,11 +249,14 @@ export function createApp({
           durationMs: Date.now() - startedAt,
           signals,
         });
+        metrics.inc("oracle_submissions_total", { result: "accepted" });
         return {
           status: 200,
           body: {
             address,
             signals,
+            breakdown: scored.breakdown,
+            diagnostics: scored.diagnostics,
             transactionHash: result.hash,
             ledger: result.ledger,
           },
@@ -205,6 +269,12 @@ export function createApp({
           address,
           durationMs: Date.now() - startedAt,
           error: message,
+        });
+        metrics.inc("oracle_submissions_total", { result: "failed" });
+        void alert("oracle_submission_failed", {
+          severity: "critical",
+          message: "oracle submission failed",
+          fields: { requestId, address, error: message },
         });
         console.error(err);
         return { status: 502, body: { error: message } };

@@ -1,6 +1,6 @@
 # Reputation Scoring Model
 
-**Date:** 2026-12-07
+**Date:** 2026-12-07; backend v3 section updated 2026-12-11.
 **Scope:** the formula in `contracts/reputation-score`, the signal pipeline in
 `backend/src/signals.js`, and the oracle/quorum design.
 
@@ -86,9 +86,14 @@ provenance record are required before the word is justified.
 
 ---
 
-## 3. How gameable is each signal today?
+## 3. How gameable was each signal before v3?
 
-The backend (`backend/src/signals.js`) computes:
+This section records the historical count-based model that shipped before
+2026-12-11. Section 8 describes the implemented v3 controls; treat the table
+below as the gap analysis that motivated them. The on-chain weights and clamp
+are unchanged.
+
+The pre-v3 backend (`backend/src/signals.js`) computed:
 
 | Signal | Source | Cap | Cheap manipulation |
 |---|---|---|---|
@@ -198,7 +203,12 @@ it does not remove the oracle trust assumption.
 | Score refresh after credential revocation | **Not implemented** |
 | Dispute window / oracle slashing | **Not implemented** |
 | Canonical governance signal | **Not implemented** (heuristic proxy) |
-| Cost-weighted activity | **Not implemented** (count-based today) |
+| Cost-weighted activity | **Implemented in the backend (v3)**; see section 8 |
+| Distinct-venue / distinct-key deduplication | **Implemented in the backend (v3)** |
+| Self-transfer, failed-tx and duplicate exclusion | **Implemented in the backend (v3)** |
+| Burst / duplicate-ratio penalties | **Implemented in the backend (v3)** |
+| Age × activity continuity | **Implemented in the backend (v3)** |
+| Score breakdown in the API | **Implemented in the backend (v3)** |
 
 ---
 
@@ -249,3 +259,69 @@ It does not recompute the score when a credential is revoked (the reputation
 contract has no registry reference), does not decay a value economically, and
 does not add a dispute window. Those need a cross-contract call or new state and
 are deliberately out of scope here.
+
+---
+
+## 8. Backend scoring v3 (implemented 2026-12-11)
+
+`backend/src/signals.js` now targets the cheap-grinding paths in section 3. The
+contract ABI and weights are unchanged: the backend still submits five integers
+in `[0, 100]`, so this is a backend release, **not** a redeploy.
+
+### Normalization
+
+Every metric maps through `f(x) = 100·x / (x + k)` instead of a linear cap:
+
+| Signal | Input | `k` | Notes |
+|---|---|---|---|
+| `txVolume` | Non-self native payments (XLM) + fees paid | 250 XLM | Failed and duplicate-hash transactions dropped |
+| `credentialCount` | Active on-chain credentials | 20 | Issuer-gated; unchanged source |
+| `governanceVotes` | **Distinct** `gov`/`vote` data keys | 10 | Replaying one key counts once |
+| `defiInteractions` | **Distinct** contract ids / offer venues / pools | 20 | A loop into one contract counts once |
+| `accountAgeDays` | Age capped at 730 days | — | Linear, multiplied by `0.4 + 0.6·continuity` |
+
+`continuity = min(1, distinct active months / 12)`, computed over the scored
+(unique, successful) transactions. An aged but dormant account therefore keeps
+at most 40% of the age component.
+
+### Anti-wash controls
+
+- Self-transfers (`from == to`, or subject → subject) are excluded and counted
+  in `diagnostics.selfTransfersExcluded`.
+- Duplicate transaction hashes are scored once; failed transactions are
+  ignored.
+- More than 50 transactions in one hour applies a `0.7` multiplier to the two
+  activity components; a duplicate ratio above 25% applies `0.8`. Both are
+  reported in `diagnostics.penalties`.
+
+### Explainability
+
+`GET /signals/:address` and `POST /signals/:address` return:
+
+- `signals`: the five integers that are submitted on chain.
+- `breakdown`: per signal `{ raw, unit, formula, score }`.
+- `diagnostics`: scored/dropped counts, XLM totals, burst and duplicate data,
+  the distinct DeFi and governance keys, and active months.
+
+### What v3 does not fix
+
+- The oracle is still the trust boundary: it computes the input and the
+  contract can only clamp it. A malicious oracle can submit any `[0,100]`
+  value, bounded by the median when a genuine quorum exists.
+- Governance remains a `manage_data` heuristic; deduplication raises the cost
+  but does not make it canonical.
+- Credential count is still count-based; the issuer allow-list is the real
+  control.
+- Economic decay over time is not applied: v2 freshness expiry (section 7)
+  treats stale data as absent rather than discounting it.
+- Caps and curve constants are backend policy, not enshrined on chain, and can
+  be changed by whoever operates the oracle.
+
+### Tests
+
+`backend/tests/signals.test.js` covers self-transfer exclusion, dust vs. value,
+unique/failed transactions, burst penalties, distinct governance keys, distinct
+DeFi venues, diminishing credential returns, age continuity, curve bounds, and
+a 200-case randomized invariant test asserting integer signals in `[0, 100]`.
+`backend/tests/app.test.js` asserts that only the five numeric signals are
+signed into the submission and that the breakdown is returned.
