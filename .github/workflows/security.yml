@@ -75,7 +75,12 @@ jobs:
         run: gitleaks git . --config .gitleaks.toml --redact --no-banner
 
   dependency-review:
-    if: github.event_name == 'pull_request'
+    # The action requires this repository's Dependency Graph. It fails hard
+    # (not "skipped") when the graph is disabled, which would make every PR
+    # red for an infrastructure setting. Enable the graph in
+    # Settings -> Code security and analysis, then set the repository
+    # variable ENABLE_DEPENDENCY_REVIEW=true to turn the gate on.
+    if: github.event_name == 'pull_request' && vars.ENABLE_DEPENDENCY_REVIEW == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

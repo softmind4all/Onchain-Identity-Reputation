@@ -321,7 +321,7 @@ impl ReputationScore {
         if !authorized {
             panic!("oracle not authorized");
         }
-        if name.len() == 0 || url.len() == 0 {
+        if name.is_empty() || url.is_empty() {
             panic!("name and url are required");
         }
 
@@ -724,7 +724,7 @@ fn clear_subject_signals(env: &Env, subject: &Address) {
                     remaining.push_back(candidate);
                 }
             }
-            if remaining.len() == 0 {
+            if remaining.is_empty() {
                 env.storage().persistent().remove(&subjects_key);
             } else {
                 env.storage().persistent().set(&subjects_key, &remaining);
