@@ -20,6 +20,12 @@ It records only public data: contract IDs, transaction hashes, and WASM hashes.
 | Soroban SDK | 21.7.6 |
 | WASM target | `wasm32v1-none`, optimized release profile |
 
+> **Source/deployment gap (2026-12-11):** the repository now contains
+> reputation ABI v3 (oracle provenance, dispute window). The deployed bytecode
+> below predates it and has **not** been redeployed. No new Testnet
+> transactions were executed in the 2026-12-11 hardening pass; all figures
+> below remain the 2026-12-03 deployment.
+
 The deployment used a throwaway Testnet admin key funded by Friendbot.
 
 **Admin address (public key only):**

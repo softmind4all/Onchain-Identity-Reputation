@@ -175,9 +175,9 @@ Run from a clean install on this branch:
 |---|---|
 | `cargo fmt --all -- --check` | pass |
 | `cargo clippy --workspace --all-targets -- -D warnings` | pass |
-| `cargo test --workspace` | **87 passed, 0 failed** (3 ignored gas benchmarks) |
+| `cargo test --workspace` | **91 passed, 0 failed** (3 ignored gas benchmarks) |
 | SDK `npm run lint` / `npm run build` | pass |
-| SDK `npm test` | **30 passed, 1 skipped** (gated Testnet E2E) |
+| SDK `npm test` | **33 passed, 1 skipped** (gated Testnet E2E) |
 | Backend `npm run test:coverage` | **80 passed, 0 failed** (10 suites; thresholds pass) |
 | App `npm run test:coverage` | **31 passed, 0 failed** (6 suites; thresholds pass) |
 | App `npm run build` (Next.js 16.5.0) | pass |
@@ -196,7 +196,8 @@ After the phased pass, three follow-up increments landed on the same branch
 without changing the five on-chain signal weights:
 
 - **Reputation contract ABI v3:** admin-attested oracle provenance plus a
-dispute window and challenge/resolve circuit breaker (14 new tests; 87 total).
+dispute window and challenge/resolve circuit breaker (14 tests added with the
+ABI, 4 adversarial tests later; 91 total).
 - **Backend alert hooks:** de-duplicated JSON webhook (`ALERT_WEBHOOK_URL`) for
 submission failures, missing API-key configuration and pipeline errors.
 - **Shared idempotency store:** `IDEMPOTENCY_STORE=redis` with an atomic

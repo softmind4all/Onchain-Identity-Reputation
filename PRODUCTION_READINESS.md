@@ -1,6 +1,6 @@
 # Production Readiness Assessment
 
-**Assessment date:** 2026-12-04 (re-verified 2026-12-07 on `fb1341f`)
+**Assessment date:** 2026-12-04 (re-verified 2026-12-11 on `120b57c`)
 **Verdict: NOT PRODUCTION-READY. Do not deploy to Mainnet.**
 
 Open-source acceptance is assessed separately: **Conditionally Ready** for public
@@ -15,14 +15,27 @@ not fixable by more unit tests.
 No Mainnet deployment has been performed. The existing Testnet contracts are
 preserved as deployed.
 
+### Hardening pass (2026-12-11)
+
+- **Implemented:** reputation ABI v3 dispute window and oracle provenance in
+  source, with SDK v3 methods; backend alert hooks and a shared Redis
+  idempotency store; adversarial quorum/dispute tests.
+- **Tested locally:** 91 contract tests, 33 SDK tests (+1 skipped Testnet),
+  80 backend tests, 31 frontend tests, clippy/fmt, SDK lint/build, Next build,
+  reproducible 5-contract WASM manifest and high-severity npm audits.
+- **Deployed:** none of the ABI v3 changes. Live contracts remain at the
+  2026-12-03 bytecode, whose reputation build predates provenance/disputes.
+- **Independently verified:** nothing. No external audit, no independent
+  operator, no Testnet dispute rehearsal.
+
 ---
 
 ## 1. Scorecard
 
 | Area | State | Gate to production |
 |---|---|---|
-| Contracts | Implemented; **87** tests (3 ignored); clippy/fmt clean; WASM builds including timelock | Independent audit, upgrade/migration plan |
-| SDK | Implemented; 30 tests; lint/build clean; browser entry without keypair code; salted commitments; dedicated `./commitment` subpath | Published package review |
+| Contracts | Implemented; **91** tests (3 ignored); clippy/fmt clean; WASM builds including timelock | Independent audit, upgrade/migration plan |
+| SDK | Implemented; 33 tests; lint/build clean; browser entry without keypair code; salted commitments; dedicated `./commitment` subpath | Published package review |
 | Oracle backend | Implemented; **80** tests; shared-store rate limiting, idempotency + `TRUST_PROXY`; authenticated, constant-time key checks with rotation window; alert webhook hooks; JSON audit log; Prometheus `/metrics` | Run Redis, configure alert receiver, secret manager |
 | Frontend | Implemented; **31** tests; nonce CSP; Testnet/Mainnet guard; salted-commitment generation; production build passes | Role-aware UI, real-extension E2E |
 | Reputation model | Formula verified; median/quorum tested; backend v3 cost-weights value, deduplicates venues/keys and penalizes bursts | **Canonical governance signal and economic decay still missing**; the oracle remains the trust boundary. See `docs/scoring-model.md` §8 |
@@ -30,16 +43,16 @@ preserved as deployed.
 | Testnet | Deployed and exercised end to end | Re-run E2E against final artifacts |
 | Dependencies | 0 runtime npm vulnerabilities; dev-only moderate `glob` via Jest; two documented host-only Rust advisories; `serde_json` advisories patched | Dev-dependency refresh; keep high-severity gate green |
 | Admin controls | Staged 2-of-3 migration; on-chain timelock controller implemented and tested | Apply both to the live admin; redeploy/hand over the three fixed-admin contracts |
-| Oracle decentralization | 2-of-2 median implemented | Independent operators, provenance, dispute window |
+| Oracle decentralization | Median/quorum, admin-attested provenance and a dispute circuit breaker implemented (ABI v3); live 2-of-2 still includes the admin address | Independent operators, provenance published, disputes exercised on Testnet |
 | Independent audit | **Not performed** | Mandatory before Mainnet |
-| Monitoring / incident response | **Not implemented** | Metrics, alerts, runbooks, on-call |
+| Monitoring / incident response | Prometheus `/metrics`, de-duplicated alert webhooks and an incident runbook exist; no receiver or on-call rotation is configured | Wire alerts to a real receiver, staff on-call, rehearse the runbook |
 
 ---
 
 ## 2. What is verified
 
 - **Contracts:** `cargo fmt --check`, `cargo clippy -- -D warnings`, and
-  `cargo test --workspace` (**87** tests, 3 ignored gas benchmarks) pass;
+  `cargo test --workspace` (**91** tests, 3 ignored gas benchmarks) pass;
   optimized `wasm32v1-none` builds succeed for all five contracts, including
   the timelock controller.
 - **SDK:** TypeScript build, ESLint, and 30 unit tests pass; the Testnet
@@ -96,6 +109,8 @@ preserved as deployed.
    commitment. See [`docs/privacy-threat-model.md`](docs/privacy-threat-model.md).
 7. **TTL extension is short.** 100,000 ledgers (~5.8 days) can archive idle
    credentials/tokens; `credential_count` does not refresh each key it reads.
+   There is no automated keeper. The required design and manual restore
+   procedure are documented in [`docs/ttl-keeper.md`](docs/ttl-keeper.md).
 
 ### P1 — required for a production service
 

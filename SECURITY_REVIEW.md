@@ -64,10 +64,10 @@ Carried forward from [`docs/audit.md`](docs/audit.md), with current status.
 | ID | Finding | Severity | Status |
 |---|---|---|---|
 | C-1 | `initialize` could be front-run because it did not require admin auth | Critical | Fixed; `admin.require_auth()` in all four contracts, single-use initialization. Residual: split deploy/initialize transactions are still exposed unless the admin is a multisig. |
-| H-1 | No TTL management; state could archive | High | Fixed; TTL bumped on access with a 100-ledger threshold and 100,000-ledger extension. Residual: no automated keeper. |
+| H-1 | No TTL management; state could archive | High | Fixed; TTL bumped on access with a 100-ledger threshold and 100,000-ledger extension. Residual: no automated keeper; design and manual restore procedure in [`docs/ttl-keeper.md`](docs/ttl-keeper.md). |
 | H-2 | Any whitelisted issuer could overwrite another issuer's credential | High | Fixed; only the original issuer may replace a credential. |
 | H-3 | Self-issued credentials were accepted | High | Fixed; `issuer == subject` rejected. |
-| H-4 | A single oracle could set arbitrary signals | High | Mitigated; per-oracle storage, configurable quorum, median aggregation, [0,100] input clamp, [0,1000] output clamp, events. Residual: a compromised majority still moves the median; no dispute window. Live quorum is 2 and **one of the two oracles is the admin address**, so the current operators are not independent. |
+| H-4 | A single oracle could set arbitrary signals | High | Mitigated; per-oracle storage, configurable quorum, median aggregation, [0,100] input clamp, [0,1000] output clamp, events. ABI v3 adds admin-attested provenance and a dispute circuit breaker (score freezes at 0 pending review). Residual: a compromised majority still moves the median; provenance is an attestation, not proof. Live quorum is 2 and **one of the two oracles is the admin address**, so the current operators are not independent. See [`docs/oracle-operators.md`](docs/oracle-operators.md). |
 | M-1 | Expired credentials counted as active | Medium | Fixed; active count skips expired entries. |
 | M-2 | Empty credential type / arbitrary hash length accepted | Medium | Fixed; non-empty type, exactly 32-byte hash. |
 | M-3 | Expiry test encoded incorrect semantics | Medium | Fixed; future expiry, ledger advance, explicit invalid assertion. |
@@ -372,6 +372,36 @@ source or configuration files.
 
 ---
 
+## 7c. Hardening addendum (2026-12-11)
+
+Reviewed `main` at `120b57c` (contracts ABI v3, backend alerting and shared
+idempotency, CI fixes). All suites were re-run from the current checkout:
+91 contract tests (3 ignored gas benchmarks), 33 SDK (+1 skipped Testnet),
+80 backend across 10 suites, and 31 frontend across 6 suites. Formatting,
+clippy, builds and the reproducible WASM manifest pass; GitHub Actions is green
+on `main` for Contracts and Security audits.
+
+Changes in this pass:
+
+- Reputation contract v3 adds oracle provenance and a dispute window with
+  challenge/resolve; 18 v3 tests (14 added with the ABI, 4 adversarial tests in
+  this pass) cover provenance auth, window boundaries, freeze scope,
+  clear-on-resolve, unavailable operators and unauthenticated challengers.
+- SDK now exposes the v3 surface (`setOracleProvenance`, `oracleProvenance`,
+  `setDisputeWindow`, `disputeWindow`, `challenge`, `resolveDispute`,
+  `isDisputed`, `dispute`) with converters and tests.
+- Backend adds de-duplicated alert hooks and an atomic Redis idempotency store.
+- New operational documents: [`docs/oracle-operators.md`](docs/oracle-operators.md),
+  [`docs/incident-response.md`](docs/incident-response.md) and
+  [`docs/ttl-keeper.md`](docs/ttl-keeper.md).
+
+These do not close the P0/P1 blockers: no independent audit, the live admin is
+still a single key, the live quorum still includes the admin address, no
+automated TTL keeper exists, and no alert receiver or on-call rotation is
+configured.
+
+---
+
 ## 8. Outstanding security issues
 
 Ordered by priority:
@@ -380,12 +410,14 @@ Ordered by priority:
 2. **Live admin is a single key**; the staged 2-of-3 migration and the on-chain
    timelock are implemented but neither is applied. The timelock is not
    deployed, and three live contracts need a redeploy before handover.
-3. **Oracle decentralization incomplete**: both quorum operators are run by this
-   project; no dispute window or per-oracle reputation.
+3. **Oracle decentralization incomplete**: both live quorum operators are run
+   by this project. Source ABI v3 adds provenance and a dispute window, but the
+   deployed bytecode predates them and provenance is attestation, not proof.
 4. **No contract upgrade/migration strategy.**
-5. **Rate limiting needs operational Redis.** The store interface and Redis
-   backend exist, but a scaled deployment must run Redis and set
-   `RATE_LIMIT_STORE=redis`; `TRUST_PROXY` must be configured for the real
+5. **Shared state needs operational Redis.** The rate-limit and idempotency
+   store interfaces and Redis backends exist, but a scaled deployment must run
+   Redis and set `RATE_LIMIT_STORE=redis` and `IDEMPOTENCY_STORE=redis`;
+   `TRUST_PROXY` must be configured for the real
    proxy topology (it defaults to trusting nothing).
 6. **Backend has idempotency and structured audit logs; metrics, alerting and a
    secret manager are still absent.**
