@@ -287,5 +287,13 @@ libraries; CI installs them with `npx playwright install --with-deps chromium`.
 | CI | Contracts and Security audits green on `main`; dependency-review is skipped until the repository Dependency Graph is enabled |
 | Testnet | evidence not re-run in this pass; deployed bytecode predates ABI v3 |
 
+## 12. Acceptance run (2026-12-11, `1f71d88`)
+
+| Layer | Result |
+|---|---|
+| Backend | 97 tests pass across 11 suites; coverage 83.75% statements / 85.48% lines, above the ratchet; `ttl-keeper.js` at 96.34% statements |
+| TTL keeper CLI | Exits 2 with a clear message when `TTL_KEEPER_INDEX` is missing; live-network run not performed (no funded account or RPC access here) |
+| Contracts, SDK, Frontend | Unchanged in this pass |
+
 See [`OPEN_SOURCE_ACCEPTANCE_REPORT.md`](OPEN_SOURCE_ACCEPTANCE_REPORT.md) for
 the full gap audit and feature-to-evidence matrix.
