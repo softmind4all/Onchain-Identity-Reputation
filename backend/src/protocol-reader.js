@@ -1,4 +1,23 @@
 /**
+ * Read a method that newer source may define but deployed bytecode may not.
+ *
+ * Calling a function the deployed WASM does not export fails with
+ * `HostError: Error(WasmVm, MissingValue)`. The Testnet deployment predates
+ * parts of the current ABI (disputes, signal ageing, provenance, `version`),
+ * so those reads fall back to `null` instead of failing the whole endpoint.
+ * Every other error is rethrown so real failures stay visible.
+ */
+async function optionalAbiRead(promise, fallback = null) {
+  try {
+    return await promise;
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (/MissingValue|Missing value/i.test(message)) return fallback;
+    throw err;
+  }
+}
+
+/**
  * SDK-backed read adapter for the `/v1` protocol API.
  *
  * Clients are constructed lazily so the process can start with only some
@@ -144,7 +163,9 @@ export function createProtocolReader(env = process.env) {
     },
 
     async dispute(address) {
-      const dispute = await (await reputationClient()).dispute(address);
+      const dispute = await optionalAbiRead(
+        (await reputationClient()).dispute(address)
+      );
       if (!dispute) return null;
       return {
         challenger: dispute.challenger,
@@ -158,9 +179,9 @@ export function createProtocolReader(env = process.env) {
         await Promise.all([
           client.score(address),
           client.signals(address),
-          client.dispute(address),
+          optionalAbiRead(client.dispute(address)),
           client.minOracles(),
-          client.maxSignalAge(),
+          optionalAbiRead(client.maxSignalAge()),
         ]);
       return {
         score,
@@ -179,7 +200,7 @@ export function createProtocolReader(env = process.env) {
         },
         oracleCount: signals.oracleCount,
         minOracles,
-        maxSignalAge: Number(maxSignalAge),
+        maxSignalAge: maxSignalAge == null ? null : Number(maxSignalAge),
       };
     },
 
@@ -188,11 +209,13 @@ export function createProtocolReader(env = process.env) {
       const [oracles, minOracles, version] = await Promise.all([
         client.oracles(),
         client.minOracles(),
-        client.version(),
+        optionalAbiRead(client.version()),
       ]);
       const withProvenance = await Promise.all(
         oracles.map(async (address) => {
-          const provenance = await client.oracleProvenance(address);
+          const provenance = await optionalAbiRead(
+            client.oracleProvenance(address)
+          );
           return {
             address,
             provenance: provenance
