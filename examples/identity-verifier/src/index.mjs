@@ -11,6 +11,7 @@ import {
   CredentialRegistryClient,
   IdentityAggregatorClient,
   ReputationScoreClient,
+  discoverCredentialTypes,
 } from "@stellar-identity/sdk";
 import { buildReport } from "./report.mjs";
 
@@ -66,6 +67,9 @@ async function main() {
     aggregator: new IdentityAggregatorClient(config),
     credentials: new CredentialRegistryClient(config),
     reputation: new ReputationScoreClient(config),
+    // Optional: recover credential types from recent contract events.
+    discover: (address) =>
+      discoverCredentialTypes(config, address).catch(() => []),
   };
 
   const report = await buildReport({ clients, address, credentialTypes });

@@ -45,14 +45,23 @@ Output is JSON on stdout:
   "credentials": [
     { "type": "KYC", "status": "valid" }
   ],
+  "discoveredTypes": [],
   "reputation": {
     "score": 445,
-    "disputed": false,
+    "disputed": null,
     "oracleCount": 3,
+    "signalAgeSeconds": 3600,
+    "stale": false,
+    "maxSignalAgeSeconds": 604800,
     "explanation": { "computedFromSignals": 445 }
   }
 }
 ```
+
+`disputed: null` means the deployed contract cannot answer (its bytecode
+predates disputes); `false` means answered and not disputed. Credential types
+the caller does not name are recovered from recent contract events when the
+SDK can see them; the RPC retention window is about 7 days on public Testnet.
 
 Exit codes: `0` report produced, `1` a read failed, `2` usage/configuration
 error.

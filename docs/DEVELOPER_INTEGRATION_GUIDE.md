@@ -136,6 +136,52 @@ Use the returned `score` for decisions; use `recomputed` only for explanation.
 `score === 0` is ambiguous: no quorum (`signals.oracleCount < minOracles`) or a
 dispute. Always check both before acting.
 
+Dispute reads on the current Testnet bytecode:
+
+```ts
+import { ReputationScoreClient } from "@stellar-identity/sdk";
+
+try {
+  const dispute = await reputation.dispute(address); // null = not disputed
+} catch (error) {
+  // Deployed Testnet contract predates disputes:
+  // HostError: Error(WasmVm, MissingValue). Treat as "unavailable",
+  // never as "not disputed".
+}
+```
+
+The same applies to `version()`, `max_signal_age()` and `oracle_provenance()`
+until the contract is redeployed.
+
+## 6a. Freshness
+
+The contract stores when oracles last updated a subject. Check it before you
+rely on a score:
+
+```ts
+const ageSeconds = Math.max(0, Math.floor(Date.now() / 1000) - Number(signals.updatedAt));
+const stale = ageSeconds > 7 * 24 * 60 * 60; // the app's default window
+```
+
+## 6b. Find credential types
+
+`credential_count(address)` gives a number, not the types, and the deployed
+contract has no getter for the stored type list. Recover candidate types from
+contract events, then confirm each one with `has` or `get`:
+
+```ts
+import { discoverCredentialTypes } from "@stellar-identity/sdk/browser";
+
+const candidates = await discoverCredentialTypes(config, address);
+// [{ credentialType: "KYC", lastLedger: 6200000, lastEvent: "issued", issuer }]
+```
+
+Limits: Soroban RPC keeps a bounded ledger window (about 7 days on public
+Testnet). Credentials older than the window are not discoverable. Treat the
+result as candidates and confirm with a state read. A public getter on the
+contract would remove this limitation; that needs a contract change and a
+redeploy.
+
 ## 7. Handle errors
 
 The SDK throws; it does not return zero on failure. Handle at least:
@@ -174,6 +220,14 @@ Reads need no API key but are rate limited. Writes (`/signals`, `/issuers`,
 
 ## 10. Current integration risk
 
-The Testnet bytecode predates reputation ABI v3, so provenance and dispute
-methods fail against the deployed contracts until they are redeployed. Confirm
-`version()` and `GET /v1/contracts` before relying on them.
+The Testnet bytecode predates parts of reputation ABI v3. `version()`,
+`max_signal_age()`, `dispute()` and `oracle_provenance()` fail with
+`Error(WasmVm, MissingValue)` until the contract is redeployed. Probe once and
+label those fields as unavailable; do not report a false "not disputed".
+
+The working example
+[`examples/identity-verifier`](../examples/identity-verifier/README.md) does
+this, including the optional event-based credential discovery.
+
+Verify a live address without writing code at
+<https://onchain-identity-app.vercel.app/verify>.
