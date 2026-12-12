@@ -16,6 +16,11 @@ export type {
   CredentialCommitment,
   CredentialCommitmentInput,
 } from "./commitment";
+export { discoverCredentialTypes } from "./events";
+export type {
+  DiscoveredCredentialType,
+  DiscoverOptions,
+} from "./events";
 export {
   toTokenData,
   toCredential,
