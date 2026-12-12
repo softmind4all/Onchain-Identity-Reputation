@@ -4,6 +4,8 @@ A decentralized identity and reputation protocol built on [Stellar](https://stel
 
 Soulbound tokens, verifiable credentials, and on-chain reputation combine into a portable identity layer for the Stellar ecosystem.
 
+**Live demo (Testnet):** <https://onchain-identity-app.vercel.app> — wallet dashboard at `/`, public verification at `/verify`, public profile at `/profile/<address>`.
+
 ## The problem
 
 A Stellar account is pseudonymous. It carries no portable proof that its holder
