@@ -1,6 +1,6 @@
 # Live Testnet Verification
 
-Public website: **not deployed yet** (no Vercel project exists)
+Public website: **https://onchain-identity-app.vercel.app** (deployed 2026-12-12)
 Backend API: **not deployed yet**
 Last update: 2026-12-12
 
@@ -25,30 +25,34 @@ with the public URLs and re-run the checks after deployment.
 
 Subject used: `GAPZCRERHI4TXKLSQGRW46DNXX22B6I7CT2QMV5BTDZ5PSPAOHYOTPOX`
 
-## Checks that need the public deployment
+## Checks on the public deployment (run 2026-12-12)
 
-Run these after Vercel and (optionally) the backend host are live, and replace
-the status column with the observed result.
-
-| # | Check | Status |
+| # | Check | Observed |
 |---|---|---|
-| 1 | Public URL loads with HTTP 200 over HTTPS | not run |
-| 2 | `/` renders and the contract links resolve on stellar.expert | not run |
-| 3 | Browser console shows no CSP or JS errors | not run |
-| 4 | Static assets load (no 404 in the network panel) | not run |
-| 5 | Mobile width (375 px) layout is usable | not run |
-| 6 | Freighter connect shows the public key | not run |
-| 7 | Wrong Freighter network is rejected with a message | not run |
-| 8 | Missing extension shows an error, not a hang | run locally, pass |
-| 9 | Rejected signature is surfaced | not run |
-| 10 | Profile, score and signal breakdown load for a wallet | not run |
-| 11 | Credential verification returns valid/not valid | not run |
-| 12 | A Testnet transaction is signed and confirmed, with an explorer link | not run |
-| 13 | Backend `/health` passes over HTTPS | not run |
-| 14 | Backend `/v1/*` reads work over HTTPS | not run |
-| 15 | Redis-backed rate limit and idempotency hold with two instances | not run |
-| 16 | 401 on a mutating endpoint without a key | not run |
-| 17 | No `S...` secret in deployed bundles | not run |
+| 1 | Public URL loads with HTTP 200 over HTTPS | pass: HTTP/2 200, `strict-transport-security` present |
+| 2 | `/` renders and the contract links resolve | pass: heading, "Network: Testnet", 4 addresses with stellar.expert links (5 links total) |
+| 3 | Browser console free of CSP or JS errors | pass: 0 console errors, 0 page errors on load |
+| 4 | Static assets load | pass: 13 of 13 `/_next/static` scripts returned 200 |
+| 5 | Mobile width (375 px) layout | pass: no horizontal overflow (0 px); screenshot `docs/screenshots/live-mobile.png` |
+| 6 | Freighter connect shows the public key | **not run** — no browser with the extension in this environment |
+| 7 | Wrong Freighter network is rejected | **not run** — same reason |
+| 8 | Missing extension shows an error, not a hang | pass on the live site: after the 4 s bridge timeout the page shows "Freighter is not installed or is unavailable" and re-enables the button |
+| 9 | Rejected signature is surfaced | **not run** |
+| 10 | Profile, score and signal breakdown for a wallet | **not run** (needs a wallet connection) |
+| 11 | Credential verification returns valid/not valid | **not run** |
+| 12 | Testnet transaction signed and confirmed with an explorer link | **not run** |
+| 13 | Backend `/health` over HTTPS | not deployed |
+| 14 | Backend `/v1/*` over HTTPS | not deployed |
+| 15 | Redis rate limit and idempotency across instances | not deployed |
+| 16 | 401 on a mutating endpoint without a key | not deployed; covered by unit tests only |
+| 17 | No `S...` secret in deployed bundles | pass: 13 bundles scanned, no key material and no `ORACLE_SECRET`/`ADMIN_SECRET` name |
+
+Desktop screenshot: `docs/screenshots/live-desktop.png` (shows the Testnet
+panel and four explorer-linked contract IDs).
+
+Console and layout checks used a headless Chromium against the public URL.
+Wallet signing cannot be checked without the Freighter extension; run checks
+6, 7 and 9-12 by hand in a normal browser before calling the demo complete.
 
 ## Known limitations to disclose on the site
 

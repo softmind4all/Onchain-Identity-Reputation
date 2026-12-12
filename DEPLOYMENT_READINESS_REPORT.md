@@ -112,10 +112,27 @@ No new Testnet transaction was submitted during this pass. Every hash in
 
 No frontend feature was removed or rebuilt. No contract was redeployed.
 
+## 5b. Deployment result (2026-12-12)
+
+| Item | Result |
+|---|---|
+| Frontend production URL | <https://onchain-identity-app.vercel.app> |
+| Vercel project | `onchain-identity-app`, Root Directory `app`, custom install command |
+| Build on Vercel | succeeded; route `/` dynamic, proxy active |
+| Live checks | 200 over HTTPS, CSP nonce, HSTS, 13/13 assets, 0 console errors, mobile 375 px without overflow, missing-wallet path shows an error |
+| Secret scan of live bundles | clean |
+| Screenshots | `docs/screenshots/live-desktop.png`, `docs/screenshots/live-mobile.png` |
+| Git auto-deploy | **not connected**: the deploy token has no access to the GitHub repository; the owner must run `vercel git connect` |
+| Backend | not deployed |
+
+Wallet signing, credential issuance and a confirmed Testnet transaction were
+not exercised on the live site; they need a browser with Freighter.
+
 ## 6. Blockers that need the user
 
-1. **Vercel account access** — no Vercel token or project is available in this
-   environment. A deployment cannot be created without the account owner.
+1. **Git connection for Vercel** — the CLI deploy works, but the project is
+   not linked to GitHub, so pushes do not deploy. Run `vercel git connect`
+   from the repository root with an account that can see the repository.
 2. **Backend hosting account** — Render (or another host) must be connected to
    the repository. Secrets (`ORACLE_SECRET`, `ADMIN_SECRET`, `KEEPER_SECRET`)
    cannot be invented: the user must supply Testnet keys or accept a read-only
@@ -125,7 +142,7 @@ No frontend feature was removed or rebuilt. No contract was redeployed.
 
 ## 7. Not claimed
 
-- No production deployment exists yet.
 - No Freighter signature was produced or verified in a real browser.
+- No Testnet transaction was submitted from the deployed site.
 - No contract was redeployed, so F-01 remains.
 - No security audit was performed; this is a readiness review.

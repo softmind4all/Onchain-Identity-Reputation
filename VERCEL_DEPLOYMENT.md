@@ -1,7 +1,17 @@
 # Vercel Deployment
 
-Status: project configuration prepared and reproduced locally. No Vercel
-project exists yet, so there is no public URL in this file.
+Status: **deployed on 2026-12-12.**
+
+| Item | Value |
+|---|---|
+| Production URL | <https://onchain-identity-app.vercel.app> |
+| Deployment URL | `onchain-identity-rlk9lzcfz-w3-c7-g-five.vercel.app` |
+| Vercel project | `onchain-identity-app` (team `w3-c7-g-five`) |
+| Git connection | **not connected** — the token used has no access to the GitHub repo; owner must run `vercel git connect` |
+
+How it was built: CLI deploy from the repository root, with the project's
+Root Directory set to `app` and the custom install command below. The CLI
+uploads the whole repository, so `sdk/` is present for `file:../sdk`.
 
 ## Project settings
 
@@ -40,20 +50,31 @@ No other variable is needed, and no backend secret belongs in Vercel.
 
 ## Steps
 
-### Option A — CLI (no Git push needed)
+### Option A — CLI (used for the live deployment)
+
+Run from the repository root, not from `app/`:
 
 ```bash
-npm i -g vercel          # 69.x verified locally
-cd app
-vercel link              # create/link the project, root directory = app
-vercel env add NEXT_PUBLIC_STELLAR_NETWORK production
-# ...repeat for each variable above, then again with `preview`
+cd <repo-root>
+vercel link --project onchain-identity-app   # creates .vercel/ at the root
+# set project settings: rootDirectory=app, install command as above
+# add the eight variables for production and preview, then:
 vercel deploy --prod
 ```
 
-`vercel link` and `vercel deploy` need an interactive login or a
-`VERCEL_TOKEN`. In this environment there is no token, so the owner must run
-this or provide one.
+The CLI uploads the whole repository, so `sdk/` is available to the install
+command. A deploy from `app/` alone cannot see `../sdk`.
+
+`vercel build --prebuilt` from `app/` fails in this layout (it looks for
+`app/app/.next`), so use a normal remote build.
+
+Project settings can also be set with the REST API:
+
+```bash
+curl -X PATCH "https://api.vercel.com/v9/projects/<project>?teamId=<team>" \
+  -H "Authorization: Bearer $VERCEL_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"rootDirectory":"app","installCommand":"npm --prefix ../sdk ci && npm --prefix ../sdk run build && npm ci","buildCommand":"next build"}'
+```
 
 ### Option B — Git integration
 
