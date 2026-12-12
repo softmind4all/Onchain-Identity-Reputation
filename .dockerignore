@@ -1,0 +1,12 @@
+.git
+.github
+node_modules
+**/node_modules
+**/dist
+**/coverage
+**/.next
+app
+contracts
+docs
+examples
+*.md
