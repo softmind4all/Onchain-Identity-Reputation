@@ -1,3 +1,4 @@
+import { DeploymentInfo } from "@/components/DeploymentInfo";
 import { IdentityDashboard } from "@/components/IdentityDashboard";
 
 /**
@@ -21,6 +22,7 @@ export default function Home() {
         credentials, and reputation score.
       </p>
       <IdentityDashboard />
+      <DeploymentInfo />
     </main>
   );
 }
