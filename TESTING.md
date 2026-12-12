@@ -226,8 +226,8 @@ Details and the before/after table are in [`SECURITY_REVIEW.md`](SECURITY_REVIEW
 | `.github/workflows/contracts.yml` | `contracts/**`, Cargo files | fmt, clippy, test, reproducible WASM build + manifest check |
 | `.github/workflows/sdk.yml` | `sdk/**` | `npm ci`, build, lint, tests with coverage thresholds |
 | `.github/workflows/backend.yml` | `backend/**`, `sdk/**` | build SDK, tests with coverage thresholds |
-| `.github/workflows/frontend.yml` | `app/**`, `sdk/**` | build SDK, tests with coverage, Playwright browser E2E, production build |
-| `.github/workflows/security.yml` | **every push/PR**, weekly | `cargo audit`, npm audit (high + runtime-only), `gitleaks`, dependency review |
+| `.github/workflows/frontend.yml` | `app/**`, `sdk/**` | build SDK, tests with coverage, Playwright E2E (which builds and serves a production build) |
+| `.github/workflows/security.yml` | **every push/PR**, weekly | `cargo audit`, npm audit (high + runtime-only), `gitleaks` |
 | `.github/workflows/testnet-e2e.yml` | manual dispatch | gated Testnet lifecycle |
 
 CI and `.nvmrc` pin Node 22; local runs here used Node 24. Both satisfy
@@ -286,7 +286,7 @@ libraries; CI installs them with `npx playwright install --with-deps chromium`.
 | SDK | build and ESLint pass; 33 tests pass, 1 Testnet test skipped |
 | Backend | 80 tests pass across 10 suites |
 | Frontend | 31 tests pass across 6 suites |
-| CI | Contracts and Security audits green on `main`; dependency-review is skipped until the repository Dependency Graph is enabled |
+| CI | Contracts and Security audits green on `main`; dependency review is not run because the repository Dependency Graph is disabled |
 | Testnet | evidence not re-run in this pass; deployed bytecode predates ABI v3 |
 
 ## 12. Standalone SDK sample (`examples/identity-verifier`)
