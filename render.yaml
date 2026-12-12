@@ -1,0 +1,69 @@
+# Render Blueprint for the oracle API and its shared Redis-compatible store.
+#
+# Status: prepared, not applied. Apply it from the Render dashboard
+# ("New > Blueprint") after connecting this repository. Values marked
+# `sync: false` are entered in the dashboard and are never committed.
+#
+# The Next.js frontend is hosted on Vercel and does not call this service; the
+# API serves integrators and the oracle/admin operations.
+
+services:
+  - type: web
+    name: onchain-identity-oracle
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    plan: starter
+    region: frankfurt
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "3001"
+      - key: RATE_LIMIT_STORE
+        value: redis
+      - key: IDEMPOTENCY_STORE
+        value: redis
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: onchain-identity-redis
+          property: connectionString
+      # Stellar Testnet wiring, from TESTNET_DEPLOYMENT_EVIDENCE.md.
+      - key: SOROBAN_RPC_URL
+        value: https://soroban-testnet.stellar.org
+      - key: HORIZON_URL
+        value: https://horizon-testnet.stellar.org
+      - key: NETWORK_PASSPHRASE
+        value: Test SDF Network ; September 2015
+      - key: SOULBOUND_CONTRACT
+        value: CAO5TYTYR7YXLAZWEXDP2NXVHEU3QJYSPC26T7LLEMDNMUP5DAFSQPRY
+      - key: CREDENTIAL_CONTRACT
+        value: CD6THEE2K3D7ZTALPWV64YQW7CGEYR5XI5GQVUWCGWHTJWX4YRN7PJ7V
+      - key: REPUTATION_CONTRACT
+        value: CCBXVRYST7U3Z6PIAHHXGE5JNV5MGZV5BW7LYLM4CR4QJGPRHIHCJGT2
+      - key: AGGREGATOR_CONTRACT
+        value: CCSPV66AF56L6HLZI5QZ6Z2GBFDXNJXYQXKB55GTKYZUB7LLA4S574DE
+      # Read-only simulation source. Public key only.
+      - key: STELLAR_SOURCE_ACCOUNT
+        sync: false
+      # Secrets: set in the Render dashboard, never in this file.
+      - key: ORACLE_SECRET
+        sync: false
+      - key: ADMIN_SECRET
+        sync: false
+      - key: KEEPER_SECRET
+        sync: false
+      - key: ALERT_WEBHOOK_URL
+        sync: false
+      - key: TRUST_PROXY
+        value: "1"
+
+  - type: keyvalue
+    name: onchain-identity-redis
+    plan: starter
+    region: frankfurt
+    maxmemoryPolicy: noeviction
+    ipAllowList: [] # Internal connections only.

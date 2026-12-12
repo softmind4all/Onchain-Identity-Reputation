@@ -37,6 +37,15 @@ Stellar application can read through a single aggregator query. It is a
 | Document | Purpose |
 |---|---|
 | [`TESTNET_DEPLOYMENT_EVIDENCE.md`](TESTNET_DEPLOYMENT_EVIDENCE.md) | Contract IDs, WASM hashes, and transaction evidence |
+| [`DEPLOYMENT_GUIDE.md`](DEPLOYMENT_GUIDE.md) | End-to-end deployment path (Vercel frontend, Docker backend) |
+| [`DEPLOYMENT_ARCHITECTURE.md`](DEPLOYMENT_ARCHITECTURE.md) | Components, hosting split, trust boundaries |
+| [`DEPLOYMENT_READINESS_REPORT.md`](DEPLOYMENT_READINESS_REPORT.md) | Deployment audit, checks run, open blockers |
+| [`ENVIRONMENT_VARIABLES_REFERENCE.md`](ENVIRONMENT_VARIABLES_REFERENCE.md) | Every variable, its scope and its safety rule |
+| [`VERCEL_DEPLOYMENT.md`](VERCEL_DEPLOYMENT.md) | Vercel project settings and variables |
+| [`BACKEND_DEPLOYMENT.md`](BACKEND_DEPLOYMENT.md) | Backend image, Render Blueprint, production rules |
+| [`PRODUCTION_OPERATIONS.md`](PRODUCTION_OPERATIONS.md) | Health checks, monitoring, keys, routine tasks |
+| [`ROLLBACK_GUIDE.md`](ROLLBACK_GUIDE.md) | Frontend, backend and contract rollback |
+| [`LIVE_TESTNET_VERIFICATION.md`](LIVE_TESTNET_VERIFICATION.md) | Public deployment evidence record |
 | [`SECURITY_REVIEW.md`](SECURITY_REVIEW.md) | Threat model, findings, dependency audit, residual risks |
 | [`TESTING.md`](TESTING.md) | How to run every suite and what the results mean |
 | [`OPEN_SOURCE_ACCEPTANCE_REPORT.md`](OPEN_SOURCE_ACCEPTANCE_REPORT.md) | Acceptance verdict, gap audit, feature-to-evidence matrix |

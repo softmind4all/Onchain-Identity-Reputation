@@ -12,7 +12,8 @@ deployments/
 app/.next/
 sdk/dist/
 
-# Test output
+# Test and typecheck output
 coverage/
+*.tsbuildinfo
 app/test-results/
 app/playwright-report/
