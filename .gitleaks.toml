@@ -1,6 +1,6 @@
 # Gitleaks configuration.
 #
-# Two scoped allowlists, both intentional and reviewed:
+# Scoped allowlists, all intentional and reviewed:
 #
 # 1. Public Testnet evidence files contain 64-hex transaction and wasm hashes.
 #    They are public chain data, not credentials. The generic-api-key rule
@@ -19,6 +19,11 @@
 #    low-entropy zero contract ID; this allowlist covers only those historical
 #    commits and is not a path-wide exemption.
 #
+# 4. Stellar contract IDs assigned to a `*_CONTRACT` environment variable are
+#    public chain data (56 characters, starting with `C`). The generic-api-key
+#    rule reads them as high-entropy secrets. The regex matches only that
+#    `NAME_CONTRACT=C...` shape, so real secrets are still reported.
+#
 # Keep this file narrow: do not add source or configuration directories.
 
 [extend]
@@ -35,6 +40,13 @@ paths = [
 description = "Generated Next.js build artifacts from an early commit"
 paths = [
   '''^app/\.next/''',
+]
+
+[[allowlists]]
+description = "Stellar contract IDs assigned to a *_CONTRACT env var are public chain data, not secrets"
+regexTarget = "match"
+regexes = [
+  '''[A-Z0-9_]*CONTRACT=C[A-Z2-7]{55}''',
 ]
 
 [[allowlists]]

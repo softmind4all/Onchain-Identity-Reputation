@@ -262,13 +262,13 @@ and has run: the latest recorded run at `bc72c58` completed successfully (an
 earlier run at `867783a` failed, then `bc72c58` granted `checks: write` and
 passed).
 
-The workflow also has a `dependency-review` job, but the GitHub Dependency
-Graph is disabled for this repository, so the action exits with "Dependency
-review is not supported on this repository" rather than skipping. The job is
-gated on the repository variable `ENABLE_DEPENDENCY_REVIEW=true`; enable the
-graph under **Settings -> Code security and analysis**, then set that variable
-to restore the gate. Until then, `cargo audit`, `npm audit` (including the
-runtime-only pass) and gitleaks still run on every push and pull request.
+There is no `dependency-review` gate. The GitHub Dependency Graph is disabled
+for this repository, so the action exits with "Dependency review is not
+supported on this repository". The inert job was removed on 2026-12-12. To
+restore the gate, enable the graph under **Settings -> Code security and
+analysis** and add a PR job that runs `actions/dependency-review-action`.
+Until then, `cargo audit`, `npm audit` (including the runtime-only pass) and
+gitleaks run on every push and pull request.
 
 `cargo audit` 0.23.0 was run against `Cargo.lock`: 2 warnings and 2
 vulnerabilities, all transitively from `soroban-env-host`, the native host/test

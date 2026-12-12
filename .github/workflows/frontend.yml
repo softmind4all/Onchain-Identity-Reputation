@@ -13,9 +13,17 @@ on:
       - ".github/workflows/frontend.yml"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: app
@@ -42,15 +50,8 @@ jobs:
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
 
-      - name: Browser E2E
+      # The Playwright webServer runs `next build` before `next start` with the
+      # same public env (see app/playwright.config.ts), so this step already
+      # checks a production build. A separate build step would repeat it.
+      - name: Browser E2E against a production build
         run: npm run test:e2e
-
-      - name: Build
-        run: npm run build
-        env:
-          NEXT_PUBLIC_RPC_URL: https://soroban-testnet.stellar.org
-          NEXT_PUBLIC_NETWORK_PASSPHRASE: "Test SDF Network ; September 2015"
-          NEXT_PUBLIC_SOULBOUND_CONTRACT: ""
-          NEXT_PUBLIC_CREDENTIAL_CONTRACT: ""
-          NEXT_PUBLIC_REPUTATION_CONTRACT: ""
-          NEXT_PUBLIC_AGGREGATOR_CONTRACT: ""
