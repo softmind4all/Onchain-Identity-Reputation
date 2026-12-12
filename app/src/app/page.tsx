@@ -19,7 +19,11 @@ export default function Home() {
       <h1>Stellar Onchain Identity</h1>
       <p>
         Connect your Stellar wallet to view your identity profile,
-        credentials, and reputation score.
+        credentials, and reputation score. You can also{" "}
+        <a href="/verify" style={{ color: "#175cd3" }}>
+          verify any wallet without connecting
+        </a>
+        .
       </p>
       <IdentityDashboard />
       <DeploymentInfo />

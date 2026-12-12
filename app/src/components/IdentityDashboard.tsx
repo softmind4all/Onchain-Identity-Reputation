@@ -28,7 +28,16 @@ import {
   parseContentHash,
 } from "@/lib/format";
 import { IdentityCard } from "./IdentityCard";
+import { CredentialTable } from "./CredentialTable";
+import { ReputationPanel } from "./ReputationPanel";
 import { WalletConnect } from "./WalletConnect";
+import {
+  checkCredential,
+  isAuthorizedIssuer,
+  loadSnapshot,
+  type CredentialView,
+  type Snapshot,
+} from "@/lib/reads";
 
 interface TxState {
   status: "idle" | "pending" | "success" | "error";
@@ -53,6 +62,11 @@ export function IdentityDashboard() {
   const [wallet, setWallet] = useState<WalletConnection | null>(null);
   const [profile, setProfile] = useState<IdentityProfile | null>(null);
   const [signals, setSignals] = useState<Signals | null>(null);
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [authorizedIssuer, setAuthorizedIssuer] = useState<boolean | null>(null);
+  const [credentialCheck, setCredentialCheck] = useState<CredentialView | null>(
+    null
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tx, setTx] = useState<TxState>({ status: "idle" });
@@ -92,12 +106,13 @@ export function IdentityDashboard() {
     setLoading(true);
     setError(null);
     try {
-      const [nextProfile, nextSignals] = await Promise.all([
-        clients.aggregator.profile(wallet.address),
-        clients.reputation.signals(wallet.address),
-      ]);
-      setProfile(nextProfile);
-      setSignals(nextSignals);
+      const next = await loadSnapshot(wallet.address);
+      setSnapshot(next);
+      setProfile(next.profile);
+      setSignals(next.reputation.signals);
+      setAuthorizedIssuer(
+        await isAuthorizedIssuer(wallet.address).catch(() => false)
+      );
     } catch (err) {
       setError(formatError(err));
     } finally {
@@ -140,6 +155,9 @@ export function IdentityDashboard() {
     setWallet(null);
     setProfile(null);
     setSignals(null);
+    setSnapshot(null);
+    setAuthorizedIssuer(null);
+    setCredentialCheck(null);
     setVerification(null);
     setTx({ status: "idle" });
   }
@@ -224,12 +242,9 @@ export function IdentityDashboard() {
     e.preventDefault();
     if (!clients) return;
     try {
-      setVerification(
-        await clients.credentials.verify(
-          subject.trim(),
-          credentialType.trim()
-        )
-      );
+      const result = await checkCredential(subject.trim(), credentialType.trim());
+      setCredentialCheck(result);
+      setVerification(result.status === "valid");
     } catch (err) {
       setTx({
         status: "error",
@@ -343,6 +358,34 @@ export function IdentityDashboard() {
             </section>
           )}
 
+          {snapshot && (
+            <ReputationPanel
+              reputation={snapshot.reputation}
+              capabilities={snapshot.capabilities}
+            />
+          )}
+
+          {snapshot && (
+            <section
+              style={{
+                border: "1px solid #d6d9e0",
+                borderRadius: 12,
+                padding: 16,
+                marginBottom: 24,
+              }}
+            >
+              <h2 style={{ marginTop: 0 }}>Your credentials</h2>
+              <p style={{ fontSize: 13, color: "#5b6472", marginTop: 0 }}>
+                {snapshot.credentialCountOnChain} active credential
+                {snapshot.credentialCountOnChain === 1 ? "" : "s"} counted on
+                chain. Types come from recent contract events; a credential
+                issued earlier than the RPC retention window will not be listed
+                automatically.
+              </p>
+              <CredentialTable credentials={snapshot.credentials} />
+            </section>
+          )}
+
           {tx.status !== "idle" && (
             <div
               role="status"
@@ -376,8 +419,15 @@ export function IdentityDashboard() {
             }}
           >
             <h2 style={{ marginTop: 0 }}>
-              Identity registration (admin key required)
+              Identity registration (contract admin only)
             </h2>
+            <p style={{ fontSize: 13, color: "#5b6472" }}>
+              The soulbound token contract lets only its admin mint an identity.
+              Registration is therefore operator-issued today, not self-service.
+              If you are not the admin wallet, the contract will reject the
+              transaction. There is no self-service recovery or wallet
+              migration in the deployed contract.
+            </p>
             <form onSubmit={handleMint}>
               <label>
                 DID / metadata URI
@@ -410,8 +460,20 @@ export function IdentityDashboard() {
             }}
           >
             <h2 style={{ marginTop: 0 }}>
-              Credential issuance (issuer key required)
+              Credential issuance (authorized issuers only)
             </h2>
+            {authorizedIssuer === false && (
+              <p style={{ color: "#b54708", fontSize: 13 }}>
+                This wallet is not a whitelisted issuer. The form is shown so
+                you can see the workflow, but the contract will reject the
+                transaction.
+              </p>
+            )}
+            {authorizedIssuer === true && (
+              <p style={{ color: "#027a48", fontSize: 13 }}>
+                This wallet is a whitelisted issuer.
+              </p>
+            )}
             <form onSubmit={handleIssue}>
               <label>
                 Subject address
@@ -497,7 +559,34 @@ export function IdentityDashboard() {
             <form onSubmit={handleVerify}>
               <button type="submit">Verify credential</button>
             </form>
-            {verification !== null && (
+            {credentialCheck && (
+              <div role="status" style={{ fontSize: 13 }}>
+                <p style={{ marginBottom: 4 }}>
+                  Result:{" "}
+                  <strong>{credentialCheck.status}</strong>
+                </p>
+                <p style={{ marginTop: 0, color: "#5b6472" }}>
+                  {credentialCheck.status === "valid" &&
+                    "The credential exists on chain and has not expired."}
+                  {credentialCheck.status === "expired" &&
+                    "The credential exists but its expiry time has passed, so the contract reports it as invalid."}
+                  {credentialCheck.status === "absent" &&
+                    "No live credential of this type. It was never issued, or it was revoked."}
+                </p>
+                {credentialCheck.issuer && (
+                  <p style={{ marginTop: 0 }}>
+                    Issuer: <code>{credentialCheck.issuer}</code>
+                  </p>
+                )}
+                {credentialCheck.expiresAt ? (
+                  <p style={{ marginTop: 0 }}>
+                    Expires:{" "}
+                    {new Date(credentialCheck.expiresAt * 1000).toISOString()}
+                  </p>
+                ) : null}
+              </div>
+            )}
+            {verification !== null && !credentialCheck && (
               <p>
                 Result:{" "}
                 <strong>

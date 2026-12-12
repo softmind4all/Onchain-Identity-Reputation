@@ -3,6 +3,11 @@ export function shortAddress(address: string): string {
   return `${address.slice(0, 4)}…${address.slice(-4)}`;
 }
 
+/** First 12 hex characters of a hash, for display only. */
+export function shortHash(hash: string): string {
+  return hash.length <= 12 ? hash : `${hash.slice(0, 12)}…`;
+}
+
 export function parseContentHash(value: string): Uint8Array {
   const hex = value.trim().replace(/^0x/i, "");
   if (!/^[0-9a-f]{64}$/i.test(hex)) {
