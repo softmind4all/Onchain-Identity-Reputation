@@ -1,9 +1,9 @@
 # Deployment Architecture
 
-Status: prepared 2026-12-12. The frontend is deployed to Vercel when a Vercel
-project exists; the backend image is prepared and verified locally. Nothing in
-this document is a claim that a public URL exists yet. See
-`DEPLOYMENT_READINESS_REPORT.md` for the exact blockers.
+Status 2026-12-12: the frontend is live on Vercel at
+<https://onchain-identity-app.vercel.app>, on Stellar Testnet. The backend
+image and Render Blueprint are prepared and verified locally, but no backend
+is deployed yet. See `DEPLOYMENT_READINESS_REPORT.md` for the open items.
 
 ## Components
 

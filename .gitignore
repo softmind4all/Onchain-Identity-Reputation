@@ -17,3 +17,6 @@ coverage/
 *.tsbuildinfo
 app/test-results/
 app/playwright-report/
+
+# Vercel CLI link metadata
+.vercel/
