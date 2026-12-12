@@ -39,13 +39,36 @@ export function explain(signals, score) {
   };
 }
 
+/** Default freshness window when the contract does not expose one. */
+export const DEFAULT_MAX_SIGNAL_AGE_SECONDS = 7 * 24 * 60 * 60;
+
+/**
+ * Read a method that newer source defines but deployed bytecode may not.
+ *
+ * The Testnet reputation contract predates disputes and signal ageing, so
+ * those calls fail with `Error(WasmVm, MissingValue)`. Report them as
+ * unavailable (`null`) instead of failing the whole verification.
+ */
+async function optional(promise) {
+  try {
+    return await promise;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    // `undefined` is the "unsupported method" sentinel; `null` is a real
+    // "no dispute" answer from a contract that supports disputes.
+    if (/MissingValue|Missing value/i.test(message)) return undefined;
+    throw error;
+  }
+}
+
 /**
  * Build a verification report for `address`.
  *
  * `clients` must provide `aggregator.profile`, `reputation.score`,
  * `reputation.signals`, `reputation.dispute`, `credentials.has` and
- * `credentials.get`. Reads are sequential per credential so a failure names
- * the exact credential type.
+ * `credentials.get`. `clients.discover` is optional and returns credential
+ * types seen in recent contract events. Reads are sequential per credential
+ * so a failure names the exact credential type.
  */
 export async function buildReport({
   clients,
@@ -57,11 +80,14 @@ export async function buildReport({
     clients.aggregator.profile(address),
     clients.reputation.score(address),
     clients.reputation.signals(address),
-    clients.reputation.dispute(address),
+    optional(clients.reputation.dispute(address)),
   ]);
 
+  const discovered = clients.discover ? await clients.discover(address) : [];
+  const types = [...new Set([...credentialTypes, ...discovered.map((d) => d.credentialType)])];
+
   const credentials = [];
-  for (const type of credentialTypes) {
+  for (const type of types) {
     if (!(await clients.credentials.has(address, type))) {
       credentials.push({ type, status: "absent" });
       continue;
@@ -78,6 +104,10 @@ export async function buildReport({
     });
   }
 
+  const updatedAt = Number(signals.updatedAt);
+  const ageSeconds = updatedAt > 0 ? Math.max(0, now() - updatedAt) : 0;
+  const maxSignalAgeSeconds = DEFAULT_MAX_SIGNAL_AGE_SECONDS;
+
   return {
     address,
     generatedAt: now(),
@@ -87,13 +117,18 @@ export async function buildReport({
       credentialCount: profile.credentialCount,
     },
     credentials,
+    discoveredTypes: discovered.map((d) => d.credentialType),
     reputation: {
       score,
-      disputed: dispute !== null,
+      // `null` means the deployed contract cannot answer, not "not disputed".
+      disputed: dispute === undefined ? null : dispute !== null,
       dispute: dispute
         ? { challenger: dispute.challenger, openedAt: Number(dispute.openedAt) }
         : null,
       oracleCount: signals.oracleCount,
+      signalAgeSeconds: ageSeconds,
+      stale: ageSeconds > maxSignalAgeSeconds,
+      maxSignalAgeSeconds,
       signals: {
         txVolume: signals.txVolume,
         credentialCount: signals.credentialCount,

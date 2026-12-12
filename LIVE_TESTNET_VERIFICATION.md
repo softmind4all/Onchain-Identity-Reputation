@@ -54,9 +54,40 @@ Console and layout checks used a headless Chromium against the public URL.
 Wallet signing cannot be checked without the Freighter extension; run checks
 6, 7 and 9-12 by hand in a normal browser before calling the demo complete.
 
+## Public verification surfaces (added 2026-12-12, deployed)
+
+Live checks against <https://onchain-identity-app.vercel.app> with the
+documented subject `GAPZCRERHI4TXKLSQGRW46DNXX22B6I7CT2QMV5BTDZ5PSPAOHYOTPOX`:
+
+| Check | Observed |
+|---|---|
+| `/verify` renders and accepts an address | pass |
+| Invalid address rejected before any network call | pass ("Enter a Stellar public key…") |
+| Identity status read without a wallet | pass: "Not registered" (true for this address) |
+| Reputation read | pass: 637 / 1000 |
+| Score explanation | pass: `min(1000, floor(sum(signal × weight) / 100)) = 637`, matches on chain |
+| Signal freshness | pass: last update 2026-12-03, shown as stale (8 days) |
+| Dispute status | shown as unavailable: deployed contract predates disputes |
+| Manual credential checks for unnamed types | pass: KYC, DAO and StellarDeveloper shown as absent |
+| Event-based discovery | returns no types for this address (no events in the RPC window) |
+| `/profile/<address>` | pass: renders, copy-address and copy-link work |
+| Address with no identity | pass: "Not registered" shown, no error |
+| Mobile 375 px, verify and profile | pass: no horizontal overflow |
+| Console errors | 0 |
+| Screenshots | `docs/screenshots/live-verify.png`, `live-profile.png`, `live-verify-mobile.png` |
+
+Wallet connect, signing and transaction submission still need a browser with
+the Freighter extension and were not run.
+
 ## Known limitations to disclose on the site
 
 - The admin is a single Testnet key; the quorum is operated by this project.
+- Identity registration is operator-issued: only the contract admin can mint,
+  so a visitor cannot self-register from the site.
+- There is no identity recovery or wallet migration; see
+  [`docs/identity-recovery.md`](docs/identity-recovery.md).
+- Credential types are discovered from about 7 days of contract events; older
+  credentials are invisible unless their type is checked by hand.
 - Identity recovery and wallet migration are not implemented: a lost wallet
   means a lost identity, because the token is bound to the address.
 - Disputes, signal ageing and oracle provenance exist in source but not in the
