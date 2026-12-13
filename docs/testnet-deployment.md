@@ -1,5 +1,10 @@
 # Testnet Deployment Runbook and Evidence
 
+> **Contract IDs below are Deployment 1 (2026-12-03).** The authoritative
+> deployment is Deployment 2 (2026-12-13): see
+> [`../TESTNET_DEPLOYMENT_EVIDENCE.md`](../TESTNET_DEPLOYMENT_EVIDENCE.md). This
+> runbook still shows how to deploy; only the recorded IDs and dates are older.
+
 > The **canonical** evidence record is
 > [`TESTNET_DEPLOYMENT_EVIDENCE.md`](../TESTNET_DEPLOYMENT_EVIDENCE.md). This
 > file explains how the deployment was produced and tested; if the two disagree

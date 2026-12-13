@@ -1,5 +1,10 @@
 # Live Testnet Verification
 
+> **Contract IDs in this file are Deployment 1 (2026-12-03).** The repository now
+> uses Deployment 2 (2026-12-13) for every configured service; see
+> [`TESTNET_DEPLOYMENT_EVIDENCE.md`](TESTNET_DEPLOYMENT_EVIDENCE.md). The checks
+> below are kept as the dated record of what was true on those dates.
+
 Public website: **https://onchain-identity-app.vercel.app** (deployed 2026-12-12)
 Backend API: **not deployed yet**
 Last update: 2026-12-12

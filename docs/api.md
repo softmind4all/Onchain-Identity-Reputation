@@ -11,6 +11,19 @@ The backend serves two surfaces from one process:
 The `/v1` endpoints are read-only. They simulate contract calls through the
 SDK and never sign or submit a transaction.
 
+## Browser access (CORS)
+
+Cross-origin reads are off by default. Set `CORS_ALLOWED_ORIGINS` to a
+comma-separated list of **exact** origins, for example
+`https://onchain-identity-app.vercel.app`. An allowed origin then gets
+`Access-Control-Allow-Origin`, `Vary: Origin` and
+`Cross-Origin-Resource-Policy: cross-origin`. A `*` entry is ignored, and only
+`GET`, `HEAD` and `OPTIONS` are advertised. Oracle writes always need the
+`x-api-key` header; CORS never grants write access.
+
+The frontend uses this when `NEXT_PUBLIC_API_URL` is set: the profile page
+shows the API view next to the direct contract read and reports a disagreement.
+
 ## Versioning
 
 `/v1` is stable. Additive response fields are not a breaking change; removing

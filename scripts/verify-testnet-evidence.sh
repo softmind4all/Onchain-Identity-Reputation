@@ -16,15 +16,17 @@
 set -euo pipefail
 
 API_BASE="${STELLAR_EXPERT_API:-https://api.stellar.expert/explorer/testnet/contract}"
-ADMIN_PREFIX="${ADMIN_PREFIX:-GB3OAGVM}"
+ADMIN_PREFIX="${ADMIN_PREFIX:-GBWBTIES}"
 
-# Canonical evidence. Update this table only when a redeploy is recorded in
-# TESTNET_DEPLOYMENT_EVIDENCE.md; never edit hashes to match a local build.
+# Canonical evidence: Deployment 2 (2026-12-13), the deployment that all
+# repository configuration now names. Update this table only when a redeploy is
+# recorded in TESTNET_DEPLOYMENT_EVIDENCE.md; never edit hashes to match a
+# local build. Deployment 1 is kept in that file as history, not verified here.
 CONTRACTS=(
-  "soulbound-token|CAO5TYTYR7YXLAZWEXDP2NXVHEU3QJYSPC26T7LLEMDNMUP5DAFSQPRY|4ea325843b38664e2af9e3b201e21c8683b98558adeac4a29f709620853f1dd6"
-  "credential-registry-v2|CD6THEE2K3D7ZTALPWV64YQW7CGEYR5XI5GQVUWCGWHTJWX4YRN7PJ7V|facccf91cf278e49546cd9e8dc9f232041dcbc931292b4d3e2666c2d8172b42c"
-  "reputation-score-v3|CCBXVRYST7U3Z6PIAHHXGE5JNV5MGZV5BW7LYLM4CR4QJGPRHIHCJGT2|2c5b1c363c9d2a6d0ae08326f0ed93b3b7eadfdc03620f66f4466a11bd11b88e"
-  "identity-aggregator|CCSPV66AF56L6HLZI5QZ6Z2GBFDXNJXYQXKB55GTKYZUB7LLA4S574DE|2542c540fdf24a334608743659911b83ac5289f594e4ad0550e5359c86f03e5c"
+  "soulbound-token|CC2BB7Y2YDPR7JWM3XRNU53VV6RAW77WW47Y3YGSHIBWLYO5M2YV2YP5|0559b26ba5bef5db4f77e5849cba0943ac7f5c63066b581217d8f73d8bce5e1d"
+  "credential-registry|CAWAODWSDSIIT33RX3GL3EFY6O4LFXSKESWN5GZKI3KT6EXN2A5LX3TH|a42a4f93ade4349e3976b9a59fd3a09a1df547608992314e6009191c8eb0be49"
+  "reputation-score-v3|CC6WC4KQY5OQSPZPH2XDLA4Q5BOVGKY2W2RFVPNKZVWFX3FEFTPQMPRU|3ad5fb4c4e93e7530efbfe6bf3aef9e67f417bb79fc89b42c3edab77ccea996d"
+  "identity-aggregator|CBZCIOGSJ4NPHZJ37TKB6EROJAEFQ6YP362BRHVPS2UI4EW64M257YME|8ef723918b8bcd613d8543e5ee6c16449e5620ed183514ea5a2d764099c5f971"
 )
 
 failures=0
