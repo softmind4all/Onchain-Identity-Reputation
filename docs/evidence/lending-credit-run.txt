@@ -1,0 +1,114 @@
+# lending-credit live run, 2026-12-13T19:23:24Z
+# command: npm start -- GAPZ...OPOX KYC
+{
+  "address": "GAPZCRERHI4TXKLSQGRW46DNXX22B6I7CT2QMV5BTDZ5PSPAOHYOTPOX",
+  "eligible": false,
+  "checkedAt": 1797189806,
+  "checks": [
+    {
+      "id": "identity",
+      "ok": false,
+      "detail": "no soulbound identity token"
+    },
+    {
+      "id": "credential:KYC",
+      "ok": false,
+      "detail": "absent or revoked"
+    },
+    {
+      "id": "score",
+      "ok": true,
+      "detail": "score 637 (minimum 500)"
+    },
+    {
+      "id": "freshness",
+      "ok": false,
+      "detail": "868634s old (maximum 604800s)"
+    },
+    {
+      "id": "quorum",
+      "ok": true,
+      "detail": "2 submissions (minimum 2)"
+    },
+    {
+      "id": "dispute",
+      "ok": false,
+      "detail": "the deployed contract cannot report dispute status; treat as unknown"
+    }
+  ],
+  "warnings": [
+    "Dispute status is unavailable on this contract. The policy blocks by default; set requireKnownDisputeStatus=false only with a documented compensating control."
+  ],
+  "reputation": {
+    "score": 637,
+    "disputed": null,
+    "signalAgeSeconds": 868634,
+    "maxSignalAgeSeconds": 604800,
+    "oracleCount": 2,
+    "minOracles": 2,
+    "explanation": {
+      "score": 637,
+      "computedFromSignals": 637,
+      "weightedSum": 63750,
+      "factors": [
+        {
+          "signal": "txVolume",
+          "value": 90,
+          "weight": 250,
+          "points": 225
+        },
+        {
+          "signal": "credentialCount",
+          "value": 100,
+          "weight": 300,
+          "points": 300
+        },
+        {
+          "signal": "governanceVotes",
+          "value": 0,
+          "weight": 150,
+          "points": 0
+        },
+        {
+          "signal": "accountAgeDays",
+          "value": 50,
+          "weight": 150,
+          "points": 75
+        },
+        {
+          "signal": "defiInteractions",
+          "value": 25,
+          "weight": 150,
+          "points": 37
+        }
+      ]
+    }
+  },
+  "policy": {
+    "minScore": 500,
+    "requiredCredentials": [
+      "KYC"
+    ],
+    "maxSignalAgeSeconds": 604800,
+    "minOracleQuorum": 2,
+    "requireKnownDisputeStatus": true
+  },
+  "disclaimer": "This eligibility decision is an illustrative policy over on-chain evidence. It is not a credit rating and is not a guarantee of repayment.",
+  "wallet": {
+    "address": "GAPZCRERHI4TXKLSQGRW46DNXX22B6I7CT2QMV5BTDZ5PSPAOHYOTPOX",
+    "connected": true,
+    "mode": "read-only"
+  },
+  "credentials": [
+    {
+      "type": "KYC",
+      "status": "absent",
+      "expiresAt": 0
+    }
+  ],
+  "abi": {
+    "disputeStatus": "unavailable",
+    "maxSignalAge": "unavailable"
+  }
+}
+# exit=3

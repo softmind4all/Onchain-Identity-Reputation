@@ -1,0 +1,37 @@
+# Run evidence
+
+This folder holds **captured command output**, not screenshots and not
+mock-ups. Each file records what a command printed. Transaction hashes are
+copied from that output and can be checked on Stellar Expert.
+
+## Read-only runs against Deployment 1
+
+| File | What ran | Result |
+|---|---|---|
+| [`lending-credit-run.txt`](lending-credit-run.txt) | `npm start -- <subject> KYC` in `examples/lending-credit` | `eligible: false`, exit 3 |
+| [`dao-governance-run.txt`](dao-governance-run.txt) | `npm start -- <subject> KYC` in `examples/dao-governance` | `eligible: false`, `voteWeight: 0`, exit 3 |
+
+Both runs submit no transaction, so there is no transaction hash. Exit code 3
+is the documented "not eligible" result of the example CLI, not a crash
+(`examples/*/src/index.mjs`).
+
+## Runs against Deployment 2 (ABI v3, 2026-12-13)
+
+| File | What ran |
+|---|---|
+| [`abi-surface-2026-12-13.txt`](abi-surface-2026-12-13.txt) | `version`, `min_oracles`, `max_signal_age`, `dispute_window`, `admin`, `oracles`, `oracle_provenance` on the new reputation contract |
+| [`reputation-write-path.txt`](reputation-write-path.txt) | Two oracle `submit_signals` calls, then `score`, `signals`, `submission_count`, `oracle_provenance` |
+| [`identity-write-path.txt`](identity-write-path.txt) | `mint` a soulbound token, `add_issuer`, `issue` KYC, `verify`, then aggregator `profile` |
+| [`dispute-flow.txt`](dispute-flow.txt) | `challenge`, `is_disputed`, `dispute`, `score` during the dispute, `resolve_dispute`, then `is_disputed` and `score` again |
+| [`unauthorized-write-rejected.txt`](unauthorized-write-rejected.txt) | `submit_signals` from an address that is not an oracle: simulation fails |
+
+The contract IDs, admin, oracle set and every transaction hash are listed in
+[`TESTNET_DEPLOYMENT_EVIDENCE.md`](../../TESTNET_DEPLOYMENT_EVIDENCE.md),
+section "Deployment 2".
+
+## Not captured
+
+Chrome and the Freighter extension are not available in this workspace, so the
+browser screenshots and the wallet flow listed in
+[`REMAINING_BLOCKERS.md`](../../REMAINING_BLOCKERS.md) (B-05, B-10) are still
+missing.

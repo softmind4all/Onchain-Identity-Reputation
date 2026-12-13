@@ -21,9 +21,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  identity-verifier:
+  examples:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        example:
+          - identity-verifier
+          - lending-credit
+          - dao-governance
     steps:
       - uses: actions/checkout@v5
 
@@ -33,7 +40,7 @@ jobs:
           cache: "npm"
           cache-dependency-path: |
             sdk/package-lock.json
-            examples/identity-verifier/package-lock.json
+            examples/${{ matrix.example }}/package-lock.json
 
       - name: Build published SDK
         working-directory: sdk
@@ -42,9 +49,9 @@ jobs:
           npm run build
 
       - name: Install example against the built SDK
-        working-directory: examples/identity-verifier
+        working-directory: examples/${{ matrix.example }}
         run: npm ci
 
       - name: Test example
-        working-directory: examples/identity-verifier
+        working-directory: examples/${{ matrix.example }}
         run: npm test

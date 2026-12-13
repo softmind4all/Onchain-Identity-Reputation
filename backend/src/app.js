@@ -70,6 +70,17 @@ export function createApp({
     app.set("trust proxy", trustedProxies);
   }
 
+  // Baseline response headers. No CORS middleware is added on purpose: the
+  // Next.js frontend does not call this API, so cross-origin browser access is
+  // not required. Add an explicit origin allowlist only when a browser client
+  // genuinely needs one.
+  app.use((_req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+    next();
+  });
+
   app.use(express.json({ limit: "64kb" }));
   // Throttle every endpoint except the unauthenticated liveness probe.
   app.use(rateLimit ?? createRateLimiter());

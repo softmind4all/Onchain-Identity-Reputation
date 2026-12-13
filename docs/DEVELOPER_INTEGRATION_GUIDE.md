@@ -94,9 +94,9 @@ commitment.
 Commitment check (issuer-side or with holder cooperation):
 
 ```ts
-import { createCredentialCommitment } from "@stellar-identity/sdk/commitment";
+import { buildCredentialCommitment } from "@stellar-identity/sdk/commitment";
 
-const { commitment, salt } = await createCredentialCommitment({
+const { commitment, salt } = await buildCredentialCommitment({
   issuer,
   subject,
   credentialType: "KYC",
@@ -210,8 +210,10 @@ Reads need no API key but are rate limited. Writes (`/signals`, `/issuers`,
 
 ## 9. Reference
 
-- Working sample that imports only the published SDK:
-  [`examples/identity-verifier`](../examples/identity-verifier/README.md)
+- Working samples that import only the published SDK:
+  [`examples/identity-verifier`](../examples/identity-verifier/README.md),
+  [`examples/lending-credit`](../examples/lending-credit/README.md) and
+  [`examples/dao-governance`](../examples/dao-governance/README.md)
 - API reference: [`docs/api.md`](api.md)
 - Architecture and TTL caveats: [`docs/architecture.md`](architecture.md),
   [`docs/ttl-keeper.md`](ttl-keeper.md)
@@ -225,9 +227,12 @@ The Testnet bytecode predates parts of reputation ABI v3. `version()`,
 `Error(WasmVm, MissingValue)` until the contract is redeployed. Probe once and
 label those fields as unavailable; do not report a false "not disputed".
 
-The working example
-[`examples/identity-verifier`](../examples/identity-verifier/README.md) does
-this, including the optional event-based credential discovery.
+The working examples
+[`examples/identity-verifier`](../examples/identity-verifier/README.md),
+[`examples/lending-credit`](../examples/lending-credit/README.md) and
+[`examples/dao-governance`](../examples/dao-governance/README.md) do this,
+including the optional event-based credential discovery. The two policy
+examples also show safe handling of an unknown dispute status.
 
 Verify a live address without writing code at
 <https://onchain-identity-app.vercel.app/verify>.

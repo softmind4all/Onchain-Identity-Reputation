@@ -7,6 +7,9 @@
  * so those reads fall back to `null` instead of failing the whole endpoint.
  * Every other error is rethrown so real failures stay visible.
  */
+/** Explicit sentinel: `undefined` would trigger the default `null`. */
+const ABI_UNAVAILABLE = Symbol("abi-unavailable");
+
 async function optionalAbiRead(promise, fallback = null) {
   try {
     return await promise;
@@ -162,10 +165,17 @@ export function createProtocolReader(env = process.env) {
       return (await credentialClient()).isIssuer(address);
     },
 
+    /**
+     * `undefined` means the deployed bytecode cannot answer (method missing).
+     * `null` means it answered and no dispute is open. Never return `null` for
+     * an unsupported method: that would report a false "not disputed".
+     */
     async dispute(address) {
       const dispute = await optionalAbiRead(
-        (await reputationClient()).dispute(address)
+        (await reputationClient()).dispute(address),
+        ABI_UNAVAILABLE
       );
+      if (dispute === ABI_UNAVAILABLE) return undefined;
       if (!dispute) return null;
       return {
         challenger: dispute.challenger,
@@ -175,20 +185,27 @@ export function createProtocolReader(env = process.env) {
 
     async reputation(address) {
       const client = await reputationClient();
-      const [score, signals, dispute, minOracles, maxSignalAge] =
+      const [score, signals, disputeValue, minOracles, maxSignalAge] =
         await Promise.all([
           client.score(address),
           client.signals(address),
-          optionalAbiRead(client.dispute(address)),
+          optionalAbiRead(client.dispute(address), ABI_UNAVAILABLE),
           client.minOracles(),
           optionalAbiRead(client.maxSignalAge()),
         ]);
+      const disputeAvailable = disputeValue !== ABI_UNAVAILABLE;
       return {
         score,
-        disputed: dispute !== null,
-        dispute: dispute
-          ? { challenger: dispute.challenger, openedAt: Number(dispute.openedAt) }
-          : null,
+        // null means "cannot answer", not "clear". See `dispute()` above.
+        disputed: disputeAvailable ? disputeValue !== null : null,
+        disputeAvailable,
+        dispute:
+          disputeAvailable && disputeValue
+            ? {
+                challenger: disputeValue.challenger,
+                openedAt: Number(disputeValue.openedAt),
+              }
+            : null,
         signals: {
           txVolume: signals.txVolume,
           credentialCount: signals.credentialCount,

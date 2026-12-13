@@ -1,0 +1,7 @@
+version          3
+min_oracles      2
+max_signal_age   604800
+dispute_window   3600
+admin            "GBWBTIESY4AWQMQOCZDN2SRQ3NSW3NXUPRWEFXSBGRU4DUPSDGAMI3HQ"
+oracles          ["GBWBTIESY4AWQMQOCZDN2SRQ3NSW3NXUPRWEFXSBGRU4DUPSDGAMI3HQ","GDBHXGZDTBPWZTW7R67MQTXSF4VHZK2BX2JEASB62P4T6GH5QQD42I4F"]
+provenance-B     {"name":"Reference oracle B","recorded_at":1797190422,"url":"https://github.com/softmind4all/Onchain-Identity-Reputation"}

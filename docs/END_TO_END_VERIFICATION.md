@@ -14,12 +14,12 @@ from a clean checkout; results below are actual, not projected.
 | 5 | Application retrieves and explains a reputation result | **Pass (source)** | `/v1/reputation` and sample recompute the formula; contract score authoritative |
 | 6 | Users can challenge disputed reputation | **Partial** | Contract + SDK + read API; no UI, ABI v3 not deployed |
 | 7 | Oracle submissions have provenance and enforceable quorum | **Partial** | Provenance, quorum, freshness tested; no independent operators |
-| 8 | Two complete reference applications | **Fail** | One partial dashboard; lending and DAO apps do not exist |
+| 8 | Two complete reference applications | **Pass (source, tested, live reads)** | `examples/lending-credit` and `examples/dao-governance` consume only the public SDK; local tests pass; live Testnet reads executed 2026-12-13 |
 | 9 | Critical journeys pass automated tests against deployed Testnet contracts | **Fail (blocked)** | No funded Testnet key or Stellar CLI here |
 | 10 | Deployment versions and limitations documented | **Pass** | Evidence, readiness and this document separate source from live state |
 
-The project is **not ecosystem-ready**. Gates 8 and 9 fail; gates 1, 2, 6 and 7
-are partial.
+The project is **not ecosystem-ready**. Gate 9 is blocked; gates 1, 2, 6 and 7
+are partial. Gate 8 now passes with two tested reference applications.
 
 ## Measured results
 
@@ -27,10 +27,12 @@ are partial.
 |---|---|---|
 | Contracts | `cargo test` | 91 passed, 3 ignored |
 | SDK | `npm test` | 33 passed, 1 skipped |
-| Backend | `npm test` | 117 passed / 13 suites |
-| Frontend | `npx jest` | 31 passed / 6 suites |
+| Backend | `npm test` | 120 passed / 13 suites |
+| Frontend | `npx jest` | 38 passed / 7 suites |
 | Sample app | `npm test` in `examples/identity-verifier` | 10 passed |
-| WASM | `make wasm-check` | manifest matches source |
+| Lending example | `npm test` in `examples/lending-credit` | 14 passed |
+| DAO example | `npm test` in `examples/dao-governance` | 15 passed |
+| WASM | `make wasm-check` | not run in this pass; no Rust toolchain here |
 
 ## Gate 1 — identity lifecycle
 
@@ -116,12 +118,23 @@ are partial.
 
 ## Gate 8 — two reference applications
 
-- **Existing:** one Freighter dashboard with mint, issue, verify, revoke and
-  score display. It does not cover disputes, issuer management or selective
-  disclosure.
-- **Missing:** lending eligibility demo and DAO/contributor demo.
-- **Verdict:** fail. Building these without a deployed ABI v3 and a browser test
-  environment would produce unverified UI, so they are not claimed.
+- **Implemented:** `examples/lending-credit` and `examples/dao-governance`.
+  Both are standalone Node packages that import only the built
+  `@stellar-identity/sdk`. Both are read-only and clearly label the mock parts.
+- **Tests:** 14 lending tests and 15 DAO tests pass locally. The suite covers a
+  fresh eligible wallet, stale signals, an open dispute, an unknown dispute
+  status, expired/absent credentials, low score, failed quorum and a closed
+  proposal window.
+- **Live reads:** both apps were executed on 2026-12-13 against the deployed
+  Testnet contracts. They read score 637, 2 oracle submissions and quorum 2,
+  and they correctly returned `eligible: false` with the exact failed checks
+  (no token, absent credential, stale signals). The deployed bytecode cannot
+  answer `dispute()` or `max_signal_age()`, so both apps report those as
+  unavailable instead of safe.
+- **Limitation:** the wallet is connected by public key only; the examples do
+  not sign. There is no browser UI, so no screenshot is claimed.
+- **Verdict:** pass for the integration example. The missing browser UI and the
+  undeployed ABI v3 remain separate gaps.
 
 ## Gate 9 — automated journeys on deployed Testnet
 
