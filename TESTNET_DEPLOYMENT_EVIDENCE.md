@@ -340,3 +340,22 @@ runs need no network access or secrets.
 - The 2026-12-07 re-verification was read-only: contract existence, creator,
   three deploy transactions and the admin signer set. It did **not** re-read
   `min_oracles`, the oracle set, or live scores.
+
+## Re-check 2026-12-13 (read-only)
+
+No transaction was submitted. No contract, ID or historical record above was
+changed.
+
+| Check | Observed |
+|---|---|
+| Four WASM hashes vs this file | 4/4 match (`scripts/verify-testnet-evidence.sh`) |
+| Live score for the documented subject | 637 |
+| Live signals | tx 90, credentials 100, governance 0, age 50, DeFi 25 |
+| Live oracle set | 2 addresses, `min_oracles` 2, 2 submissions |
+| Aggregator profile | `hasSoulbound:false`, `reputationScore:637`, `credentialCount:0` |
+| `version()`, `dispute()`, `dispute_window()`, `max_signal_age()` | fail with `Error(WasmVm, MissingValue)` |
+| Admin posture | not re-checked in this pass; last read-only result is 2026-12-07 (1 signer, 0/0/0) |
+
+The missing methods confirm that the deployed reputation bytecode still
+predates source ABI v3. No redeploy was attempted: this environment has no Rust
+toolchain, no Stellar CLI and no funded Testnet signing credentials.

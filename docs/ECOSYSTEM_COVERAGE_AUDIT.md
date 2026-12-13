@@ -39,6 +39,11 @@ are deliberately narrow:
 
 ### 1.2 Test baseline (measured locally on `cf6577e`)
 
+> **Historical baseline.** Current counts (2026-12-13) are SDK 37 passed
+> (+1 skipped), backend 120 passed, frontend 38 passed, identity-verifier 10,
+> lending-credit 14 and dao-governance 15. See
+> [`IMPLEMENTATION_COMPLETION_REPORT.md`](../IMPLEMENTATION_COMPLETION_REPORT.md).
+
 | Layer | Command | Result |
 |---|---|---|
 | Contracts | `cargo test` | 91 passed, 3 ignored (gas benchmarks) |
@@ -208,7 +213,7 @@ read endpoints; see §3).
 | 9.6 | Auth, rate limit, idempotency, validation, audit, metrics | Working | API key + Redis stores + audit + Prometheus |
 | 9.7 | Pagination | Working | `/v1/oracles` with validated limit/offset |
 | 9.8 | API versioning | Working this pass | `/v1` prefix; legacy routes retained |
-| 9.9 | Developer docs/quick start/examples | Working | `docs/DEVELOPER_INTEGRATION_GUIDE.md`, `docs/api.md`, `examples/identity-verifier` |
+| 9.9 | Developer docs/quick start/examples | Working | `docs/DEVELOPER_INTEGRATION_GUIDE.md`, `docs/api.md`, and three examples: identity-verifier, lending-credit, dao-governance |
 
 ### Part 10 — Reference applications
 
@@ -218,8 +223,8 @@ read endpoints; see §3).
 | A | Selective disclosure UI | Not started | No proof system |
 | A | Dispute UI | Not started | Contract-only |
 | A | Issuer management UI | Not started | Backend API only |
-| B | Reputation lending demo | Not started | — |
-| C | DAO contributor demo | Not started | — |
+| B | Reputation lending demo | Working (read-only, CLI) | `examples/lending-credit`; 14 tests; live Testnet reads 2026-12-13; no browser UI |
+| C | DAO contributor demo | Working (read-only, CLI) | `examples/dao-governance`; 15 tests; live Testnet reads 2026-12-13; proposal is clearly a mock |
 
 ### Part 11 — Operations
 
