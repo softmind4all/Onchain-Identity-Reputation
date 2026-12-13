@@ -56,6 +56,16 @@ describe("GET /health", () => {
   });
 });
 
+describe("response headers", () => {
+  it("sets baseline security headers and no CORS allowlist", async () => {
+    const res = await request(app).get("/health");
+    expect(res.headers["x-content-type-options"]).toBe("nosniff");
+    expect(res.headers["referrer-policy"]).toBe("no-referrer");
+    expect(res.headers["cross-origin-resource-policy"]).toBe("same-origin");
+    expect(res.headers["access-control-allow-origin"]).toBeUndefined();
+  });
+});
+
 describe("GET /signals/:address", () => {
   it("returns 400 for invalid address", async () => {
     const res = await request(app).get("/signals/notanaddress");

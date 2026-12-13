@@ -186,9 +186,47 @@ describe("GET /v1", () => {
     });
     const res = await request(app).get(`/v1/disputes/${ADDRESS}`);
     expect(res.body).toMatchObject({
+      disputeStatus: "open",
       disputed: true,
       dispute: { challenger: ORACLE, openedAt: NOW - 10 },
     });
+  });
+
+  test("reports an unsupported dispute method as unavailable, not clear", async () => {
+    const app = build({ dispute: async () => undefined });
+    const res = await request(app).get(`/v1/disputes/${ADDRESS}`);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      disputeStatus: "unavailable",
+      disputed: null,
+      dispute: null,
+    });
+  });
+
+  test("reports unavailable dispute status on the reputation route", async () => {
+    const app = build({
+      reputation: async () => ({
+        score: 445,
+        disputed: null,
+        disputeAvailable: false,
+        dispute: null,
+        signals: {
+          txVolume: 40,
+          credentialCount: 60,
+          governanceVotes: 20,
+          accountAgeDays: 80,
+          defiInteractions: 10,
+          updatedAt: NOW - 60,
+          oracleCount: 3,
+        },
+        oracleCount: 3,
+        minOracles: 2,
+        maxSignalAge: null,
+      }),
+    });
+    const res = await request(app).get(`/v1/reputation/${ADDRESS}`);
+    expect(res.body.disputeStatus).toBe("unavailable");
+    expect(res.body.disputed).toBeNull();
   });
 
   test("paginates the oracle registry", async () => {

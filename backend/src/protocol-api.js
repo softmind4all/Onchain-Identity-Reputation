@@ -221,10 +221,19 @@ export function createProtocolRouter({
     if (!address) return;
     return handle(res, async () => {
       const dispute = await read.dispute(address);
+      // `undefined` means the deployed bytecode has no dispute method. Report
+      // that as unavailable, never as `disputed: false`. `null` is a real
+      // answer: no dispute is open.
+      const available = dispute !== undefined;
       return {
         address,
-        disputed: dispute !== null,
-        dispute,
+        disputeStatus: available
+          ? dispute === null
+            ? "clear"
+            : "open"
+          : "unavailable",
+        disputed: available ? dispute !== null : null,
+        dispute: dispute ?? null,
         source: "reputation-score",
       };
     });
@@ -239,6 +248,12 @@ export function createProtocolRouter({
         address,
         score: snapshot.score,
         disputed: snapshot.disputed,
+        disputeStatus:
+          snapshot.disputed === null
+            ? "unavailable"
+            : snapshot.disputed
+              ? "open"
+              : "clear",
         dispute: snapshot.dispute,
         signals: snapshot.signals,
         oracleCount: snapshot.oracleCount,

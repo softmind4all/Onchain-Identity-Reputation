@@ -106,6 +106,7 @@ off-chain by design.
   "address": "G...",
   "score": 445,
   "disputed": false,
+  "disputeStatus": "clear",
   "dispute": null,
   "signals": {
     "txVolume": 40, "credentialCount": 60, "governanceVotes": 20,
@@ -132,7 +133,11 @@ Rules that matter to consumers:
 - The contract returns `0` until at least `minOracles` fresh oracles have
   submitted, so a zero score can mean "no quorum", not "bad actor". Check
   `oracleCount` before interpreting it.
-- A disputed subject returns `0` regardless of signals; `disputed: true`.
+- A disputed subject returns `0` regardless of signals; `disputed: true`,
+  `disputeStatus: "open"`.
+- `disputeStatus: "unavailable"` means the deployed bytecode has no dispute
+  method. It is **not** a clear result. In that case `disputed` is `null`; do
+  not treat it as `false`.
 - `score` is authoritative. `explanation.computedFromSignals` recomputes
   `min(1000, floor(sum(signal * weight) / 100))`; it can differ by a few points
   only if the contract changes weights, in which case `scoreVersion` also
@@ -143,8 +148,11 @@ Rules that matter to consumers:
 ### `GET /v1/disputes/:address`
 
 ```json
-{ "address": "G...", "disputed": true, "dispute": { "challenger": "G...", "openedAt": 1799999990 }, "source": "reputation-score" }
+{ "address": "G...", "disputeStatus": "open", "disputed": true, "dispute": { "challenger": "G...", "openedAt": 1799999990 }, "source": "reputation-score" }
 ```
+
+`disputeStatus` is `open`, `clear` or `unavailable`. `unavailable` returns
+`disputed: null` and `dispute: null`; it never reports a false clear result.
 
 ### `GET /v1/oracles?limit=100&offset=0`
 
