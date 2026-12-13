@@ -114,3 +114,35 @@ npm run build && npm run start -- -p 3300
 curl -s localhost:3300/ | grep -o "Stellar Testnet"
 npx playwright test        # reuseExistingServer, so start on port 3100 first
 ```
+
+## Re-check 2026-12-13 (read-only, no transactions)
+
+These checks were run in the repository workspace. They did not write to
+Testnet and did not change any contract state.
+
+| Check | Command | Observed |
+|---|---|---|
+| Public frontend still serves over HTTPS | `curl https://onchain-identity-app.vercel.app/` | HTTP 200 |
+| Contract evidence | `scripts/verify-testnet-evidence.sh` | 4/4 WASM hashes match; invocations 5, 4, 6, 3 |
+| Live SDK reads | `node sdk/scripts/verify-testnet-reads.mjs` | 8/11; score 637; 2 oracles; quorum 2; 2 submissions |
+| Missing ABI methods | same script | `version()`, `dispute_window()`, `max_signal_age()` still fail with `MissingValue` |
+| Direct dispute read | SDK `ReputationScoreClient.dispute` | `MissingValue`; the deployed bytecode has no dispute method |
+| Backend image | `docker build -f backend/Dockerfile .` | exit 0 |
+| Backend read-only mode | container with no signing secrets | `/health` reports `oracleSubmission:false`, `issuerManagement:false` |
+| Backend read API | container `GET /v1/*` | identity 637, reputation 637, credentials `absent`, oracles 2, disputes `unavailable` |
+| Unauthorized mutation | container `POST /signals/:address` | **401** with no key and with a wrong key |
+| Input validation | container `GET /v1/identity/not-an-address` | **400 INVALID_ADDRESS** |
+| Reference app A | `examples/lending-credit` against Testnet | real reads; `eligible:false` with exact failed checks |
+| Reference app B | `examples/dao-governance` against Testnet | real reads; `eligible:false` with exact failed checks |
+
+The backend checks used a local container on `localhost:3301`. There is still
+**no public backend URL**. A local container is not a public deployment.
+
+### Fixed on 2026-12-13
+
+The local container test found that `/v1/disputes/:address` reported
+`disputed:false` on the deployed contract that cannot answer `dispute()`.
+That was a false "clear" result. The reader now distinguishes an unsupported
+method from a real `null` answer, and the API returns
+`disputeStatus:"unavailable"`, `disputed:null`. Unit and container tests cover
+it.

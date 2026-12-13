@@ -51,6 +51,12 @@ preserved as deployed.
 
 ## 2. What is verified
 
+> **Count note (2026-12-13):** the counts in this section are from the
+> 2026-12-11 pass. Current local counts are SDK 37 passed (+1 skipped),
+> backend 120 passed and frontend 38 passed. Contract counts were not re-run:
+> this workspace has no Rust toolchain. See
+> [`IMPLEMENTATION_COMPLETION_REPORT.md`](IMPLEMENTATION_COMPLETION_REPORT.md).
+
 - **Contracts:** `cargo fmt --check`, `cargo clippy -- -D warnings`, and
   `cargo test --workspace` (**91** tests, 3 ignored gas benchmarks) pass;
   optimized `wasm32v1-none` builds succeed for all five contracts, including

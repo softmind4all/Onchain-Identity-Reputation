@@ -1,5 +1,10 @@
 # Open-Source Acceptance Report
 
+> **Historical report (2026-12-07, commit `fb1341f`).** It is kept for the
+> record. The current verdict, counts and findings are in
+> [`UPDATED_OPEN_SOURCE_ACCEPTANCE_REPORT.md`](UPDATED_OPEN_SOURCE_ACCEPTANCE_REPORT.md).
+> Counts below are not current.
+
 **Repository:** `softmind4all/Onchain-Identity-Reputation`
 **Reviewed commit:** `fb1341f7b38cde2b01ce9b5eeeb7b0e8f51a6028` (`main`)
 **Review date:** 2026-12-07

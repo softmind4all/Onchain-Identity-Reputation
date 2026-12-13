@@ -30,6 +30,11 @@ process with shared state and signing keys. Details in
 
 ## 2. Checks run (local, this pass)
 
+> **Count note (2026-12-13):** the rows below are from 2026-12-12. Current
+> counts are SDK 37 passed (+1 skipped), backend 120 passed / 13 suites and
+> frontend 38 passed / 7 suites. See
+> [`IMPLEMENTATION_COMPLETION_REPORT.md`](IMPLEMENTATION_COMPLETION_REPORT.md).
+
 | Check | Result |
 |---|---|
 | `npm ci` in `sdk`, `app`, `backend` | pass |
