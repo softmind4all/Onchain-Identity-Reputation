@@ -11,9 +11,12 @@ with ABI v3. Every repository configuration now names it. All six CI workflows
 are green on `main`. Deployment 1 is unchanged. B-02, B-06, B-09 and B-10 are
 closed or partly closed; each item says what is left.
 
-**Dashboard state:** the Vercel and Render environment variables are still the
-Deployment 1 values. Changing them needs those accounts. Nothing here claims
-that the public site or a public API reads Deployment 2 yet.
+**Dashboard state:** the Vercel project now holds the four Deployment 2 contract
+IDs, and a production deployment of the current commit is live at
+`https://onchain-identity-app.vercel.app` (verified 2026-12-13, transcript in
+`docs/evidence/vercel-deployment2.txt`). The Render environment variables are
+still unset, because the service was never created. `NEXT_PUBLIC_API_URL` is
+empty until a public backend exists.
 
 ---
 
@@ -82,9 +85,10 @@ it.
 
 What is left:
 
-1. Set the four `NEXT_PUBLIC_*_CONTRACT` values in the Vercel project and
-   redeploy. Optionally set `NEXT_PUBLIC_API_URL` there and
-   `CORS_ALLOWED_ORIGINS` on the API.
+1. ~~Set the four `NEXT_PUBLIC_*_CONTRACT` values in the Vercel project and
+   redeploy.~~ Done on 2026-12-13; the live site reads Deployment 2. Left: set
+   `NEXT_PUBLIC_API_URL` there and `CORS_ALLOWED_ORIGINS` on the API after the
+   backend deploy (B-01).
 2. Apply `render.yaml` on Render (B-01) and set the same IDs there.
 3. Deploy the timelock controller (it was not deployed).
 4. Test stale-signal rejection, which needs more than seven days of ledger

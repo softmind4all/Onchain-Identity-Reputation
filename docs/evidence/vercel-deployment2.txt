@@ -1,0 +1,72 @@
+Vercel production deployment against Deployment 2 (Stellar Testnet)
+Captured: 2026-12-13, from this workspace, with a Vercel personal access token.
+
+Project: onchain-identity-app (root directory: app, framework: nextjs)
+Production alias: https://onchain-identity-app.vercel.app
+
+Step 1 - environment variables set by PATCH /v9/projects/{id}/env/{envId}
+
+  NEXT_PUBLIC_SOULBOUND_CONTRACT   -> CC2BB7Y2YDPR7JWM3XRNU53VV6RAW77WW47Y3YGSHIBWLYO5M2YV2YP5   200
+  NEXT_PUBLIC_CREDENTIAL_CONTRACT  -> CAWAODWSDSIIT33RX3GL3EFY6O4LFXSKESWN5GZKI3KT6EXN2A5LX3TH   200
+  NEXT_PUBLIC_REPUTATION_CONTRACT  -> CC6WC4KQY5OQSPZPH2XDLA4Q5BOVGKY2W2RFVPNKZVWFX3FEFTPQMPRU   200
+  NEXT_PUBLIC_AGGREGATOR_CONTRACT  -> CBZCIOGSJ4NPHZJ37TKB6EROJAEFQ6YP362BRHVPS2UI4EW64M257YME   200
+
+  NEXT_PUBLIC_RPC_URL and NEXT_PUBLIC_STELLAR_NETWORK were left unchanged
+  (https://soroban-testnet.stellar.org, testnet).
+  NEXT_PUBLIC_API_URL was not set: no public backend URL exists yet.
+
+Step 2 - production deployment of the current source (commit 794d2d0)
+
+  $ vercel deploy --prod
+  Build Completed in /vercel/output [30s]
+  Production  https://onchain-identity-j4mb04l2h-w3-c7-g-five.vercel.app
+  Aliased     https://onchain-identity-app.vercel.app
+  Ready in 46s
+
+Step 3 - the served JavaScript carries the Deployment 2 IDs
+
+  $ curl https://onchain-identity-app.vercel.app/
+  200
+  CC2BB7Y2YDPR7JWM3XRNU53VV6RA... (home page HTML)
+
+  /_next/static/immutable/chunks/2u0tx9w9_elfp.js
+    CAWAODWSDSIIT33RX3GL3EFY6O4LFXSKESWN5GZKI3KT6EXN2A5LX3TH
+    CBZCIOGSJ4NPHZJ37TKB6EROJAEFQ6YP362BRHVPS2UI4EW64M257YME
+    CC2BB7Y2YDPR7JWM3XRNU53VV6RAW77WW47Y3YGSHIBWLYO5M2YV2YP5
+
+Step 4 - a public profile page reads Deployment 2 state directly from Testnet
+
+  URL: https://onchain-identity-app.vercel.app/profile/GDNZ3X5NT3ZNT6FQHDMWXEO2DTHUVUFLDW7TCB25YR47R5HCXRIT52U3
+  Browser: Playwright Chromium, networkidle, then 6 s wait
+  Screenshot: docs/screenshots/vercel-deployment2-profile.png
+
+  Rendered text (selected lines):
+    Registered - this address holds a soulbound identity token.
+    Metadata URI            ipfs://reference-2026-12-13
+    Issued                  2026-12-13 19:34:52 UTC
+    Transferable            No - soulbound tokens are locked
+    Reputation              570 / 1000
+      Transaction volume    75 / 100   250   187
+      Valid credentials     85 / 100   300   255
+      Governance            15 / 100   150    22
+      Account age           45 / 100   150    67
+      DeFi interactions     25 / 100   150    37
+    Calculation: min(1000, floor(sum(signal x weight) / 100)) = 570
+    Oracle submissions      2 aggregated, 2 submitted in total, quorum 2
+    Dispute                 No open dispute
+    Network: Stellar Testnet - RPC: https://soroban-testnet.stellar.org
+
+Step 5 - route status on the alias
+
+  /            200
+  /verify      200
+  /profile     404 (there is no index route; a profile needs an address)
+  /api/health  404 (the API lives in the backend service, not in Next.js)
+
+Not verified here:
+  - The hosted build has no NEXT_PUBLIC_API_URL, so the profile page does not
+    show the "Oracle API view" section. Public backend deployment is still
+    blocked (no Render account).
+  - Freighter connection and signing: not run (no extension wallet).
+
+The access token used for these calls is not in this file or in the repository.

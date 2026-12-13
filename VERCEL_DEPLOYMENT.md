@@ -33,6 +33,11 @@ packages.
 
 ## Environment variables
 
+These are the live values. The Vercel project `onchain-identity-app` was set to
+the four Deployment 2 contract IDs on 2026-12-13, and a production deployment of
+the current commit is live at `https://onchain-identity-app.vercel.app`. See
+`docs/evidence/vercel-deployment2.txt` for the commands and the live reads.
+
 Set these for Production and Preview. All are public values.
 
 | Name | Value |

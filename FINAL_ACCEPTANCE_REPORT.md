@@ -119,7 +119,31 @@ Screenshots: `docs/screenshots/live-profile-deployment2.png` and
 identity token, the score 570 with its signal table, "No open dispute", and the
 "Oracle API view" box that confirms both read paths agree.
 
-### 3.5 Tests
+### 3.5 Hosted Vercel frontend
+
+The Vercel project `onchain-identity-app` now holds the four Deployment 2
+contract IDs, and a production deployment of this commit is live at
+`https://onchain-identity-app.vercel.app`. Observed in headless Chromium on that
+public URL:
+
+```
+page: https://onchain-identity-app.vercel.app/profile/GDNZ3X5...52U3
+identity: Registered - this address holds a soulbound identity token.
+reputation: 570 / 1000, formula reproduces the score
+oracle submissions: 2 aggregated, quorum 2
+dispute: No open dispute
+network: Stellar Testnet, RPC https://soroban-testnet.stellar.org
+routes: / 200, /verify 200
+```
+
+The served bundle contains the Deployment 2 IDs. Screenshot:
+`docs/screenshots/vercel-deployment2-profile.png`. Transcript:
+`docs/evidence/vercel-deployment2.txt`.
+
+The hosted page does **not** show the "Oracle API view" box, because
+`NEXT_PUBLIC_API_URL` is still unset: the backend has no public URL yet.
+
+### 3.6 Tests
 
 | Layer | Result |
 |---|---|
@@ -130,7 +154,7 @@ identity token, the score 570 with its signal table, "No open dispute", and the
 | Frontend type check and build | pass |
 | Examples | 14 + 15 + verifier tests |
 
-### 3.6 CI
+### 3.7 CI
 
 All six workflows ran on `main` at merge commit `20a0e6b`:
 
@@ -158,7 +182,7 @@ switch, CORS allowlist, frontend API read) were merged into `main` on
 | # | Target | Status | Basis |
 |---|---|---|---|
 | 1 | Publicly deployed and healthy backend | **BLOCKED** | Image and service verified locally on Deployment 2; no Render account or API token in this environment |
-| 2 | Frontend ↔ backend integration | **PARTIAL** | Code, CORS and CSP done and verified locally; the hosted Vercel build has no `NEXT_PUBLIC_API_URL` yet |
+| 2 | Frontend ↔ backend integration | **PARTIAL** | The hosted site reads Deployment 2 from chain and the local build reads the API; the hosted build has no `NEXT_PUBLIC_API_URL` because no backend URL is public yet |
 | 3 | Source matches deployed contracts | **PASS** | Deployment 2 built from HEAD; `version()` = 3; provenance readable; verifier passes |
 | 4 | Real Freighter connection and signing | **BLOCKED** | No Freighter extension or wallet in this environment; adapter and no-wallet tests exist |
 | 5 | Complete identity lifecycle | **PARTIAL** | Mint, read, revoke exist; no wallet replacement or recovery |
@@ -181,10 +205,10 @@ switch, CORS allowlist, frontend API read) were merged into `main` on
    It needs a Render account: dashboard "New > Blueprint", set
    `STELLAR_SOURCE_ACCOUNT`, `CORS_ALLOWED_ORIGINS`, and the signing secrets if
    writes are wanted. No Render credential exists here.
-2. **Vercel environment (item 2).** The four `NEXT_PUBLIC_*_CONTRACT` values and
-   the optional `NEXT_PUBLIC_API_URL` live in the Vercel project settings. No
-   Vercel token exists here, so they were not changed. The repository defaults
-   and `app/.env.example` now carry the Deployment 2 IDs.
+2. **Vercel environment (item 2).** Done on 2026-12-13: the four
+   `NEXT_PUBLIC_*_CONTRACT` values in the Vercel project now hold the Deployment 2
+   IDs, and a production deployment of this commit is live on the alias. Still
+   open: `NEXT_PUBLIC_API_URL`, which needs a public backend first.
 3. **Freighter (item 4).** Freighter is a browser extension wallet. It is not
    installed, and a headless browser cannot complete its onboarding or sign with
    the user's key. The manual checklist is in `REMAINING_BLOCKERS.md` (B-05).
