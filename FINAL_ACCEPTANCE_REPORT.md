@@ -23,6 +23,8 @@ check could not run, the item says so and gives the exact blocking step.
 | 6 | API origin added to the CSP `connect-src` | `app/src/proxy.ts` |
 | 7 | Reference-app and API transcripts captured | `docs/evidence/` |
 | 8 | UI check against both read paths | `app/scripts/check-deployment2.mjs`, `docs/screenshots/live-profile-deployment2*.png` |
+| 9 | Public backend created on Render, with a Key Value store | `docs/evidence/render-deployment2.txt` |
+| 10 | Vercel production env set to Deployment 2, then to the public API | `VERCEL_DEPLOYMENT.md`, `docs/screenshots/vercel-deployment2-profile*.png` |
 
 ---
 
@@ -119,7 +121,7 @@ Screenshots: `docs/screenshots/live-profile-deployment2.png` and
 identity token, the score 570 with its signal table, "No open dispute", and the
 "Oracle API view" box that confirms both read paths agree.
 
-### 3.5 Hosted Vercel frontend
+### 3.5 Hosted Vercel frontend (first pass, before the API was public)
 
 The Vercel project `onchain-identity-app` now holds the four Deployment 2
 contract IDs, and a production deployment of this commit is live at
@@ -140,10 +142,36 @@ The served bundle contains the Deployment 2 IDs. Screenshot:
 `docs/screenshots/vercel-deployment2-profile.png`. Transcript:
 `docs/evidence/vercel-deployment2.txt`.
 
-The hosted page does **not** show the "Oracle API view" box, because
-`NEXT_PUBLIC_API_URL` is still unset: the backend has no public URL yet.
+At that moment the hosted page did **not** show the "Oracle API view" box,
+because `NEXT_PUBLIC_API_URL` was still unset. The next section covers the
+backend, and after that deploy the box appears on the public page.
 
-### 3.6 Tests
+### 3.6 Public backend on Render
+
+A Render workspace was created on 2026-12-13. The service
+`onchain-identity-oracle` runs the Docker image from `backend/Dockerfile` on
+`main`, with the `onchain-identity-redis` Key Value store. All values are
+Deployment 2. Observed over HTTPS:
+
+```
+GET  /health                     200  status ok, redis for rate limit and idempotency
+GET  /v1/contracts               200  Deployment 2 IDs
+GET  /v1/identity/:address       200  hasSoulbound true
+GET  /v1/reputation/:address     200  score 570, disputeStatus clear
+GET  /v1/disputes/:address       200  disputeStatus clear
+GET  /v1/credentials/:address    200  activeCount 1
+GET  /v1/oracles                 200  total 2
+GET  /v1/issuers/:address        200  authorized true
+POST /signals/:address (no key)  503  ORACLE_API_KEY is not configured
+
+CORS  allowed origin echoed; other origins get no allow header; OPTIONS 204
+```
+
+The public URL is `https://onchain-identity-oracle.onrender.com`. The 503 is
+correct: no oracle key is on that instance, so no write can be made through it.
+Transcript: `docs/evidence/render-deployment2.txt`.
+
+### 3.7 Tests
 
 | Layer | Result |
 |---|---|
@@ -154,7 +182,7 @@ The hosted page does **not** show the "Oracle API view" box, because
 | Frontend type check and build | pass |
 | Examples | 14 + 15 + verifier tests |
 
-### 3.7 CI
+### 3.8 CI
 
 All six workflows ran on `main` at merge commit `20a0e6b`:
 
@@ -181,8 +209,8 @@ switch, CORS allowlist, frontend API read) were merged into `main` on
 
 | # | Target | Status | Basis |
 |---|---|---|---|
-| 1 | Publicly deployed and healthy backend | **BLOCKED** | Image and service verified locally on Deployment 2; no Render account or API token in this environment |
-| 2 | Frontend ↔ backend integration | **PARTIAL** | The hosted site reads Deployment 2 from chain and the local build reads the API; the hosted build has no `NEXT_PUBLIC_API_URL` because no backend URL is public yet |
+| 1 | Publicly deployed and healthy backend | **PASS** | Live on Render; `/health` ok, every `/v1` read 200 with Deployment 2 data, CORS exact-origin |
+| 2 | Frontend ↔ backend integration | **PASS** | The public site shows "Oracle API view: Score 570, 2 of 2 oracles" and "The API and the direct contract read agree" |
 | 3 | Source matches deployed contracts | **PASS** | Deployment 2 built from HEAD; `version()` = 3; provenance readable; verifier passes |
 | 4 | Real Freighter connection and signing | **BLOCKED** | No Freighter extension or wallet in this environment; adapter and no-wallet tests exist |
 | 5 | Complete identity lifecycle | **PARTIAL** | Mint, read, revoke exist; no wallet replacement or recovery |
@@ -201,14 +229,13 @@ switch, CORS allowlist, frontend API read) were merged into `main` on
 
 ## 5. Not done, and why
 
-1. **Render deployment (item 1).** `render.yaml` is ready and names Deployment 2.
-   It needs a Render account: dashboard "New > Blueprint", set
-   `STELLAR_SOURCE_ACCOUNT`, `CORS_ALLOWED_ORIGINS`, and the signing secrets if
-   writes are wanted. No Render credential exists here.
+1. **Render deployment (item 1).** Done on 2026-12-13: the service and the Key
+   Value store are live, and every read is verified over HTTPS. Still open in
+   this item: no signing secret is set, so the public API cannot write. See 3.6.
 2. **Vercel environment (item 2).** Done on 2026-12-13: the four
-   `NEXT_PUBLIC_*_CONTRACT` values in the Vercel project now hold the Deployment 2
-   IDs, and a production deployment of this commit is live on the alias. Still
-   open: `NEXT_PUBLIC_API_URL`, which needs a public backend first.
+   `NEXT_PUBLIC_*_CONTRACT` values hold the Deployment 2 IDs,
+   `NEXT_PUBLIC_API_URL` points at the public backend, and the live profile page
+   shows both reads and their agreement.
 3. **Freighter (item 4).** Freighter is a browser extension wallet. It is not
    installed, and a headless browser cannot complete its onboarding or sign with
    the user's key. The manual checklist is in `REMAINING_BLOCKERS.md` (B-05).

@@ -1,0 +1,115 @@
+Public backend on Render, and the hosted frontend talking to it
+Captured: 2026-12-13, from this workspace, with a Render API key and a Vercel
+token. No secret is in this file.
+
+## 1. Render resources
+
+Workspace: My Workspace (owner tea-dcfg87l6e07s73ckung0)
+Region: frankfurt, plan: free
+
+| Kind | Name | ID |
+|---|---|---|
+| Key Value | onchain-identity-redis | red-dcfged0473hc73ajcgbg |
+| Web service | onchain-identity-oracle | srv-dcfgev0m7kps73e9t77g |
+
+Web service: runtime docker, `backend/Dockerfile`, context `.`, repo
+`https://github.com/softmind4all/Onchain-Identity-Reputation`, branch `main`,
+auto deploy on commit, health check `/health`.
+
+URL: https://onchain-identity-oracle.onrender.com
+
+Environment variables (all set through the Render API):
+
+  NODE_ENV=production
+  RATE_LIMIT_STORE=redis
+  IDEMPOTENCY_STORE=redis
+  REDIS_URL=redis://red-dcfged0473hc73ajcgbg:6379   (internal URL)
+  SOROBAN_RPC_URL=https://soroban-testnet.stellar.org
+  HORIZON_URL=https://horizon-testnet.stellar.org
+  NETWORK_PASSPHRASE=Test SDF Network ; September 2015
+  SOULBOUND_CONTRACT=CC2BB7Y2YDPR7JWM3XRNU53VV6RAW77WW47Y3YGSHIBWLYO5M2YV2YP5
+  CREDENTIAL_CONTRACT=CAWAODWSDSIIT33RX3GL3EFY6O4LFXSKESWN5GZKI3KT6EXN2A5LX3TH
+  REPUTATION_CONTRACT=CC6WC4KQY5OQSPZPH2XDLA4Q5BOVGKY2W2RFVPNKZVWFX3FEFTPQMPRU
+  AGGREGATOR_CONTRACT=CBZCIOGSJ4NPHZJ37TKB6EROJAEFQ6YP362BRHVPS2UI4EW64M257YME
+  STELLAR_SOURCE_ACCOUNT=GBWBTIESY4AWQMQOCZDN2SRQ3NSW3NXUPRWEFXSBGRU4DUPSDGAMI3HQ
+  CORS_ALLOWED_ORIGINS=https://onchain-identity-app.vercel.app
+  TRUST_PROXY=1
+
+No oracle, admin or keeper secret is set. The service can read, and refuses
+every write.
+
+### First attempt failed, and why
+
+Deploy `dep-dcfgev8m7kps73e9t8d0`: build succeeded, container exited 1, because
+`REDIS_URL` was added after the build started. `REDIS_URL` was set, a new deploy
+`dep-dcfgftt6e07s73clkiag` was started, and it reached `live`.
+
+## 2. Health and reads on the public URL
+
+```
+$ curl https://onchain-identity-oracle.onrender.com/health
+200
+{"status":"ok","horizonUrl":"https://horizon-testnet.stellar.org",
+ "oracleSubmission":false,"issuerManagement":false,
+ "rateLimitStore":"redis","idempotencyStore":"redis"}
+```
+
+Subject: GDNZ3X5NT3ZNT6FQHDMWXEO2DTHUVUFLDW7TCB25YR47R5HCXRIT52U3
+
+| Request | Code | First bytes |
+|---|---|---|
+| `GET /v1/contracts` | 200 | Deployment 2 IDs for all four contracts |
+| `GET /v1/identity/:address` | 200 | `"hasSoulbound":true` |
+| `GET /v1/reputation/:address` | 200 | `"score":570,"disputed":false,"disputeStatus":"clear"` |
+| `GET /v1/disputes/:address` | 200 | `"disputeStatus":"clear"` |
+| `GET /v1/credentials/:address` | 200 | `"activeCount":1` |
+| `GET /v1/oracles` | 200 | `"total":2` |
+| `GET /v1/issuers/GBWBTIES...` | 200 | `"authorized":true` |
+| `GET /metrics` | 200 | Prometheus text |
+| `POST /signals/:address` with no key | 503 | `{"error":"ORACLE_API_KEY is not configured"}` |
+
+The 503 is correct: this instance holds no oracle key, so it refuses the write.
+
+## 3. CORS
+
+```
+$ curl -H 'Origin: https://onchain-identity-app.vercel.app' .../v1/reputation/:address
+200
+access-control-allow-origin: https://onchain-identity-app.vercel.app
+vary: Origin
+
+$ curl -H 'Origin: https://evil.example' .../v1/reputation/:address
+200, no access-control-allow-origin header
+
+$ curl -X OPTIONS -H 'Origin: https://onchain-identity-app.vercel.app' ...
+204
+access-control-allow-methods: GET, HEAD, OPTIONS
+access-control-max-age: 600
+```
+
+## 4. Vercel side
+
+`NEXT_PUBLIC_API_URL=https://onchain-identity-oracle.onrender.com` was added to
+the project for production, and a new production deployment was made
+(`onchain-identity-8l1brvowb-w3-c7-g-five.vercel.app`, aliased to
+`onchain-identity-app.vercel.app`).
+
+Headless Chromium on the alias, profile page, 9 s wait, no console errors:
+
+```
+has Oracle API view: true
+| Oracle API view
+| Score 570, 2 of 2 oracles, dispute clear.
+| The API and the direct contract read agree.
+```
+
+Screenshot: `docs/screenshots/vercel-deployment2-profile-api.png`.
+
+## 5. Not done
+
+- Free Render services sleep after idle time. The first request after a sleep
+  takes about 30-60 s and can fail in a browser. The site handles a failed API
+  read by showing "unavailable" and still shows the direct contract read.
+- No signing secret is set, so no write can be made through the public API.
+  Writes stay CLI-only.
+- Freighter connection and signing: still not run.

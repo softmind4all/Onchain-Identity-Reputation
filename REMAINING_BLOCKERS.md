@@ -22,9 +22,23 @@ empty until a public backend exists.
 
 ## B-01 — Public backend and Redis (Phase 1)
 
-**Status:** blocked on Render account access and secrets.
+**Status:** closed on 2026-12-13. Done. The service is live on Render.
 
-The repository is ready:
+- URL: `https://onchain-identity-oracle.onrender.com`
+- Service `onchain-identity-oracle` (`srv-dcfgev0m7kps73e9t77g`), Docker,
+  free plan, frankfurt.
+- Key Value store `onchain-identity-redis` (`red-dcfged0473hc73ajcgbg`), used
+  for rate limiting and idempotency.
+- `/health` reports `rateLimitStore: redis`, `idempotencyStore: redis`,
+  `oracleSubmission: false`.
+- Every `/v1` read returns 200 with Deployment 2 data.
+- CORS answers only `https://onchain-identity-app.vercel.app`.
+- Transcript: `docs/evidence/render-deployment2.txt`.
+
+What is still open here: no signing secret is set, so the public API cannot
+write. Writes stay CLI-only. The free plan also sleeps when idle.
+
+The plan below is kept as the record of how the service was made:
 
 - `backend/Dockerfile` builds successfully (`docker build -f backend/Dockerfile .`).
 - `render.yaml` defines the web service and a private Redis-compatible store.
@@ -54,8 +68,8 @@ The repository is ready:
    `LIVE_TESTNET_VERIFICATION.md`.
 
 Do not put `ORACLE_SECRET`, `ADMIN_SECRET` or `KEEPER_SECRET` in Vercel. The
-frontend needs no signing secret. The frontend does not currently call the
-backend; adding that call needs a small code change and a `NEXT_PUBLIC_API_URL`.
+frontend needs no signing secret. The frontend now calls this backend through
+`NEXT_PUBLIC_API_URL`, which is set in the Vercel project.
 
 ---
 

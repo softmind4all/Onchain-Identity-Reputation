@@ -31,6 +31,7 @@ Stellar application can read through a single aggregator query. It is a
 | Developer examples | Three standalone SDK-only examples: identity verifier, lending/credit policy and DAO/governance policy; 10 + 14 + 15 tests |
 | Testnet | Deployed and exercised end to end |
 | Public frontend | Live at <https://onchain-identity-app.vercel.app> (Vercel, Testnet): wallet dashboard at `/`, public verification at `/verify`, public profile at `/profile/<address>` — see [`LIVE_TESTNET_VERIFICATION.md`](LIVE_TESTNET_VERIFICATION.md) |
+| Public API | Live at <https://onchain-identity-oracle.onrender.com> (Render, Testnet, read-only): `/health`, `/metrics` and the `/v1` reads — see [`docs/evidence/render-deployment2.txt`](docs/evidence/render-deployment2.txt) |
 | Dependencies | Runtime tree (`npm audit --omit=dev`): **0 vulnerabilities**. Dev-only: moderate `glob` via Jest 29, no non-breaking fix; `--audit-level=high` gate passes. Two documented host-only Rust advisories. |
 | Open-source acceptance | **Conditionally Ready** for review/contribution — [`OPEN_SOURCE_ACCEPTANCE_REPORT.md`](OPEN_SOURCE_ACCEPTANCE_REPORT.md) |
 | Independent audit | **Not performed** |

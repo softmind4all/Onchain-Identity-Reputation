@@ -1,11 +1,14 @@
 # Render Blueprint for the oracle API and its shared Redis-compatible store.
 #
-# Status: prepared, not applied. Apply it from the Render dashboard
-# ("New > Blueprint") after connecting this repository. Values marked
-# `sync: false` are entered in the dashboard and are never committed.
+# Status: applied on 2026-12-13 through the Render API, with plan `free` for
+# both resources (this file says `starter`). The live service is
+# https://onchain-identity-oracle.onrender.com. See
+# docs/evidence/render-deployment2.txt. Values marked `sync: false` are set in
+# the Render dashboard and are never committed.
 #
-# The Next.js frontend is hosted on Vercel and does not call this service; the
-# API serves integrators and the oracle/admin operations.
+# The Next.js frontend is hosted on Vercel and calls this service through
+# NEXT_PUBLIC_API_URL. The API also serves integrators and the oracle/admin
+# operations.
 
 services:
   - type: web
