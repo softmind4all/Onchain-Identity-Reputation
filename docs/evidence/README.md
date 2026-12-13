@@ -24,6 +24,11 @@ is the documented "not eligible" result of the example CLI, not a crash
 | [`identity-write-path.txt`](identity-write-path.txt) | `mint` a soulbound token, `add_issuer`, `issue` KYC, `verify`, then aggregator `profile` |
 | [`dispute-flow.txt`](dispute-flow.txt) | `challenge`, `is_disputed`, `dispute`, `score` during the dispute, `resolve_dispute`, then `is_disputed` and `score` again |
 | [`unauthorized-write-rejected.txt`](unauthorized-write-rejected.txt) | `submit_signals` from an address that is not an oracle: simulation fails |
+| [`api-deployment2.txt`](api-deployment2.txt) | Every `/v1` endpoint, the 400 path, the read-only `POST` refusal and the CORS preflight, from a local backend pointed at Deployment 2 |
+
+The browser check that compares the contract read with the API read is
+`app/scripts/check-deployment2.mjs`. It writes
+`docs/screenshots/live-profile-deployment2.png` and the mobile version.
 
 The contract IDs, admin, oracle set and every transaction hash are listed in
 [`TESTNET_DEPLOYMENT_EVIDENCE.md`](../../TESTNET_DEPLOYMENT_EVIDENCE.md),

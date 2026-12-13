@@ -41,6 +41,7 @@ Stellar application can read through a single aggregator query. It is a
 | Document | Purpose |
 |---|---|
 | [`TESTNET_DEPLOYMENT_EVIDENCE.md`](TESTNET_DEPLOYMENT_EVIDENCE.md) | Contract IDs, WASM hashes, and transaction evidence |
+| [`FINAL_ACCEPTANCE_REPORT.md`](FINAL_ACCEPTANCE_REPORT.md) | Current status: what passed, what is blocked, and the captured evidence |
 | [`DEPLOYMENT_GUIDE.md`](DEPLOYMENT_GUIDE.md) | End-to-end deployment path (Vercel frontend, Docker backend) |
 | [`DEPLOYMENT_ARCHITECTURE.md`](DEPLOYMENT_ARCHITECTURE.md) | Components, hosting split, trust boundaries |
 | [`DEPLOYMENT_READINESS_REPORT.md`](DEPLOYMENT_READINESS_REPORT.md) | Deployment audit, checks run, open blockers |

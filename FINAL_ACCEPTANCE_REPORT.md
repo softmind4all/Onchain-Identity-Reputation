@@ -2,7 +2,7 @@
 
 **Scope:** the Stellar Testnet Onchain Identity & Reputation repository.
 **Network:** Stellar Testnet only. Nothing was deployed to Mainnet.
-**Branch:** `acceptance/2026-12-13-run`.
+**Branch:** `main`, at merge commit `20a0e6b`.
 **Status of this report:** self-assessment with captured evidence. It is **not**
 an independent audit and does not claim to be one.
 
@@ -132,17 +132,20 @@ identity token, the score 570 with its signal table, "No open dispute", and the
 
 ### 3.6 CI
 
+All six workflows ran on `main` at merge commit `20a0e6b`:
+
 | Workflow | Run | Result |
 |---|---|---|
-| Contracts (`contracts.yml`) | 49158199145 | success |
-| SDK (`sdk.yml`) | 49158054463 | success |
-| Frontend (`frontend.yml`) | 49158054455 | success |
-| Backend (`backend.yml`) | 49158054452 | success |
-| Examples (`examples.yml`) | 49158054473 | success (3 matrix jobs) |
-| Security audits (`security.yml`) | 49154974949 | success (secret scan, 3 npm audits, cargo audit) |
+| Contracts (`contracts.yml`) | 49159446807 | success |
+| SDK (`sdk.yml`) | 49159446812 | success |
+| Frontend (`frontend.yml`) | 49159446865 | success |
+| Backend (`backend.yml`) | 49159446825 | success |
+| Examples (`examples.yml`) | 49159446813 | success (3 matrix jobs) |
+| Security audits (`security.yml`) | 49159446746 | success (secret scan, 3 npm audits, cargo audit) |
 
-Pull request #6 was merged into `main` on 2026-12-13. Pull request #7 carries
-the configuration switch, the CORS allowlist and the frontend API read.
+Pull request #6 (deployment and evidence) and pull request #7 (configuration
+switch, CORS allowlist, frontend API read) were merged into `main` on
+2026-12-13. The branch `acceptance/2026-12-13-run` is kept, not deleted.
 
 ---
 

@@ -7,8 +7,13 @@ third party or your explicit authorization.
 **Update 2026-12-13 (second pass):** a Rust toolchain and Stellar CLI were
 installed in the workspace, so the contracts were built, checked against the
 reproducible-build manifest and deployed as a **second** Testnet deployment
-with ABI v3. The branch was pushed and CI is green. Deployment 1 is unchanged.
-B-02, B-03, B-06 and B-09 are partly closed; each item says what is left.
+with ABI v3. Every repository configuration now names it. All six CI workflows
+are green on `main`. Deployment 1 is unchanged. B-02, B-06, B-09 and B-10 are
+closed or partly closed; each item says what is left.
+
+**Dashboard state:** the Vercel and Render environment variables are still the
+Deployment 1 values. Changing them needs those accounts. Nothing here claims
+that the public site or a public API reads Deployment 2 yet.
 
 ---
 
@@ -70,15 +75,21 @@ Done and verified:
   issue and verify, aggregator profile, dispute open/resolve, and a rejected
   non-oracle submission.
 
+Repository configuration is done: `app/.env.example`, `.env.example`,
+`render.yaml`, the SDK verification script, the evidence verifier and the docs
+all name Deployment 2, and `scripts/verify-testnet-evidence.sh` passes against
+it.
+
 What is left:
 
-1. Point `app/.env`, the backend/Render environment and the SDK scripts at the
-   Deployment 2 IDs, then redeploy those services. Until then the public demo
-   and the API still read Deployment 1.
-2. Deploy the timelock controller (it was not deployed).
-3. Test stale-signal rejection, which needs more than seven days of ledger
+1. Set the four `NEXT_PUBLIC_*_CONTRACT` values in the Vercel project and
+   redeploy. Optionally set `NEXT_PUBLIC_API_URL` there and
+   `CORS_ALLOWED_ORIGINS` on the API.
+2. Apply `render.yaml` on Render (B-01) and set the same IDs there.
+3. Deploy the timelock controller (it was not deployed).
+4. Test stale-signal rejection, which needs more than seven days of ledger
    time.
-4. Nothing was deployed to Mainnet and nothing should be.
+5. Nothing was deployed to Mainnet and nothing should be.
 
 ---
 
@@ -160,18 +171,15 @@ exist. The real signing path is not verified here.
 
 ## B-06 — CI green on these commits (Phase 10)
 
-**Status:** done for the changed paths on 2026-12-13.
+**Status:** done on 2026-12-13.
 
-Branch `acceptance/2026-12-13-run` was pushed and pull request #6 opened.
-Green: Backend (`test`), Examples (all three, twice), and Security
-(`secret-scan`, `npm-audit` for app, backend and sdk). `cargo-audit` was still
-pending when this note was written.
+Pull requests #6 and #7 were merged into `main`. All six workflows ran on the
+merge commit `20a0e6b` and passed: Contracts, SDK, Frontend, Backend, Examples
+(3 matrix jobs) and Security (secret scan, 3 npm audits, cargo audit).
 
-Contracts, SDK and Frontend workflows are path-filtered and did not run,
-because this change set does not touch `contracts/**`, `sdk/**` or `app/**`.
-Run them from the Actions tab (`workflow_dispatch` is not enabled on all of
-them) or let the next change to those paths trigger them. Do not weaken a check
-to get green.
+Every workflow already had `workflow_dispatch` in its `on:` block, so a manual
+run works from the Actions tab once the token has `actions:write`. This
+environment's token does not, which is why the runs were triggered by pushes.
 
 ---
 
@@ -217,12 +225,19 @@ Still missing:
 
 ## B-10 — Screenshots and recordings (Phase 11)
 
-**Status:** partly done; browser screenshots are blocked.
+**Status:** partly done.
 
-The two new reference apps are CLI tools, so the honest capture is the terminal
-output. It is now in `docs/evidence/` together with the Deployment 2 write-path
-transcripts. Chrome is still not installed, so these remain missing: connected
-wallet, confirmed transaction in the UI, and the dispute workflow in the UI.
+Captured as files:
+
+- terminal output for both reference apps (`docs/evidence/`);
+- Deployment 2 write-path transcripts;
+- the profile page in headless Chromium, desktop and mobile
+  (`docs/screenshots/live-profile-deployment2*.png`), with the comment
+  "The API and the direct contract read agree".
+
+Still missing: a connected Freighter wallet, a confirmed transaction in the UI,
+and the dispute workflow in the UI. These need the extension and a wallet
+(B-05), not a browser engine.
 
 ---
 
