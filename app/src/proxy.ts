@@ -10,10 +10,20 @@ import { buildCsp, generateNonce } from "@/lib/csp";
  */
 export function proxy(request: NextRequest) {
   const nonce = generateNonce();
+  // The oracle API is optional; when it is configured, its origin must be in
+  // connect-src or the browser blocks the read.
+  let apiOrigin: string | undefined;
+  try {
+    apiOrigin = process.env.NEXT_PUBLIC_API_URL
+      ? new URL(process.env.NEXT_PUBLIC_API_URL).origin
+      : undefined;
+  } catch {
+    apiOrigin = undefined;
+  }
   const csp = buildCsp({
     nonce,
     dev: process.env.NODE_ENV !== "production",
-    connectSrc: [process.env.NEXT_PUBLIC_RPC_URL],
+    connectSrc: [process.env.NEXT_PUBLIC_RPC_URL, apiOrigin],
   });
 
   const requestHeaders = new Headers(request.headers);

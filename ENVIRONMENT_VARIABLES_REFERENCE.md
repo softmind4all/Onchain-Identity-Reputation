@@ -21,10 +21,12 @@ Scope legend:
 | `NEXT_PUBLIC_CREDENTIAL_CONTRACT` | Yes | Public | empty | Same |
 | `NEXT_PUBLIC_REPUTATION_CONTRACT` | Yes | Public | empty | Same |
 | `NEXT_PUBLIC_AGGREGATOR_CONTRACT` | Yes | Public | empty | Same |
+| `NEXT_PUBLIC_API_URL` | No | Public | empty | Base URL of the oracle API. When set, the profile page also shows the API view and its origin is added to the CSP `connect-src` |
 | `NODE_ENV` | No | Build/runtime | set by Next | Production build and CSP mode |
 
 `next.config.js` reads no environment variable. The CSP middleware reads
-`NEXT_PUBLIC_RPC_URL` and `NODE_ENV` at request time on the server.
+`NEXT_PUBLIC_RPC_URL`, `NEXT_PUBLIC_API_URL` and `NODE_ENV` at request time on
+the server.
 
 ## Backend (`backend/`)
 
@@ -58,6 +60,7 @@ instead of failing at boot.
 | `RATE_LIMIT_MAX` | No | Server | `120` |
 | `IDEMPOTENCY_STORE` | Yes | Server | `memory` |
 | `IDEMPOTENCY_TTL_MS` | No | Server | 10 minutes (implementation default) |
+| `CORS_ALLOWED_ORIGINS` | No | Server | empty (no cross-origin reads) | Exact origins, comma separated. A `*` entry is ignored |
 
 `RATE_LIMIT_STORE` and `IDEMPOTENCY_STORE` accept `memory` or `redis`. `memory`
 is correct for one instance only. With `redis`, the service fails fast at

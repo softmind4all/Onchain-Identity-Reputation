@@ -39,13 +39,13 @@ services:
       - key: NETWORK_PASSPHRASE
         value: Test SDF Network ; September 2015
       - key: SOULBOUND_CONTRACT
-        value: CAO5TYTYR7YXLAZWEXDP2NXVHEU3QJYSPC26T7LLEMDNMUP5DAFSQPRY
+        value: CC2BB7Y2YDPR7JWM3XRNU53VV6RAW77WW47Y3YGSHIBWLYO5M2YV2YP5
       - key: CREDENTIAL_CONTRACT
-        value: CD6THEE2K3D7ZTALPWV64YQW7CGEYR5XI5GQVUWCGWHTJWX4YRN7PJ7V
+        value: CAWAODWSDSIIT33RX3GL3EFY6O4LFXSKESWN5GZKI3KT6EXN2A5LX3TH
       - key: REPUTATION_CONTRACT
-        value: CCBXVRYST7U3Z6PIAHHXGE5JNV5MGZV5BW7LYLM4CR4QJGPRHIHCJGT2
+        value: CC6WC4KQY5OQSPZPH2XDLA4Q5BOVGKY2W2RFVPNKZVWFX3FEFTPQMPRU
       - key: AGGREGATOR_CONTRACT
-        value: CCSPV66AF56L6HLZI5QZ6Z2GBFDXNJXYQXKB55GTKYZUB7LLA4S574DE
+        value: CBZCIOGSJ4NPHZJ37TKB6EROJAEFQ6YP362BRHVPS2UI4EW64M257YME
       # Read-only simulation source. Public key only.
       - key: STELLAR_SOURCE_ACCOUNT
         sync: false
@@ -57,6 +57,10 @@ services:
       - key: KEEPER_SECRET
         sync: false
       - key: ALERT_WEBHOOK_URL
+        sync: false
+      # Exact browser origins allowed to read the API, comma separated, for
+      # example https://onchain-identity-app.vercel.app. Empty disables CORS.
+      - key: CORS_ALLOWED_ORIGINS
         sync: false
       - key: TRUST_PROXY
         value: "1"

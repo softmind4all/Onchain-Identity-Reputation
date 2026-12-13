@@ -1,5 +1,11 @@
 # Updated Testnet Verification Report
 
+> **Superseded for contract IDs.** This report describes Deployment 1. The
+> authoritative deployment is Deployment 2 (2026-12-13); its IDs, write-path
+> transactions and verification commands are in
+> [`TESTNET_DEPLOYMENT_EVIDENCE.md`](TESTNET_DEPLOYMENT_EVIDENCE.md) and
+> [`FINAL_ACCEPTANCE_REPORT.md`](FINAL_ACCEPTANCE_REPORT.md).
+
 **Date:** 2026-12-13
 **Network:** Stellar Testnet only
 **RPC:** `https://soroban-testnet.stellar.org`

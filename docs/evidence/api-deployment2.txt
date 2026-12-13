@@ -1,0 +1,49 @@
+# Oracle API reads against Deployment 2, 2026-12-13T20:01:25Z
+# backend src/index.js on :3100, contracts = Deployment 2
+
+== GET /health -> 200
+{"status":"ok","horizonUrl":"https://horizon-testnet.stellar.org","oracleSubmission":false,"issuerManagement":false,"rateLimitStore":"memory","idempotencyStore":"memory"}
+
+== GET /v1/contracts -> 200
+{"network":{"rpcUrl":"https://soroban-testnet.stellar.org","passphrase":"Test SDF Network ; September 2015"},"contracts":{"soulboundToken":"CC2BB7Y2YDPR7JWM3XRNU53VV6RAW77WW47Y3YGSHIBWLYO5M2YV2YP5","credentialRegistry":"CAWAODWSDSIIT33RX3GL3EFY6O4LFXSKESWN5GZKI3KT6EXN2A5LX3TH","reputationScore":"CC6WC4KQY5OQSPZPH2XDLA4Q5BOVGKY2W2RFVPNKZVWFX3FEFTPQMPRU","identityAggregator":"CBZCIOGSJ4NPHZJ37TKB6EROJAEFQ6YP362BRHVPS2UI4EW64M257YME"},"scoreVersion":3,"scoreWeights":{"txVolume":250,"credentialCount":300,"governanceVotes":150,"accountAgeDays":150,"defiInteractions":150}}
+
+== GET /v1/identity/GDNZ3X5NT3ZNT6FQHDMWXEO2DTHUVUFLDW7TCB25YR47R5HCXRIT52U3 -> 200
+{"address":"GDNZ3X5NT3ZNT6FQHDMWXEO2DTHUVUFLDW7TCB25YR47R5HCXRIT52U3","profile":{"hasSoulbound":true,"reputationScore":570,"credentialCount":1},"source":"identity-aggregator"}
+
+== GET /v1/credentials/GDNZ3X5NT3ZNT6FQHDMWXEO2DTHUVUFLDW7TCB25YR47R5HCXRIT52U3 -> 200
+{"address":"GDNZ3X5NT3ZNT6FQHDMWXEO2DTHUVUFLDW7TCB25YR47R5HCXRIT52U3","activeCount":1,"source":"credential-registry"}
+
+== GET /v1/credentials/GDNZ3X5NT3ZNT6FQHDMWXEO2DTHUVUFLDW7TCB25YR47R5HCXRIT52U3/KYC -> 200
+{"address":"GDNZ3X5NT3ZNT6FQHDMWXEO2DTHUVUFLDW7TCB25YR47R5HCXRIT52U3","credentialType":"KYC","status":"valid","credential":{"issuer":"GBWBTIESY4AWQMQOCZDN2SRQ3NSW3NXUPRWEFXSBGRU4DUPSDGAMI3HQ","subject":"GDNZ3X5NT3ZNT6FQHDMWXEO2DTHUVUFLDW7TCB25YR47R5HCXRIT52U3","credentialType":"KYC","contentHash":"cf028844bd79d8df586b08c4853270ba1a0aabd4b6b3a0ecbbdf5f3f4e97aaca","issuedAt":1797190502,"expiresAt":0},"checkedAt":1797192086,"source":"credential-registry"}
+
+== GET /v1/issuers/GDNZ3X5NT3ZNT6FQHDMWXEO2DTHUVUFLDW7TCB25YR47R5HCXRIT52U3 -> 200
+{"address":"GDNZ3X5NT3ZNT6FQHDMWXEO2DTHUVUFLDW7TCB25YR47R5HCXRIT52U3","authorized":false,"source":"credential-registry"}
+
+== GET /v1/disputes/GDNZ3X5NT3ZNT6FQHDMWXEO2DTHUVUFLDW7TCB25YR47R5HCXRIT52U3 -> 200
+{"address":"GDNZ3X5NT3ZNT6FQHDMWXEO2DTHUVUFLDW7TCB25YR47R5HCXRIT52U3","disputeStatus":"clear","disputed":false,"dispute":null,"source":"reputation-score"}
+
+== GET /v1/reputation/GDNZ3X5NT3ZNT6FQHDMWXEO2DTHUVUFLDW7TCB25YR47R5HCXRIT52U3 -> 200
+{"address":"GDNZ3X5NT3ZNT6FQHDMWXEO2DTHUVUFLDW7TCB25YR47R5HCXRIT52U3","score":570,"disputed":false,"disputeStatus":"clear","dispute":null,"signals":{"txVolume":75,"credentialCount":85,"governanceVotes":15,"accountAgeDays":45,"defiInteractions":25,"updatedAt":1797190452,"oracleCount":2},"oracleCount":2,"minOracles":2,"maxSignalAgeSeconds":604800,"explanation":{"score":570,"scoreVersion":3,"computedFromSignals":570,"weightedSum":57000,"factors":[{"signal":"txVolume","value":75,"weight":250,"weighted":18750},{"signal":"credentialCount","value":85,"weight":300,"weighted":25500},{"signal":"governanceVotes","value":15,"weight":150,"weighted":2250},{"signal":"accountAgeDays","value":45,"weight":150
+
+== GET /v1/oracles -> 200
+{"total":2,"limit":100,"offset":0,"oracles":[{"address":"GBWBTIESY4AWQMQOCZDN2SRQ3NSW3NXUPRWEFXSBGRU4DUPSDGAMI3HQ","provenance":{"name":"Reference oracle A","url":"https://github.com/softmind4all/Onchain-Identity-Reputation","recordedAt":1797190602}},{"address":"GDBHXGZDTBPWZTW7R67MQTXSF4VHZK2BX2JEASB62P4T6GH5QQD42I4F","provenance":{"name":"Reference oracle B","url":"https://github.com/softmind4all/Onchain-Identity-Reputation","recordedAt":1797190612}}],"minOracles":2,"contractVersion":3,"source":"reputation-score"}
+
+== GET /signals/GDNZ3X5NT3ZNT6FQHDMWXEO2DTHUVUFLDW7TCB25YR47R5HCXRIT52U3 -> 200
+{"address":"GDNZ3X5NT3ZNT6FQHDMWXEO2DTHUVUFLDW7TCB25YR47R5HCXRIT52U3","signals":{"txVolume":0,"credentialCount":5,"governanceVotes":0,"accountAgeDays":0,"defiInteractions":5},"breakdown":{"txVolume":{"raw":0.0067377,"unit":"XLM (non-self payments + fees)","formula":"100 * x / (x + 250), scaled by 1","score":0},"credentialCount":{"raw":1,"unit":"active credentials","formula":"100 * x / (x + 20)","score":5},"governanceVotes":{"raw":0,"unit":"distinct governance keys","formula":"100 * x / (x + 10)","score":0},"accountAgeDays":{"raw":0,"unit":"days","formula":"min(age, 730) / 730 * 100 * (0.4 + 0.6 * continuity)","continuityMonths":1,"score":0},"defiInteractions":{"raw":1,"unit":"distinct protoc
+
+== GET /v1/identity/not-an-address -> 400
+{"error":"invalid Stellar address","code":"INVALID_ADDRESS"}
+== POST /signals/GDNZ3X5NT3ZNT6FQHDMWXEO2DTHUVUFLDW7TCB25YR47R5HCXRIT52U3 without a key -> 503
+{"error":"ORACLE_API_KEY is not configured"}
+== CORS preflight from http://localhost:3200
+HTTP/1.1 204 No Content
+Cross-Origin-Resource-Policy: cross-origin
+Access-Control-Allow-Origin: http://localhost:3200
+Access-Control-Allow-Methods: GET, HEAD, OPTIONS
+Access-Control-Allow-Headers: Content-Type
+Access-Control-Max-Age: 600
+== CORS response header for http://localhost:3200
+Access-Control-Allow-Origin: http://localhost:3200
+Vary: Origin
+== CORS denied for https://evil.example
+0

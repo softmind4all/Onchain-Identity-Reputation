@@ -66,6 +66,49 @@ describe("response headers", () => {
   });
 });
 
+describe("CORS allowlist", () => {
+  const ORIGIN = "https://onchain-identity-app.vercel.app";
+
+  afterEach(() => {
+    delete process.env.CORS_ALLOWED_ORIGINS;
+  });
+
+  it("allows only the configured origin and answers its preflight", async () => {
+    process.env.CORS_ALLOWED_ORIGINS = `${ORIGIN}, https://example.org`;
+    const appWithCors = createApp();
+
+    const allowed = await request(appWithCors)
+      .get("/health")
+      .set("Origin", ORIGIN);
+    expect(allowed.headers["access-control-allow-origin"]).toBe(ORIGIN);
+    expect(allowed.headers.vary).toBe("Origin");
+    expect(allowed.headers["cross-origin-resource-policy"]).toBe("cross-origin");
+
+    const preflight = await request(appWithCors)
+      .options("/v1/reputation/" + VALID_ADDRESS)
+      .set("Origin", ORIGIN);
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers["access-control-allow-methods"]).toBe(
+      "GET, HEAD, OPTIONS",
+    );
+
+    const denied = await request(appWithCors)
+      .get("/health")
+      .set("Origin", "https://evil.example");
+    expect(denied.headers["access-control-allow-origin"]).toBeUndefined();
+    expect(denied.headers["cross-origin-resource-policy"]).toBe("same-origin");
+  });
+
+  it("ignores a wildcard and an empty list", async () => {
+    process.env.CORS_ALLOWED_ORIGINS = "*,";
+    const appWithWildcard = createApp();
+    const res = await request(appWithWildcard)
+      .get("/health")
+      .set("Origin", ORIGIN);
+    expect(res.headers["access-control-allow-origin"]).toBeUndefined();
+  });
+});
+
 describe("GET /signals/:address", () => {
   it("returns 400 for invalid address", async () => {
     const res = await request(app).get("/signals/notanaddress");

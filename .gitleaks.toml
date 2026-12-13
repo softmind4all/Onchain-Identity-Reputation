@@ -43,10 +43,18 @@ paths = [
 ]
 
 [[allowlists]]
-description = "Stellar contract IDs assigned to a *_CONTRACT env var are public chain data, not secrets"
+description = "Stellar contract IDs in config or JSON output are public chain data, not secrets"
 regexTarget = "match"
 regexes = [
   '''[A-Z0-9_]*CONTRACT=C[A-Z2-7]{55}''',
+  '''"(?:soulboundToken|credentialRegistry|reputationScore|identityAggregator)"\s*:\s*"C[A-Z2-7]{55}"''',
+]
+
+[[allowlists]]
+description = "A bare Stellar contract ID is public chain data; only the exact 56-character C-address shape is exempt"
+regexTarget = "secret"
+regexes = [
+  '''^C[A-Z2-7]{55}$''',
 ]
 
 [[allowlists]]
