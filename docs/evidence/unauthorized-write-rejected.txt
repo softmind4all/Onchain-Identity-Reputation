@@ -1,0 +1,2 @@
+== submit_signals from a non-oracle (expect failure)
+❌ error: transaction simulation failed: HostError: Error(WasmVm, InvalidAction)

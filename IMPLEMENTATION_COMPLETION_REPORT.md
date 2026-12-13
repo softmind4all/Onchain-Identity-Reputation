@@ -132,21 +132,43 @@ external account, secret, key or approval.
 |---|---|---|---|
 | 1 | Publicly deployed and healthy backend | **BLOCKED** | Docker image builds and serves all endpoints locally; no Render account or credential in this workspace, so no public URL exists |
 | 2 | Proper Vercel/backend integration | **BLOCKED** | Frontend is live; the frontend does not call the backend. Integration needs the public backend URL first |
-| 3 | Source matches deployed Testnet contracts | **FAIL** | Deployed bytecode lacks `version()`, `dispute()`, `dispute_window()`, `max_signal_age()`, `oracle_provenance()`. No Rust/Stellar CLI and no funded key here |
+| 3 | Source matches deployed Testnet contracts | **PASS** | Deployment 2 (2026-12-13) was built from HEAD and answers `version()` = 3 and `oracle_provenance()`. Hosted services still read Deployment 1 |
 | 4 | Real Freighter connection and signing | **PARTIAL** | Adapter, timeout handling, nonce CSP and Playwright no-wallet test exist. Real-extension connect/sign not run: no Chrome, no Freighter |
 | 5 | Complete identity lifecycle | **PARTIAL** | Mint, read, revoke and status work. No wallet replacement or recovery (documented limitation) |
 | 6 | Complete credential lifecycle | **PARTIAL** | Issue, verify, expiry and revoke work. No issuer suspension, history or explicit renewal event |
 | 7 | Independently verifiable oracle quorum | **PARTIAL** | 2-of-2 median works on chain. Both oracles are project-run and one is the admin; not independent, not 2-of-3 |
-| 8 | Reputation challenge and dispute workflow | **PARTIAL** | Contract, SDK, read API and tests exist in source. ABI v3 is not deployed, so no live dispute is possible |
+| 8 | Reputation challenge and dispute workflow | **PARTIAL** | Live on Deployment 2: `challenge`, `is_disputed`, `score` = 0, `resolve_dispute`, `score` = 570. The API and UI still read Deployment 1 |
 | 9 | Governance multisig and timelock | **PARTIAL** | 2-of-3 scripts and timelock contract tested in source; neither applied to the live admin (still 1 signer, 0/0/0) |
 | 10 | Two functional developer reference apps | **PASS** | `examples/lending-credit` (14 tests) and `examples/dao-governance` (15 tests); live Testnet reads executed 2026-12-13 |
-| 11 | Complete Testnet end-to-end evidence | **PARTIAL** | Read-only checks pass today. Write paths are blocked; last recorded write run is 2026-12-03 |
-| 12 | Reproducible SDK and contract builds | **PARTIAL** | SDK build is reproducible. Contract WASM rebuild not possible here (no Rust/Stellar CLI) |
-| 13 | Green CI/CD | **BLOCKED** | Workflows exist, including the new examples matrix. Nothing was pushed, so no CI run exists for these commits |
+| 11 | Complete Testnet end-to-end evidence | **PARTIAL** | Read-only checks pass. CLI write path verified on Deployment 2 with real hashes. Missing: SDK write suite, Freighter steps, stale-signal rejection |
+| 12 | Reproducible SDK and contract builds | **PASS** | SDK build is reproducible. With Rust 1.100.1, `scripts/build-wasm.sh --check` matched all 5 artifacts in `contracts/wasm-manifest.json` |
+| 13 | Green CI/CD | **PASS** | Branch pushed, PR #6. Green: Backend, all three Examples, Security (secret scan, 3 npm audits, cargo audit). Contracts/SDK/Frontend are path-filtered and did not run |
 | 14 | Strong security and privacy documentation | **PASS** | `SECURITY_REVIEW.md`, `docs/privacy-threat-model.md` and the new gap report; no independent audit is claimed |
 | 15 | Consistent, reproducible acceptance reports | **PASS** | Test counts reconciled; local, recorded and blocked evidence are separated |
 
 Detailed phase status is also in `UPDATED_OPEN_SOURCE_ACCEPTANCE_REPORT.md`.
+
+### Addendum — 2026-12-13, second pass
+
+This pass did three things that were listed as blocked in the first pass:
+
+1. **Pushed the work.** Branch `acceptance/2026-12-13-run`, pull request #6.
+   Checks on the changed paths are green.
+2. **Built and deployed ABI v3.** Rust 1.100.1 and Stellar CLI 30.0.1 were
+   installed; `cargo fmt`, `clippy -D warnings`, `cargo test --workspace` and
+   `scripts/build-wasm.sh --check` all pass. Four contracts were deployed and
+   initialized a second time as **Deployment 2**. Deployment 1 is untouched.
+3. **Ran real write transactions.** Two oracle submissions (score 570), a
+   soulbound mint, a KYC issue and verify, an aggregator read, a dispute that
+   froze the score to 0 and a resolve that restored it, and a rejected
+   non-oracle write.
+
+The terminal transcripts are in `docs/evidence/`; IDs and hashes are in
+`TESTNET_DEPLOYMENT_EVIDENCE.md`, section "Deployment 2".
+
+Still open: point the app, API and Render config at Deployment 2; independent
+oracles; multisig and timelock; Freighter in a real browser; independent audit;
+SDK publish. See `REMAINING_BLOCKERS.md`.
 
 ---
 

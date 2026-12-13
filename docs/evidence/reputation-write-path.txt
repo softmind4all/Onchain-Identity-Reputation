@@ -1,0 +1,14 @@
+== submit_signals oracle A (admin key)
+🔗 https://stellar.expert/explorer/testnet/tx/6e32975e2bea54148a012491c520bdbfef02dccaab36aa08cd7d605eb394300a
+📅 CC6WC4KQY5OQSPZPH2XDLA4Q5BOVGKY2W2RFVPNKZVWFX3FEFTPQMPRU - Success - Event: [{"symbol":"update"}] = {"vec":[{"address":"GDNZ3X5NT3ZNT6FQHDMWXEO2DTHUVUFLDW7TCB25YR47R5HCXRIT52U3"},{"address":"GBWBTIESY4AWQMQOCZDN2SRQ3NSW3NXUPRWEFXSBGRU4DUPSDGAMI3HQ"},{"u32":575}]}
+== submit_signals oracle B
+🔗 https://stellar.expert/explorer/testnet/tx/38214b25de4046b972a59b5d29be0877746800a361e33ebc8c30d630a84f80bf
+📅 CC6WC4KQY5OQSPZPH2XDLA4Q5BOVGKY2W2RFVPNKZVWFX3FEFTPQMPRU - Success - Event: [{"symbol":"update"}] = {"vec":[{"address":"GDNZ3X5NT3ZNT6FQHDMWXEO2DTHUVUFLDW7TCB25YR47R5HCXRIT52U3"},{"address":"GDBHXGZDTBPWZTW7R67MQTXSF4VHZK2BX2JEASB62P4T6GH5QQD42I4F"},{"u32":565}]}
+== score
+570
+== signals
+{"account_age_days":45,"credential_count":85,"defi_interactions":25,"governance_votes":15,"oracle_count":2,"tx_volume":75,"updated_at":1797190452}
+== submission_count
+2
+== oracle_provenance A
+{"name":"Reference oracle A","recorded_at":1797190417,"url":"https://github.com/softmind4all/Onchain-Identity-Reputation"}
