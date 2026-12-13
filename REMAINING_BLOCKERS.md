@@ -2,8 +2,13 @@
 
 **Date:** 2026-12-13
 **Rule:** every item below needs an external account, a secret, a funded key, a
-third party or your explicit authorization. Nothing here was performed
-automatically. Nothing was pushed and no contract admin action was taken.
+third party or your explicit authorization.
+
+**Update 2026-12-13 (second pass):** a Rust toolchain and Stellar CLI were
+installed in the workspace, so the contracts were built, checked against the
+reproducible-build manifest and deployed as a **second** Testnet deployment
+with ABI v3. The branch was pushed and CI is green. Deployment 1 is unchanged.
+B-02, B-03, B-06 and B-09 are partly closed; each item says what is left.
 
 ---
 
@@ -48,35 +53,32 @@ backend; adding that call needs a small code change and a `NEXT_PUBLIC_API_URL`.
 
 ## B-02 — Contracts match source (Phase 2)
 
-**Status:** blocked on the Rust toolchain, Stellar CLI and a funded Testnet key.
+**Status:** mostly done on 2026-12-13; the service switch is left.
 
-The source is ahead of the deployed bytecode. The live contract fails
-`version()`, `dispute()`, `dispute_window()`, `max_signal_age()` and
-`oracle_provenance()` with `MissingValue`.
+Done and verified:
 
-**Exact remaining action:**
+- Rust 1.100.1 and Stellar CLI 30.0.1 installed in the workspace.
+- `cargo fmt --check`, `cargo clippy -D warnings` and `cargo test --workspace`
+  pass; `scripts/build-wasm.sh --check` reports all 5 artifacts match
+  `contracts/wasm-manifest.json`.
+- A new Friendbot-funded deployer deployed four contracts and initialized
+  them. They form **Deployment 2**; its IDs, hashes and transactions are in
+  `TESTNET_DEPLOYMENT_EVIDENCE.md`. Deployment 1 is untouched.
+- `version()` returns 3; `min_oracles` 2, `max_signal_age` 604800,
+  `dispute_window` 3600, oracle provenance readable.
+- Write path verified: two oracle submissions, score 570, soulbound mint, KYC
+  issue and verify, aggregator profile, dispute open/resolve, and a rejected
+  non-oracle submission.
 
-1. Install Rust 1.100.1 (`rust-toolchain.toml`) and Stellar CLI 30.x.
-2. Run:
-   ```bash
-   cargo fmt --all -- --check
-   cargo clippy --workspace --all-targets -- -D warnings
-   cargo test --workspace
-   ./scripts/build-wasm.sh --check
-   ```
-3. Fund a **new** Testnet deployer with Friendbot. Do not reuse or expose the
-   current admin secret in logs.
-4. Deploy all five contracts, initialize atomically, add issuers and oracles,
-   and point the aggregator at the new IDs.
-5. Set `min_oracles = 2`, `max_signal_age` and `dispute_window` explicitly.
-6. Run every public method, the aggregator, quorum, a dispute open/resolve and
-   a stale-signal rejection on Testnet. Record tx hashes and Explorer links.
-7. Update the four contract IDs in `app/.env`, backend/Render env, the SDK
-   scripts, `TESTNET_DEPLOYMENT_EVIDENCE.md` and the docs.
-8. **Preserve** the current IDs, WASM hashes and transaction history. Do not
-   overwrite them.
+What is left:
 
-Never deploy to Mainnet.
+1. Point `app/.env`, the backend/Render environment and the SDK scripts at the
+   Deployment 2 IDs, then redeploy those services. Until then the public demo
+   and the API still read Deployment 1.
+2. Deploy the timelock controller (it was not deployed).
+3. Test stale-signal rejection, which needs more than seven days of ledger
+   time.
+4. Nothing was deployed to Mainnet and nothing should be.
 
 ---
 
@@ -84,8 +86,10 @@ Never deploy to Mainnet.
 
 **Status:** blocked on third-party participation.
 
-The live quorum is 2-of-2, both project-run, and one operator is the admin.
-That is not independent decentralization.
+Deployment 2 has `min_oracles = 2` and two oracles with provenance records,
+but both keys are project-run and one of them is the admin. That is not
+independent decentralization. Deployment 1 is unchanged and still has two
+project-run oracles.
 
 **Exact remaining action:**
 
@@ -156,14 +160,18 @@ exist. The real signing path is not verified here.
 
 ## B-06 — CI green on these commits (Phase 10)
 
-**Status:** blocked on push authorization.
+**Status:** done for the changed paths on 2026-12-13.
 
-The new examples matrix is in `.github/workflows/examples.yml`. No CI run exists
-for this working tree because nothing was pushed.
+Branch `acceptance/2026-12-13-run` was pushed and pull request #6 opened.
+Green: Backend (`test`), Examples (all three, twice), and Security
+(`secret-scan`, `npm-audit` for app, backend and sdk). `cargo-audit` was still
+pending when this note was written.
 
-**Exact remaining action:** review the local commits, then push a branch or open
-a pull request. Confirm Contracts, SDK, Backend, Frontend, Examples and Security
-are green. Do not weaken a check to get green.
+Contracts, SDK and Frontend workflows are path-filtered and did not run,
+because this change set does not touch `contracts/**`, `sdk/**` or `app/**`.
+Run them from the Actions tab (`workflow_dispatch` is not enabled on all of
+them) or let the next change to those paths trigger them. Do not weaken a check
+to get green.
 
 ---
 
@@ -191,23 +199,30 @@ auditor delivers a report, every document must say **not audited**.
 
 ## B-09 — Testnet write-path evidence (Phase 9)
 
-**Status:** blocked on a funded Testnet key.
+**Status:** partly done on 2026-12-13.
 
-Read-only checks pass. Write steps A, C, F, G, K, L, N, O and P need a funded
-key and, for Freighter, a browser. Re-run the gated SDK integration suite and
-record every hash, ledger, expected result, actual result and timestamp.
+On Deployment 2 the CLI write path is verified with real transactions: oracle
+submissions, quorum score, soulbound mint, credential issue and verify,
+aggregator read, dispute open and resolve, and a rejected non-oracle write.
+Every hash is in `TESTNET_DEPLOYMENT_EVIDENCE.md`.
+
+Still missing:
+
+1. The same steps through the SDK integration suite (`RUN_TESTNET_WRITES=1`),
+   which needs a funded key in the environment.
+2. The Freighter steps (B-05), which need a browser.
+3. Stale-signal rejection, which needs more than seven days of ledger time.
 
 ---
 
 ## B-10 — Screenshots and recordings (Phase 11)
 
-**Status:** blocked on a browser.
+**Status:** partly done; browser screenshots are blocked.
 
-Chrome is not installed in this workspace. The existing screenshots cover the
-dashboard, profile, verification and mobile layouts. Missing: connected wallet,
-confirmed transaction, dispute workflow, and the two reference applications.
-The reference apps are CLI tools, so a terminal capture is the honest
-screenshot, not a fabricated UI.
+The two new reference apps are CLI tools, so the honest capture is the terminal
+output. It is now in `docs/evidence/` together with the Deployment 2 write-path
+transcripts. Chrome is still not installed, so these remain missing: connected
+wallet, confirmed transaction in the UI, and the dispute workflow in the UI.
 
 ---
 

@@ -1,0 +1,133 @@
+# dao-governance live run, 2026-12-13T19:23:35Z
+# command: npm start -- GAPZ...OPOX KYC
+{
+  "address": "GAPZCRERHI4TXKLSQGRW46DNXX22B6I7CT2QMV5BTDZ5PSPAOHYOTPOX",
+  "eligible": false,
+  "voteWeight": 0,
+  "checkedAt": 1797189817,
+  "checks": [
+    {
+      "id": "identity",
+      "ok": false,
+      "detail": "no soulbound identity token"
+    },
+    {
+      "id": "credential:DAO",
+      "ok": false,
+      "detail": "absent or revoked"
+    },
+    {
+      "id": "score",
+      "ok": true,
+      "detail": "score 637 (minimum 400)"
+    },
+    {
+      "id": "freshness",
+      "ok": false,
+      "detail": "868645s old (maximum 604800s)"
+    },
+    {
+      "id": "quorum",
+      "ok": true,
+      "detail": "2 submissions (minimum 2)"
+    },
+    {
+      "id": "dispute",
+      "ok": true,
+      "detail": "dispute status unavailable; treated as a warning for a DAO vote"
+    },
+    {
+      "id": "proposal-window",
+      "ok": true,
+      "detail": "proposal is open"
+    }
+  ],
+  "warnings": [
+    "Dispute status is unavailable on the deployed contract. This vote is allowed because the policy treats an unknown status as a warning, not as a clear result."
+  ],
+  "proposal": {
+    "id": "MOCK-001",
+    "mock": true,
+    "title": "MOCK: Fund the community grants round",
+    "opensAt": 1735689600,
+    "closesAt": 1900000000,
+    "requiredCredential": "DAO",
+    "minScore": 400
+  },
+  "reputation": {
+    "score": 637,
+    "disputed": null,
+    "signalAgeSeconds": 868645,
+    "oracleCount": 2,
+    "minOracles": 2,
+    "explanation": {
+      "score": 637,
+      "computedFromSignals": 637,
+      "weightedSum": 63750,
+      "factors": [
+        {
+          "signal": "txVolume",
+          "value": 90,
+          "weight": 250,
+          "points": 225
+        },
+        {
+          "signal": "credentialCount",
+          "value": 100,
+          "weight": 300,
+          "points": 300
+        },
+        {
+          "signal": "governanceVotes",
+          "value": 0,
+          "weight": 150,
+          "points": 0
+        },
+        {
+          "signal": "accountAgeDays",
+          "value": 50,
+          "weight": 150,
+          "points": 75
+        },
+        {
+          "signal": "defiInteractions",
+          "value": 25,
+          "weight": 150,
+          "points": 37
+        }
+      ]
+    }
+  },
+  "policy": {
+    "minScore": 400,
+    "requiredCredentials": [
+      "DAO"
+    ],
+    "maxSignalAgeSeconds": 604800,
+    "minOracleQuorum": 2,
+    "requireKnownDisputeStatus": false
+  },
+  "disclaimer": "Voting eligibility is an illustrative governance policy over on-chain evidence. The proposal is a mock; this project does not implement DAO governance.",
+  "wallet": {
+    "address": "GAPZCRERHI4TXKLSQGRW46DNXX22B6I7CT2QMV5BTDZ5PSPAOHYOTPOX",
+    "connected": true,
+    "mode": "read-only"
+  },
+  "credentials": [
+    {
+      "type": "DAO",
+      "status": "absent",
+      "expiresAt": 0
+    },
+    {
+      "type": "KYC",
+      "status": "absent",
+      "expiresAt": 0
+    }
+  ],
+  "abi": {
+    "disputeStatus": "unavailable",
+    "maxSignalAge": "unavailable"
+  }
+}
+# exit=3

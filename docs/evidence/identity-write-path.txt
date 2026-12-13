@@ -1,0 +1,15 @@
+== mint soulbound
+🔗 https://stellar.expert/explorer/testnet/tx/ff2dd5a91e6b94aaec87e17e06bbc232c2f3a4d28fa12092116c19017846f605
+📅 CC2BB7Y2YDPR7JWM3XRNU53VV6RAW77WW47Y3YGSHIBWLYO5M2YV2YP5 - Success - Event: [{"symbol":"mint"}] = {"vec":[{"address":"GDNZ3X5NT3ZNT6FQHDMWXEO2DTHUVUFLDW7TCB25YR47R5HCXRIT52U3"}]}
+== has soulbound
+true
+== add_issuer
+🔗 https://stellar.expert/explorer/testnet/tx/d80ea15b4de9c988cec592cacbe2da3e74cb94979a459e17eeea180a0dbe235c
+📅 CAWAODWSDSIIT33RX3GL3EFY6O4LFXSKESWN5GZKI3KT6EXN2A5LX3TH - Success - Event: [{"symbol":"addissuer"}] = {"vec":[{"address":"GBWBTIESY4AWQMQOCZDN2SRQ3NSW3NXUPRWEFXSBGRU4DUPSDGAMI3HQ"}]}
+== issue KYC hash=cf028844bd79d8df586b08c4853270ba1a0aabd4b6b3a0ecbbdf5f3f4e97aaca
+🔗 https://stellar.expert/explorer/testnet/tx/de202c9e0bfde44b8402c8401b037f2507d00753be282bd83e31ef673c2b9736
+📅 CAWAODWSDSIIT33RX3GL3EFY6O4LFXSKESWN5GZKI3KT6EXN2A5LX3TH - Success - Event: [{"symbol":"issue"}] = {"vec":[{"address":"GDNZ3X5NT3ZNT6FQHDMWXEO2DTHUVUFLDW7TCB25YR47R5HCXRIT52U3"},{"string":"KYC"},{"address":"GBWBTIESY4AWQMQOCZDN2SRQ3NSW3NXUPRWEFXSBGRU4DUPSDGAMI3HQ"}]}
+== verify KYC
+true
+== aggregator profile
+{"credential_count":1,"has_soulbound":true,"reputation_score":570,"subject":"GDNZ3X5NT3ZNT6FQHDMWXEO2DTHUVUFLDW7TCB25YR47R5HCXRIT52U3"}

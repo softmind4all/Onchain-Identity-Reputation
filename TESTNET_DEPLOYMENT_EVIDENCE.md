@@ -20,11 +20,12 @@ It records only public data: contract IDs, transaction hashes, and WASM hashes.
 | Soroban SDK | 21.7.6 |
 | WASM target | `wasm32v1-none`, optimized release profile |
 
-> **Source/deployment gap (2026-12-11):** the repository now contains
-> reputation ABI v3 (oracle provenance, dispute window). The deployed bytecode
-> below predates it and has **not** been redeployed. No new Testnet
-> transactions were executed in the 2026-12-11 hardening pass; all figures
-> below remain the 2026-12-03 deployment.
+> **Source/deployment gap:** the repository contains reputation ABI v3 (oracle
+> provenance, dispute window). The bytecode of **Deployment 1** (below)
+> predates it. On 2026-12-13 a **second deployment** from the current source
+> was created; see [Deployment 2](#deployment-2--2026-12-13-abi-v3) at the end
+> of this file. Deployment 1 is unchanged, and no hosted service points at
+> Deployment 2 yet.
 
 The deployment used a throwaway Testnet admin key funded by Friendbot.
 
@@ -357,5 +358,113 @@ changed.
 | Admin posture | not re-checked in this pass; last read-only result is 2026-12-07 (1 signer, 0/0/0) |
 
 The missing methods confirm that the deployed reputation bytecode still
-predates source ABI v3. No redeploy was attempted: this environment has no Rust
-toolchain, no Stellar CLI and no funded Testnet signing credentials.
+predates source ABI v3. No redeploy was attempted in that pass.
+
+---
+
+# Deployment 2 — 2026-12-13 (ABI v3)
+
+This is a **second, separate** Testnet deployment that was built from the
+current source. It contains reputation ABI v3. **Deployment 1 above was not
+modified**: its contracts, admin, data and transaction history are unchanged.
+
+Why: the 2026-12-13 read-only pass showed that Deployment 1 fails
+`version()`, `oracle_provenance()`, `dispute_window()` and `max_signal_age()`,
+so the source and the live bytecode had to be reconciled to test the new ABI.
+
+| Field | Value |
+|---|---|
+| Network | Stellar Testnet |
+| Deployment date | 2026-12-13 |
+| Stellar CLI | 30.0.1 |
+| Rust | 1.100.1 (`rust-toolchain.toml`) |
+| Soroban SDK | 21.7.6 |
+| WASM target | `wasm32v1-none`, optimized release |
+| Script | `scripts/deploy-testnet.sh` |
+| Admin | `GBWBTIESY4AWQMQOCZDN2SRQ3NSW3NXUPRWEFXSBGRU4DUPSDGAMI3HQ` (single key, Friendbot-funded) |
+
+The admin is one throwaway key: the multisig and timelock were **not** applied
+here. The two oracles are both operated from this project, so this is not
+independent decentralization.
+
+## Deployed contracts (Deployment 2)
+
+| Contract | Contract ID | Deployed module SHA-256 |
+|---|---|---|
+| soulbound-token | `CC2BB7Y2YDPR7JWM3XRNU53VV6RAW77WW47Y3YGSHIBWLYO5M2YV2YP5` | `0559b26ba5bef5db4f77e5849cba0943ac7f5c63066b581217d8f73d8bce5e1d` |
+| credential-registry | `CAWAODWSDSIIT33RX3GL3EFY6O4LFXSKESWN5GZKI3KT6EXN2A5LX3TH` | `a42a4f93ade4349e3976b9a59fd3a09a1df547608992314e6009191c8eb0be49` |
+| reputation-score (v3) | `CC6WC4KQY5OQSPZPH2XDLA4Q5BOVGKY2W2RFVPNKZVWFX3FEFTPQMPRU` | `3ad5fb4c4e93e7530efbfe6bf3aef9e67f417bb79fc89b42c3edab77ccea996d` |
+| identity-aggregator | `CBZCIOGSJ4NPHZJ37TKB6EROJAEFQ6YP362BRHVPS2UI4EW64M257YME` | `8ef723918b8bcd613d8543e5ee6c16449e5620ed183514ea5a2d764099c5f971` |
+
+The timelock controller was not deployed.
+
+**Module hash versus the reproducible-build manifest:** the deploy script runs
+`stellar contract build`, which does not apply the `--remap-path-prefix` flags
+that `scripts/build-wasm.sh` uses. The module hashes above therefore differ from
+`contracts/wasm-manifest.json`. `scripts/build-wasm.sh --check` passed on the
+same commit before the deploy (all 5 artifacts matched the manifest), so the
+source is reproducible; the deployed modules were built without the path remap.
+
+## Deployment and initialization transactions
+
+| Contract | Upload tx | Deploy tx | Init tx |
+|---|---|---|---|
+| soulbound-token | [`97a8eedd…67a1f`](https://stellar.expert/explorer/testnet/tx/97a8eedd98f683da27174b0f0d32faae318c048a461db115e85f87cca1167a1f) | [`14ae1448…7a74b`](https://stellar.expert/explorer/testnet/tx/14ae1448621aa9dd88075738ced299886605fe44146e50644a8d9ef23ccfa74b) | [`148d2c02…dd529`](https://stellar.expert/explorer/testnet/tx/148d2c02a3639856acfb8ef9a390e7ad6c7a5f8541c808adeacebbdb87cdd529) |
+| credential-registry | [`ad76fcc0…1ab15`](https://stellar.expert/explorer/testnet/tx/ad76fcc085b9e8352f3817ca5775311394e690ba2fa07056946a45f93631ab15) | [`4602fabf…78b60`](https://stellar.expert/explorer/testnet/tx/4602fabf2e84e7037f632469472eac712fce7b2358ab7bde578e8a07d1978b60) | [`700b358d…a2ee5`](https://stellar.expert/explorer/testnet/tx/700b358dbe61b1233a411f34b68bdc24941bd723ebf005bc176ce244850a2ee5) |
+| reputation-score | [`705648068…7db6d`](https://stellar.expert/explorer/testnet/tx/705648068b65abed7ef4efe7848e48371ac9e431cb9f1c6c5113b2c88ba7db6d) | [`2defa219…016ac`](https://stellar.expert/explorer/testnet/tx/2defa21931db071019dc0e56da05120102a2a383c085e5148bfd514c3ec016ac) | [`6f61b49b…e63853`](https://stellar.expert/explorer/testnet/tx/6f61b49b944eebb46a06bf35410ad44e89e6c6595952c99233ff515df0e63853) |
+| identity-aggregator | [`85405c25…be8c1f`](https://stellar.expert/explorer/testnet/tx/85405c25d43dcfe88488e792f2f96d3327bbd37c259ed8ca5ffe0ffdf5be8c1f) | [`e5c6b519…797b`](https://stellar.expert/explorer/testnet/tx/e5c6b5196017e697259d3c63eb610aac3e71d0047f128afa691a73877556797b) | [`39d74246…5a5dd`](https://stellar.expert/explorer/testnet/tx/39d74246edd07af2dff092263309dcc59dad7c15d5e3868fb3f15fedf610a5dd) |
+
+## Post-deployment configuration
+
+| Action | Transaction |
+|---|---|
+| `add_oracle` A (`GBWBTI…I3HQ`) | [`f840acb8…11a36`](https://stellar.expert/explorer/testnet/tx/f840acb8265882efa3891c3ba0f57103130f56379dd07b48a441d63f5a611a36) |
+| `add_oracle` B (`GDBHXG…2I4F`) | [`6b119717…a3abb`](https://stellar.expert/explorer/testnet/tx/6b119717a5da5dcb6e860f3de4acd67c268ffa7b23f1d456ec636e5773fa3abb) |
+| `set_min_oracles(2)` | [`38d8c3e6…46823c`](https://stellar.expert/explorer/testnet/tx/38d8c3e626bc89ec23365dd23c0506d3e3729bf4cdbedeff430c23addf46823c) |
+| `set_oracle_provenance` A | [`2d074d14…88be2`](https://stellar.expert/explorer/testnet/tx/2d074d1465e2b90ab3817824723ef8b8161e38ceb3c029115b93251a5d688be2) |
+| `set_oracle_provenance` B | [`c6c5bc6c…ba97f`](https://stellar.expert/explorer/testnet/tx/c6c5bc6cce0c34a23bcb4d47bd4fee9983fe55c51a54e573a21ebbc5f0cba97f) |
+
+Read back from chain (`docs/evidence/abi-surface-2026-12-13.txt`):
+
+```
+version          3
+min_oracles      2
+max_signal_age   604800
+dispute_window   3600
+oracles          ["GBWBTI…I3HQ", "GDBHXG…2I4F"]
+provenance-B     {"name":"Reference oracle B","recorded_at":1797190422,"url":"https://github.com/softmind4all/Onchain-Identity-Reputation"}
+```
+
+## Write-path verification (Deployment 2)
+
+Subject `GDNZ3X5NT3ZNT6FQHDMWXEO2DTHUVUFLDW7TCB25YR47R5HCXRIT52U3`.
+The full captured output is in `docs/evidence/`.
+
+| Step | Result | Transaction |
+|---|---|---|
+| Oracle A `submit_signals` | success | [`6e32975e…4300a`](https://stellar.expert/explorer/testnet/tx/6e32975e2bea54148a012491c520bdbfef02dccaab36aa08cd7d605eb394300a) |
+| Oracle B `submit_signals` | success | [`38214b25…f80bf`](https://stellar.expert/explorer/testnet/tx/38214b25de4046b972a59b5d29be0877746800a361e33ebc8c30d630a84f80bf) |
+| `score` / `signals` | `570`; tx 75, cred 85, gov 15, age 45, DeFi 25; 2 submissions | read only |
+| `mint` soulbound token | success, `has` = true | [`ff2dd5a9…f605`](https://stellar.expert/explorer/testnet/tx/ff2dd5a91e6b94aaec87e17e06bbc232c2f3a4d28fa12092116c19017846f605) |
+| `add_issuer` | success | [`d80ea15b…be235c`](https://stellar.expert/explorer/testnet/tx/d80ea15b4de9c988cec592cacbe2da3e74cb94979a459e17eeea180a0dbe235c) |
+| `issue` KYC | success, `verify` = true | [`de202c9e…b9736`](https://stellar.expert/explorer/testnet/tx/de202c9e0bfde44b8402c8401b037f2507d00753be282bd83e31ef673c2b9736) |
+| Aggregator `profile` | `{"credential_count":1,"has_soulbound":true,"reputation_score":570}` | read only |
+| `challenge` (subject) | success, `is_disputed` = true, `score` = 0 | [`965ab758…9c62`](https://stellar.expert/explorer/testnet/tx/965ab758ad89f3979d9ad9991f1af216b37e25099daaac45ac758e964ef69c62) |
+| `resolve_dispute(keep signals)` | success, `is_disputed` = false, `score` = 570 | [`479a45a9…f519c`](https://stellar.expert/explorer/testnet/tx/479a45a98df753a9e4a044f5750eef34210b980276aa80db1a72c386395f519c) |
+| `submit_signals` from a non-oracle | rejected: `Error(WasmVm, InvalidAction)` | none (simulation failed) |
+
+Credential content hash for the KYC issue:
+`cf028844bd79d8df586b08c4853270ba1a0aabd4b6b3a0ecbbdf5f3f4e97aaca`
+(SHA-256 of the ASCII string `reference-evidence-2026-12-13`).
+
+Not tested on Deployment 2: stale-signal rejection (`max_signal_age`), because
+it needs more than seven days of ledger time; and the error text behind the
+rejected non-oracle call, because the CLI reports only `InvalidAction`.
+
+## Which deployment is in service
+
+Deployment 2 is the only one built from the current source, but **no hosted
+service points at it yet**: `app/.env`, the backend environment, `render.yaml`
+and the Vercel deployment still name the Deployment 1 IDs. Moving them is a
+separate change that needs a redeploy of those services. Do not describe the
+public demo as ABI v3 until that switch is made.

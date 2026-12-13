@@ -1,0 +1,16 @@
+== challenge (subject challenges itself)
+🔗 https://stellar.expert/explorer/testnet/tx/965ab758ad89f3979d9ad9991f1af216b37e25099daaac45ac758e964ef69c62
+📅 CC6WC4KQY5OQSPZPH2XDLA4Q5BOVGKY2W2RFVPNKZVWFX3FEFTPQMPRU - Success - Event: [{"symbol":"dispute"}] = {"vec":[{"address":"GDNZ3X5NT3ZNT6FQHDMWXEO2DTHUVUFLDW7TCB25YR47R5HCXRIT52U3"},{"address":"GDNZ3X5NT3ZNT6FQHDMWXEO2DTHUVUFLDW7TCB25YR47R5HCXRIT52U3"}]}
+== is_disputed
+true
+== dispute
+{"challenger":"GDNZ3X5NT3ZNT6FQHDMWXEO2DTHUVUFLDW7TCB25YR47R5HCXRIT52U3","opened_at":1797190527}
+== score during dispute
+0
+== resolve_dispute (admin, keep signals)
+🔗 https://stellar.expert/explorer/testnet/tx/479a45a98df753a9e4a044f5750eef34210b980276aa80db1a72c386395f519c
+📅 CC6WC4KQY5OQSPZPH2XDLA4Q5BOVGKY2W2RFVPNKZVWFX3FEFTPQMPRU - Success - Event: [{"symbol":"resolved"}] = {"vec":[{"address":"GDNZ3X5NT3ZNT6FQHDMWXEO2DTHUVUFLDW7TCB25YR47R5HCXRIT52U3"},{"bool":false}]}
+== is_disputed after resolve
+false
+== score after resolve
+570
