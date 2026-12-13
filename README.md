@@ -97,25 +97,26 @@ Stellar application can read through a single aggregator query. It is a
 
 | Contract | Contract ID |
 |---|---|
-| soulbound-token | `CAO5TYTYR7YXLAZWEXDP2NXVHEU3QJYSPC26T7LLEMDNMUP5DAFSQPRY` |
-| credential-registry | `CD6THEE2K3D7ZTALPWV64YQW7CGEYR5XI5GQVUWCGWHTJWX4YRN7PJ7V` |
-| reputation-score (v3, quorum) | `CCBXVRYST7U3Z6PIAHHXGE5JNV5MGZV5BW7LYLM4CR4QJGPRHIHCJGT2` |
-| identity-aggregator | `CCSPV66AF56L6HLZI5QZ6Z2GBFDXNJXYQXKB55GTKYZUB7LLA4S574DE` |
+| soulbound-token | `CC2BB7Y2YDPR7JWM3XRNU53VV6RAW77WW47Y3YGSHIBWLYO5M2YV2YP5` |
+| credential-registry | `CAWAODWSDSIIT33RX3GL3EFY6O4LFXSKESWN5GZKI3KT6EXN2A5LX3TH` |
+| reputation-score (v3, quorum) | `CC6WC4KQY5OQSPZPH2XDLA4Q5BOVGKY2W2RFVPNKZVWFX3FEFTPQMPRU` |
+| identity-aggregator | `CBZCIOGSJ4NPHZJ37TKB6EROJAEFQ6YP362BRHVPS2UI4EW64M257YME` |
 | timelock-controller | **not deployed** — see [`docs/timelock-controller.md`](docs/timelock-controller.md) |
 
-The current quorum deployment produced:
+These are the 2026-12-13 Deployment 2 IDs. A read of the reference subject in
+that deployment returns:
 
 ```json
 {
-  "hasSoulbound": false,
-  "reputationScore": 637,
-  "credentialCount": 0
+  "hasSoulbound": true,
+  "reputationScore": 570,
+  "credentialCount": 1
 }
 ```
 
-That is the median of two oracle submissions: tx volume 90, credentials 100,
-governance 0, account age 50, DeFi 25. The original single-oracle lifecycle
-produced 662/1 before revocation; see the deployment evidence for both runs.
+That is the median of two oracle submissions: tx volume 75, credentials 85,
+governance 15, account age 45, DeFi 25. Earlier deployments and their values
+are kept in the deployment evidence file as history.
 
 Scores are oracle-fed and are not recomputed automatically on credential
 revocation. The oracle must submit updated signals.

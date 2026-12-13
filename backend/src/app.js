@@ -70,14 +70,36 @@ export function createApp({
     app.set("trust proxy", trustedProxies);
   }
 
-  // Baseline response headers. No CORS middleware is added on purpose: the
-  // Next.js frontend does not call this API, so cross-origin browser access is
-  // not required. Add an explicit origin allowlist only when a browser client
-  // genuinely needs one.
-  app.use((_req, res, next) => {
+  // Baseline response headers. Cross-origin reads are opt-in: set
+  // CORS_ALLOWED_ORIGINS to a comma-separated list of exact origins (for
+  // example the Vercel frontend) when a browser client calls this API. With no
+  // list, no Access-Control-Allow-Origin header is sent, so browsers block the
+  // read. Wildcards are rejected on purpose.
+  const allowedOrigins = String(process.env.CORS_ALLOWED_ORIGINS ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter((value) => value && value !== "*");
+
+  app.use((req, res, next) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
-    res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+    const origin = req.headers.origin;
+    const allowed = Boolean(origin) && allowedOrigins.includes(origin);
+    res.setHeader(
+      "Cross-Origin-Resource-Policy",
+      allowed ? "cross-origin" : "same-origin",
+    );
+    if (allowed) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Vary", "Origin");
+      if (req.method === "OPTIONS") {
+        res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+        res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+        res.setHeader("Access-Control-Max-Age", "600");
+        res.status(204).end();
+        return;
+      }
+    }
     next();
   });
 
