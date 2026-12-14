@@ -63,3 +63,17 @@ commits = [
   "3dac51b00f6707451294bb5a4ce1b36cd9c9c896",
   "a557802dd431cfc0889ed3ceb6763ac38dd76727",
 ]
+
+# TTL rehearsal evidence records Soroban ledger keys as base64 XDR. These begin
+# with the XDR contract-data/contract-code prefix `AAAAB` and are public chain
+# state, not credentials. Scope the exemption to that single evidence file and
+# to the exact prefix shape so real secrets remain reportable.
+[[allowlists]]
+description = "XDR ledger keys in the TTL keeper rehearsal evidence"
+paths = [
+  '''^docs/evidence/deployment4-ttl-keeper-rehearsal\.json$''',
+]
+regexTarget = "secret"
+regexes = [
+  '''^AAAAB[A-Za-z0-9+/=]+$''',
+]
