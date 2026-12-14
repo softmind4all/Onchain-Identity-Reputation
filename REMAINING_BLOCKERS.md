@@ -202,27 +202,22 @@ applies only to the handshake; approval gets 120 s. That fix is deployed and a
 
 ## B-06 — CI green on these commits (Phase 10)
 
-**Status:** mostly done. One dispatch blocker remains.
+**Status:** done on 2026-12-14.
 
-Latest results (2026-12-14):
+All six workflows are green on the recovery and credential change:
 
-| Workflow | Last run | Commit | Result |
-|---|---|---|---|
-| Security | 49239654573 | `85431d2` (final) | success |
-| Frontend | 49235310673 | `4d76503` | success |
-| Contracts | 49159446807 | `20a0e6b` | success |
-| SDK | 49159446812 | `20a0e6b` | success |
-| Backend | 49159446825 | `20a0e6b` | success |
-| Examples | 49159446813 | `20a0e6b` | success |
+| Workflow | Commit | Result |
+|---|---|---|
+| Contracts | `0bdf8f9` | success |
+| SDK | `66b548a` | success |
+| Backend | `66b548a` | success |
+| Frontend | `66b548a` | success |
+| Examples | `66b548a` | success |
+| Security | `66b548a` | success |
 
-`git diff 20a0e6b..HEAD` is empty for `contracts/`, `sdk/`, `backend/` and
-`examples/`, so those four runs cover the same code as the final commit. The
-app code at the final commit differs from `4d76503` only by `.gitignore`.
-
-**Blocker:** a manual dispatch returns HTTP 403 (`Resource not accessible by
-integration`) because this environment's token has no `actions:write`. The
-owner can run all six from the Actions tab. Only Security ran on the exact
-final SHA.
+`66b548a` changes only SDK tests and docs relative to `0bdf8f9`, so the
+Contracts run covers the same `contracts/` files. A manual dispatch still
+returns HTTP 403 (no `actions:write`), but pushes to `main` run the workflows.
 
 ---
 

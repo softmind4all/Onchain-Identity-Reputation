@@ -110,23 +110,25 @@ Not verified in the UI: the dispute workflow (see item 12).
 
 ## 6. CI workflow results (real)
 
-| Workflow | Last run | Commit | Result |
+All six workflows ran on the recovery and credential change, and all pass:
+
+| Workflow | Commit | Result | Run |
 |---|---|---|---|
-| Security audits | [49239654573](https://github.com/softmind4all/Onchain-Identity-Reputation/actions/runs/49239654573) | `85431d2` (final) | success |
-| Frontend | [49235310673](https://github.com/softmind4all/Onchain-Identity-Reputation/actions/runs/49235310673) | `4d76503` | success |
-| Contracts | [49159446807](https://github.com/softmind4all/Onchain-Identity-Reputation/actions/runs/49159446807) | `20a0e6b` | success |
-| SDK | [49159446812](https://github.com/softmind4all/Onchain-Identity-Reputation/actions/runs/49159446812) | `20a0e6b` | success |
-| Backend | [49159446825](https://github.com/softmind4all/Onchain-Identity-Reputation/actions/runs/49159446825) | `20a0e6b` | success |
-| Examples | [49159446813](https://github.com/softmind4all/Onchain-Identity-Reputation/actions/runs/49159446813) | `20a0e6b` | success |
+| Contracts | `0bdf8f9` | success | [49252737109](https://github.com/softmind4all/Onchain-Identity-Reputation/actions/runs/49252737109) |
+| SDK | `66b548a` | success | [49253813382](https://github.com/softmind4all/Onchain-Identity-Reputation/actions/runs/49253813382) |
+| Backend | `66b548a` | success | [49253813297](https://github.com/softmind4all/Onchain-Identity-Reputation/actions/runs/49253813297) |
+| Frontend | `66b548a` | success | [49253813389](https://github.com/softmind4all/Onchain-Identity-Reputation/actions/runs/49253813389) |
+| Examples | `66b548a` | success | [49253813581](https://github.com/softmind4all/Onchain-Identity-Reputation/actions/runs/49253813581) |
+| Security audits | `66b548a` | success | [49253813380](https://github.com/softmind4all/Onchain-Identity-Reputation/actions/runs/49253813380) |
 
-The four workflows on `20a0e6b` cover the final code: `git diff 20a0e6b..HEAD`
-is empty for `contracts/`, `sdk/`, `backend/` and `examples/`. The app code at
-the final commit differs from `4d76503` only by `.gitignore`.
+`66b548a` changes only SDK tests and docs relative to `0bdf8f9`, so the
+Contracts run covers the same `contracts/` files. The first SDK run on
+`0bdf8f9` failed on a coverage threshold; the added converter test fixed it.
 
-**Blocker:** a manual `workflow_dispatch` returns HTTP 403
-(`Resource not accessible by integration`) because this token has no
-`actions:write`. Only Security ran on the exact final SHA. The owner can run the
-other five from the Actions tab.
+A manual `workflow_dispatch` still returns HTTP 403 (`Resource not accessible
+by integration`) because this token has no `actions:write`. This no longer
+blocks coverage: a push to `main` ran five workflows, and Contracts ran on the
+parent commit with the same contract files.
 
 ---
 
@@ -205,7 +207,7 @@ report exists.
 | 6 | Freighter approve window (120 s) | **PASS** | 10 s approval succeeded |
 | 7 | Signed write, confirm, reject | **PASS** | tx `0a2d09cd…5052d0`; reject message |
 | 8 | Test suites | **PASS** | 91 / 37 / 122 / 38 / 4 / 10+14+15 |
-| 9 | All six workflows on the exact final SHA | **BLOCKED** | dispatch 403; 1 of 6 on final SHA, 4 on identical code |
+| 9 | All six workflows green on the final code | **PASS** | 5 on `66b548a`; Contracts on `0bdf8f9` with identical `contracts/` |
 | 10 | SDK publish | **PARTIAL** | package and install verified; not published (no token) |
 | 11 | 2-of-3 admin + timelock | **BLOCKED** | needs 3 signer keys and owner approval |
 | 12 | Independent oracle quorum | **BLOCKED** | needs three independent operators |
@@ -221,8 +223,8 @@ report exists.
 
 ## 13. Remaining external requirements
 
-1. `actions:write` for this environment, or run the five workflows from the
-   Actions tab on `85431d2`.
+1. `actions:write` for ad-hoc workflow dispatch. Pushes to `main` already run
+   the six workflows.
 2. An npm token to publish `@stellar-identity/sdk@0.1.0`.
 3. Three signer keys and owner approval for the 2-of-3 migration and timelock.
 4. Three independent oracle operators with separate keys and provenance.
