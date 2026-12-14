@@ -61,7 +61,7 @@ tests pass; **Testnet verified** = real Testnet transactions/reads recorded;
 
 | Capability | Implemented | Locally tested | Testnet verified | Independently validated | Not yet completed |
 |---|---|---|---|---|---|
-| Freighter connect / restore / disconnect | Yes (`app/`, `examples/lending-credit/web/`, SDK browser entry) | Yes (unit tests + lending web mocked-bridge Playwright) | Yes for read/auth flow via mocked Freighter bridge + on-chain reads | No | Real Freighter browser extension was not automated in this pass; extension runs from earlier evidence are not re-run here |
+| Freighter connect / restore / disconnect | Yes (`app/`, `examples/lending-credit/web/`, SDK browser entry) | Yes (unit tests + lending web mocked-bridge Playwright + real Freighter/Varial 5.54.0 extension run) | Yes — mocked bridge plus real extension connect, SEP-53 sign-in and on-chain reads/selective disclosure on Deployment 4 | No | Real Freighter extension not automated for main-app recovery handoff or dispute UI; current D4 extension run shows negative eligibility because the token was recovered |
 | Identity registration (soulbound mint) | Yes (contract, SDK, app UI, admin script) | Yes (contract + SDK + app tests) | Yes (`soulbound:mint:borrower` tx `816ee754…`) | No | Hosted Deployment 3 admin write path remains disabled without secrets |
 | Credential issuance / verification | Yes (contract, SDK, app UI, backend API, CLI) | Yes | Yes (KYC, RESIDENCY, REVOKE, TEMP issued and verified on Deployment 4) | No | — |
 | Credential revocation | Yes | Yes | Yes (`REVOKE` removed; `has=false`, `verify=false`, count decremented) | No | Unauthorized borrower revoke rejected (simulation) |
@@ -239,7 +239,12 @@ From [`deployment4-lifecycle-evidence.json`](docs/evidence/deployment4-lifecycle
   (`examples/lending-credit/web/`) consume only the SDK. Web Playwright test
   uses a mocked Freighter postMessage bridge to exercise connect → SEP-53
   sign-in → on-chain reads → eligibility → selective-disclosure presentation
-  verification against Deployment 4. See [`EXTERNAL_ECOSYSTEM_INTEGRATION.md`](EXTERNAL_ECOSYSTEM_INTEGRATION.md).
+  verification against Deployment 4. In addition, the official Freighter/Varial
+  5.54.0 extension was run in Playwright against the same gateway: connect,
+  SEP-53 sign-in, on-chain policy read (rejected on identity because the D4
+  borrower token was recovered; credential/score/quorum checks passed) and
+  selective disclosure accepted. See [`EXTERNAL_ECOSYSTEM_INTEGRATION.md`](EXTERNAL_ECOSYSTEM_INTEGRATION.md)
+  and `docs/evidence/deployment4-real-freighter-extension-flow.txt`.
 
 ## 7. Honest limitations and not-yet-completed items
 
@@ -267,8 +272,10 @@ From [`deployment4-lifecycle-evidence.json`](docs/evidence/deployment4-lifecycle
    admin-prepare / new-owner-auth-entry-sign / admin-submit flow and can
    cancel/complete; the Freighter adapter is unit tested and the SDK handoff
    methods were verified on Testnet, but no real browser extension session was
-   automated for this UI in this pass. The lending browser evidence likewise
-   uses a mocked Freighter bridge, not the real extension.
+   automated for this UI in this pass. The committed lending Playwright E2E
+   uses a mocked Freighter bridge; a separate real-extension playtest of the
+   lending gateway (connect, SEP-53, policy read, selective disclosure) was
+   recorded on 2026-12-14.
 6. **Reputation update trigger:** when the credential registry is bound (as on
    Deployment 4), `score()`/`signals()` call
    `credential_count` live, so credential revocation/expiry/suspension changes

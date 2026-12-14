@@ -1,8 +1,11 @@
 # Remaining Blockers
 
 **Date:** 2026-12-13, updated 2026-12-14
-**Baseline:** `main` at `85431d2`. The live site serves Deployment 2 and the
-120 s approval fix. CI dispatch needs `actions:write`; see B-06.
+**Baseline:** `main` at `d4cd423` (plus the 2026-12-14 real-extension evidence
+and documentation updates). Live hosted services serve Deployment 3
+(2-of-3 admin + timelock, project-held signer custody); Deployment 4 is the
+single-admin validation deployment used for lifecycle, SDK, TTL and external
+integration evidence. CI dispatch still needs `actions:write`; see B-06.
 **Rule:** every item below needs an external account, a secret, a funded key, a
 third party or your explicit authorization.
 
@@ -186,6 +189,16 @@ The run found that the 4 s bridge timeout covered the user approval. It now
 applies only to the handshake; approval gets 120 s. That fix is deployed and a
 10 s approval wait succeeded on the live site.
 
+**Update 2026-12-14:** the official Freighter/Varial 5.54.0 extension was also
+driven in Playwright against the lending web gateway configured for
+Deployment 4: access grant, SEP-53 sign-in, on-chain policy evaluation and a
+selective-disclosure presentation all succeeded (current D4 policy verdict is
+rejection only because the borrower's soulbound token was recovered to the new
+owner; disclosure accepted with only `kycLevel` and `country`). Evidence:
+`docs/evidence/deployment4-real-freighter-extension-flow.txt` and
+`docs/screenshots/deployment4-real-freighter-*.png`. Real-extension automation
+for the main app's recovery handoff and dispute workflow remains open.
+
 **Exact manual step (Chrome + Freighter, Testnet):**
 
 1. Open <https://onchain-identity-app.vercel.app>.
@@ -282,11 +295,17 @@ Captured as files:
 
 Captured on 2026-12-14: a connected Freighter wallet, the two-account switch, a
 confirmed credential issue and a rejected signature
-(`docs/screenshots/freighter-*.png`). The reputation dispute workflow is now
-implemented in the main app (`DisputePanel` + dashboard handlers for
-`challenge`, `resolveDispute`, `resolveDisputeWithCorrection`) with unit tests,
-lint and Playwright smoke passing. Still missing: screenshots/real-extension
-evidence of the dispute workflow in the UI.
+(`docs/screenshots/freighter-*.png`), plus a real Freighter/Varial 5.54.0
+extension run against the Deployment 4 lending gateway: connected wallet with
+SEP-53 authentication and policy checks
+(`docs/screenshots/deployment4-real-freighter-eligibility-rejected.png`) and
+accepted selective-disclosure verdict
+(`docs/screenshots/deployment4-real-freighter-disclosure.png`). The reputation
+dispute workflow is now implemented in the main app (`DisputePanel` + dashboard
+handlers for `challenge`, `resolveDispute`, `resolveDisputeWithCorrection`)
+with unit tests, lint and Playwright smoke passing. Still missing:
+screenshots/real-extension evidence of the dispute workflow in the UI and the
+main-app recovery handoff flow.
 
 ---
 

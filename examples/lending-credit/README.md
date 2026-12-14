@@ -87,14 +87,23 @@ npx playwright test   # builds production app; mocked Freighter bridge
 ```
 
 See the repository [`EXTERNAL_ECOSYSTEM_INTEGRATION.md`](../../EXTERNAL_ECOSYSTEM_INTEGRATION.md)
-for Deployment 4 live evidence, screenshots, env variables and the honest note
-that the Playwright run uses a mocked Freighter `postMessage` bridge rather than
-the real extension.
+for Deployment 4 live evidence, screenshots and env variables. The committed
+Playwright E2E uses a mocked Freighter `postMessage` bridge; a separate
+real-extension run with Freighter/Varial 5.54.0 against Deployment 4 (connect,
+SEP-53 sign-in, policy read, selective disclosure accepted) is recorded in
+[`docs/evidence/deployment4-real-freighter-extension-flow.txt`](../../docs/evidence/deployment4-real-freighter-extension-flow.txt).
 
 ## Observed live state (2026-12-14, Deployment 4 validation)
 
-- Deployment 4 buyer `GBA2GAL…GDNP` is eligible: soulbound token present, KYC
-  valid, score 727 (minimum 500), signals fresh, quorum 2/2, no dispute.
+- Earlier on 2026-12-14 Deployment 4 borrower `GBA2GAL…GDNP` was eligible
+  (CLI exit 0, score 727, quorum 2/2, KYC valid, no dispute), captured in
+  `deployment4-lending-cli.json`.
+- After the Deployment 4 recovery drill moved the soulbound token to new owner
+  `GDYD…W2TR`, the same borrower now passes credential/score/freshness/quorum/
+  dispute checks but fails the identity check (`no soulbound identity token`).
+  The real-extension run on 2026-12-14 observed that current rejected verdict;
+  use the CLI with a subject that currently holds all required state to see an
+  eligible verdict.
 - Credential status distinguishes valid KYC/RESIDENCY, expired TEMP, and
   suspended issuer states; a missing/expired/revoked required credential makes
   the policy return `eligible: false` (exit 3).

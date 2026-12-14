@@ -1,8 +1,9 @@
 # Security Review Package
 
 **Date:** 2026-12-14
-**Version under review:** current working tree on `main` (changes after commit
-`1c0961e`), Stellar Testnet only.
+**Version under review:** current working tree on `main` (based on commit
+`d4cd423`, plus the 2026-12-14 real-extension evidence and documentation
+updates), Stellar Testnet only.
 **Audit status:** **NOT independently audited.** This document is an internal
 engineering security review package prepared for an external reviewer. No
 independent reviewer has performed an audit. Do not describe the project as
@@ -161,23 +162,34 @@ Admin roles are enforced by contracts, not by UI visibility.
   `signAuthEntry` (checking `signerAddress` matches the connected account); the
   main app exposes a three-step recovery handoff
   (`prepareBeginRecovery` → `signBeginRecoveryAuth` → `submitBeginRecovery`).
-- SEP-53 sign-in challenge is issued and verified in the lending web example;
-  Playwright test exercises connect, sign-in and signed presentation using a
-  mocked Freighter `postMessage` bridge. **Limitation:** the real Freighter
-  extension was not automated in this pass; the mock uses the documented API
-  6.0.1 bridge protocol and Node-side Stellar Keypair signing, which validates
-  the app's flow and signature verification but not the extension itself.
+- SEP-53 sign-in challenge is issued and verified in the lending web example.
+  The committed Playwright test uses a mocked Freighter `postMessage` bridge
+  speaking API 6.0.1 with Node-side Stellar Keypair signing. In addition, on
+  2026-12-14 the official Freighter/Varial 5.54.0 extension was loaded into a
+  temporary Playwright Chromium profile and driven against the lending gateway
+  configured for Deployment 4: connect/access grant, SEP-53 sign-in, on-chain
+  policy evaluation and selective-disclosure signing/verification all
+  completed. At the current deployment state the borrower address was rejected
+  on the identity check (token recovered to the new owner) while credential,
+  score, freshness, quorum and dispute checks passed; selective disclosure was
+  accepted with only `kycLevel` and `country` revealed. Evidence:
+  [`docs/evidence/deployment4-real-freighter-extension-flow.txt`](docs/evidence/deployment4-real-freighter-extension-flow.txt)
+  and the `deployment4-real-freighter-*.png` screenshots. **Limitation:** the
+  real-extension run used a temporary browser profile with an imported D4 key
+  under `/tmp` (not committed) and did not automate the main app's recovery
+  handoff or dispute workflow; a positive eligible verdict with the real
+  extension was not recaptured after the D4 token recovery.
 - Selective-disclosure pack input is client-side only; the browser demo clears
   the textarea before screenshots and does not send the pack to a server.
 
 ## 8. Secrets and dependency posture
 
 - No secret keys, seed phrases or API keys are present in tracked files. A
-  secret-like pattern scan over 313 tracked/untracked source and evidence files
-  found no Stellar secret keys (`S` + 55 base32 characters) or recorded
-  `seed_phrase` values; test/deployment secrets used in this pass lived under
-  `/tmp` and were never copied into the repository. `.gitleaks.toml` configures
-  history scanning.
+  secret-like pattern scan over 324 tracked/untracked source and evidence files
+  on 2026-12-14 found no Stellar secret keys (`S` + 55 base32 characters) or
+  recorded `seed_phrase`/mnemonic/secret-key literal values; test/deployment
+  secrets used in this pass lived under `/tmp` and were never copied into the
+  repository. `.gitleaks.toml` configures history scanning.
 - Runtime npm dependencies (`npm audit --omit=dev`) report 0 vulnerabilities
   across SDK, backend, app and examples. Full dev dependency trees include
   moderate Jest-transitive advisories (`glob` via Jest 29) with no high/critical
@@ -217,8 +229,11 @@ Admin roles are enforced by contracts, not by UI visibility.
    `credential_types` getter required for complete current type list.
 8. TTL keeper extension was live-rehearsed on Deployment 4; keeper is not
    scheduled and a live archival/restore scenario has not been run.
-9. Freighter real-extension automated E2E not rerun this pass (mocked bridge
-   used for lending integration evidence).
+9. Real Freighter extension E2E was run for the lending gateway (connect,
+   SEP-53, on-chain reads, selective disclosure); still not automated with the
+   real extension for the main app's recovery handoff or dispute workflow, and
+   the positive eligible lending verdict is covered by earlier CLI/mocked
+   evidence rather than the current real-extension run.
 10. Hosted Vercel/Render services serve Deployment 3, not Deployment 4; no
     secrets were available to change them.
 11. No npm publication of SDK; consumed from repository build.

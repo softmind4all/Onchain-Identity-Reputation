@@ -58,9 +58,14 @@ separate from the live Deployment 3 hosted services.
 | [`deployment4-ttl-keeper-rehearsal.txt`](deployment4-ttl-keeper-rehearsal.txt) | Captured log of the TTL keeper rehearsal, including the earlier concurrent-run sequence failures, the sequential fix and verification details |
 | [`ttl-dispute-verification-2026-12-14.txt`](ttl-dispute-verification-2026-12-14.txt) | Post-change SDK lint/build/tests (8 suites, 63 passed), backend 133 tests (14 suites), app lint/53 tests (9 suites)/build/4 Playwright tests |
 | [`deployment-readonly-recheck-2026-12-14.txt`](deployment-readonly-recheck-2026-12-14.txt) | Read-only recheck: Deployment 3 contract/WASM evidence and 2-of-3 admin posture, SDK reads on Deployment 3 and Deployment 4, 34/34 Deployment 4 transaction statuses (including recovery completion) and 16/16 lifecycle transactions re-verified via RPC, final recovery ownership reads, hosted frontend/backend health and served Deployment 3 IDs |
+| [`full-local-acceptance-2026-12-14.txt`](full-local-acceptance-2026-12-14.txt) | Complete local acceptance run at baseline `d4cd423`: cargo fmt/clippy/test (123 passed, 3 ignored), 5/5 WASM manifest check, SDK lint/build/coverage (63 passed), backend 133, app 53 + 4 Playwright, lending root 22/web 6, dao 15, verifier 10; exit 0 |
+| [`deployment4-real-freighter-extension-flow.txt`](deployment4-real-freighter-extension-flow.txt) | Real Freighter/Varial 5.54.0 extension in a temporary Playwright profile: lending gateway connect, SEP-53 sign-in, Deployment 4 policy read, selective disclosure accepted; no secret/salt material recorded |
+| [`readonly-testnet-and-dependency-checks-2026-12-14.txt`](readonly-testnet-and-dependency-checks-2026-12-14.txt) | Read-only D3 contract/admin checks, 11/11 SDK reads on D3 and D4, hosted service checks, and npm audit summary across all seven packages |
 
-Screenshots: [`../screenshots/deployment4-lending-eligible.png`](../screenshots/deployment4-lending-eligible.png)
-and [`../screenshots/deployment4-disclosure-verified.png`](../screenshots/deployment4-disclosure-verified.png).
+Screenshots: [`../screenshots/deployment4-lending-eligible.png`](../screenshots/deployment4-lending-eligible.png),
+[`../screenshots/deployment4-disclosure-verified.png`](../screenshots/deployment4-disclosure-verified.png),
+[`../screenshots/deployment4-real-freighter-eligibility-rejected.png`](../screenshots/deployment4-real-freighter-eligibility-rejected.png)
+and [`../screenshots/deployment4-real-freighter-disclosure.png`](../screenshots/deployment4-real-freighter-disclosure.png).
 
 Synthetic credential pack and salts used by these tests were kept under `/tmp`
 and are not committed.
@@ -75,9 +80,12 @@ Chromium from the official 5.54.0 release.
 
 ## Not captured
 
-Still missing: changing the active account in the extension and confirming the
-app follows it (needs a second account), and real-extension/browser evidence
-of the reputation dispute workflow in the UI (the controls and tests exist and
-Playwright smoke passes, but the dispute flow itself was not driven through
-Freighter). These are the wallet items left in
-[`REMAINING_BLOCKERS.md`](../../REMAINING_BLOCKERS.md) (B-05, B-10).
+Still missing: real-extension/browser evidence of the reputation dispute
+workflow in the main app UI and the main-app recovery handoff flow through the
+real extension (the controls, SDK handoff and tests exist and Playwright smoke
+passes, but those flows were not driven through Freighter). The real-extension
+lending run currently records the negative eligibility state because the D4
+borrower token was recovered; the earlier positive eligible verdict is in
+`deployment4-lending-cli.json` and `deployment4-browser-e2e.txt`. These are the
+wallet items left in [`REMAINING_BLOCKERS.md`](../../REMAINING_BLOCKERS.md)
+(B-05, B-10).

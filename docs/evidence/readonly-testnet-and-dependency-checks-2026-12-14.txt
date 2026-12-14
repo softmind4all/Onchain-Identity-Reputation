@@ -1,0 +1,65 @@
+# Read-only Testnet and dependency audit checks (2026-12-14)
+
+## Read-only Testnet verification
+=== verify-testnet-reads (D3 default subject) ===
+RPC: https://soroban-testnet.stellar.org
+Subject/source account: GBGHGO7PK5LSJY3KTJSK6TSGQH5CIJAE7TZGI4IUALY2H5KT2TZGVBBD
+
+ok    soulbound.has(subject) = false
+ok    credentialRegistry.credentialCount(subject) = 0
+ok    reputation.score(subject) = 310
+ok    reputation.signals(subject) = {"txVolume":40,"credentialCount":30,"governanceVotes":20,"accountAgeDays":50,"defiInteractions":10,"updatedAt":"1797257023","oracleCount":2}
+ok    reputation.oracles() = ["GAPZJAWRLG7W6KBWI2QFZHXY4XUHG3SYNNI7FW3T3LKF6YDAJMGIIF34","GDXFOOLKL6KFTJHJFZZVBJ4KB3XBRDA7BAOUXDAIOKCSA7DG6N4ARYEL"]
+ok    reputation.minOracles() = 2
+ok    reputation.submissionCount(subject) = 2
+ok    aggregator.profile(subject) = {"subject":"GBGHGO7PK5LSJY3KTJSK6TSGQH5CIJAE7TZGI4IUALY2H5KT2TZGVBBD","hasSoulbound":false,"reputationScore":310,"credentialCount":0}
+ok    reputation.version() = 3
+ok    reputation.disputeWindow() = "3600"
+ok    reputation.maxSignalAge() = "604800"
+
+11/11 read calls succeeded
+=== verify-testnet-reads (D4 borrower) ===
+RPC: https://soroban-testnet.stellar.org
+Subject/source account: GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP
+
+ok    soulbound.has(subject) = false
+ok    credentialRegistry.credentialCount(subject) = 2
+ok    reputation.score(subject) = 727
+ok    reputation.signals(subject) = {"txVolume":100,"credentialCount":9,"governanceVotes":100,"accountAgeDays":100,"defiInteractions":100,"updatedAt":"1797265098","oracleCount":2}
+ok    reputation.oracles() = ["GCXEPQ6PHUO42ZF5B5DWSDY6YYBKWTZDNP2VDTE77ARZPBWYDR7GDWL7","GCHI3B7DJSURAG6TL5CJZ3X3EW7AKWHPC4UUUO2F7JYJQZMTGFVBY56G"]
+ok    reputation.minOracles() = 2
+ok    reputation.submissionCount(subject) = 2
+ok    aggregator.profile(subject) = {"subject":"GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP","hasSoulbound":false,"reputationScore":727,"credentialCount":2}
+ok    reputation.version() = 4
+ok    reputation.disputeWindow() = "3600"
+ok    reputation.maxSignalAge() = "604800"
+
+11/11 read calls succeeded
+
+## Live service checks
+{"status":"ok","horizonUrl":"https://horizon-testnet.stellar.org","oracleSubmission":false,"issuerManagement":false,"rateLimitStore":"redis","idempotencyStore":"redis"}
+{"network":{"rpcUrl":"https://soroban-testnet.stellar.org","passphrase":"Test SDF Network ; September 2015"},"contracts":{"soulboundToken":"CAFPJ3L23BCNMZNA34K6YJDT5Y7DND5K3ZSMXTHRIS4LO77OLOXS7H2T","credentialRegistry":"CCKLYDJPO6Q5B4SNPDPIF7ON3ZDUUBAEF3STQ6RE5IZMDFZMKEUM2OAG","reputationScore":"CDPEJ4PEGXZVPTCPTBLKDYWLOGKQFA4VJFG5NGXQML6WYUMS7XGGGDWW","identityAggregator":"CBYLHODKGQ7GZMHGGSVKXVRG2C5V7P6L4QXMGZOF2UIY22KUGWJVMCJB"},"scoreVersion":3,"scoreWeights":{"txVolume":250,"credentialCount":300,"governanceVotes":150,"accountAgeDays":150,"defiInteractions":150}}
+
+## Deployment 3 contract/evidence verifier and admin posture
+ok   soulbound-token: wasm=e6467e62d655a95f… invocations=2
+ok   credential-registry: wasm=23028ea6408a3d45… invocations=2
+ok   reputation-score: wasm=3ad5fb4c4e93e753… invocations=9
+ok   identity-aggregator: wasm=8ef723918b8bcd61… invocations=2
+ok   timelock-controller: wasm=cb250570cd618f86… invocations=1
+all 5 contracts match the recorded Testnet evidence
+admin:      GBRHEICEHVE5UXHBTVPGXAFUK3ZY4DU5LGJF2LUPNT574SKH7O2S236W
+signers:    4
+  - GBGHGO7PK5LSJY3KTJSK6TSGQH5CIJAE7TZGI4IUALY2H5KT2TZGVBBD  weight=1
+  - GD7TWYJVEBGH4MPIVVK6WDVHBFQEDRTJQEXAU223AH3IUFCGTUKI2N5Z  weight=1
+  - GDXFOOLKL6KFTJHJFZZVBJ4KB3XBRDA7BAOUXDAIOKCSA7DG6N4ARYEL  weight=1
+  - GBRHEICEHVE5UXHBTVPGXAFUK3ZY4DU5LGJF2LUPNT574SKH7O2S236W  weight=0
+thresholds: low=2 med=2 high=2
+result:     PASS (need >= 2 signers and high threshold >= 2; observed 4 signers, high=2, total_weight=3)
+
+## Dependency audits
+Runtime (npm audit --omit=dev --audit-level=high):
+sdk, backend, app, examples/lending-credit, examples/lending-credit/web, examples/dao-governance, examples/identity-verifier: 0 vulnerabilities each
+
+Full tree (npm audit --audit-level=high): exit 0 for all seven packages.
+sdk/backend/app report moderate Jest-transitive advisories (glob via Jest 29);
+examples/lending-credit, web, dao-governance and identity-verifier report 0 vulnerabilities.

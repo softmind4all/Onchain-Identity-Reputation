@@ -1,7 +1,7 @@
 # Acceptance Readiness Report
 
 **Date:** 2026-12-14
-**Repository:** `Onchain-Identity-Reputation` (working tree after commit `1c0961e`)
+**Repository:** `Onchain-Identity-Reputation` (working tree based on commit `d4cd423`, plus the 2026-12-14 real-extension evidence and documentation updates)
 **Network:** Stellar Testnet only. No Mainnet deployment exists.
 **Audit status:** **NOT independently audited.** All validation in this report is
 internal engineering work. No external auditor or independent validator has
@@ -40,7 +40,7 @@ Supporting documents updated in this pass: [`docs/DEVELOPER_INTEGRATION_GUIDE.md
 
 | Capability | Implemented | Locally tested | Testnet verified | Independently validated | Not yet completed |
 |---|---|---|---|---|---|
-| Freighter connect/disconnect and network guard | Yes (`app/`, `examples/lending-credit/web/`, SDK browser entry) | Yes (unit tests; main app Playwright 4/4; lending web mocked-bridge Playwright 2/2) | Yes — mocked Freighter `postMessage` bridge with Node SEP-53 signing against Deployment 4 reads; earlier real-extension evidence exists in `docs/evidence/freighter-run.txt` | No | Real Freighter extension was not automated against the new lending page in this pass |
+| Freighter connect/disconnect and network guard | Yes (`app/`, `examples/lending-credit/web/`, SDK browser entry) | Yes (unit tests; main app Playwright 4/4; lending web mocked-bridge Playwright 2/2; real Freighter/Varial 5.54.0 extension run against the lending gateway on D4) | Yes — mocked bridge plus real extension connect, SEP-53 sign-in and on-chain read/disclosure flow on Deployment 4 (`deployment4-real-freighter-extension-flow.txt`); earlier main-app real-extension run in `freighter-run.txt` | No | Real extension run on D4 currently shows policy rejection because the borrower token was recovered to the new owner; real-extension recovery handoff and dispute UI automation still not run |
 | Identity registration (soulbound mint) | Yes (contract, SDK, app UI, scripts) | Yes (contract/SDK/app tests) | Yes — Deploy 4 mint `816ee754…`; lifecycle drill | No | Hosted Deployment 3 admin writes remain disabled without secrets |
 | Credential issuance / verification | Yes (contract ABI v2, SDK, app UI, backend API, CLI) | Yes | Yes — KYC, RESIDENCY, REVOKE, TEMP issued and read back on Deploy 4 (`2bf757…`, `089c2c…`, `688b87…`, `ff2c8e…`) | No | — |
 | Credential revocation | Yes | Yes | Yes — `REVOKE` removed, count decremented; unauthorized borrower revoke rejected (`29161a…`) | No | — |
@@ -91,9 +91,9 @@ Supporting documents updated in this pass: [`docs/DEVELOPER_INTEGRATION_GUIDE.md
 |---|---|---|---|---|---|
 | Contract access control / admin / oracle / credential / recovery / arithmetic review | Yes — internal review, `SECURITY_REVIEW_PACKAGE.md` | Contracts: 123 tests passed, 3 ignored, fmt/clippy clean | Deploy 4 negative/unauthorized transactions verified | No | Independent audit not performed |
 | Backend authn/authz, rate limiting, idempotency, secrets review | Yes — internal review; constant-time keys, rotation, memory/Redis stores, audit logs, metrics | Backend: 14 suites, 133 tests | Hosted backend read-only; no write secrets in repo | No | No live load/penetration test; no independent review |
-| Wallet signing and frontend transaction handling review | Yes — incl. Freighter `signAuthEntry`, SDK auth-entry flow and dispute controls | App: lint, 9 suites/53 unit, production build, 4 Playwright; lending web: lint/typecheck/6 unit/build/2 mocked-Freighter Playwright | SEP-53 sign-in/verification and SDK dual-auth recovery (all-in-one and handoff) exercised on Deploy 4; CSP/X-Frame-Options checked | No | Real Freighter extension not automated in this pass for lending page, recovery handoff UI or dispute UI |
+| Wallet signing and frontend transaction handling review | Yes — incl. Freighter `signAuthEntry`, SDK auth-entry flow and dispute controls | App: lint, 9 suites/53 unit, production build, 4 Playwright; lending web: lint/typecheck/6 unit/build/2 mocked-Freighter Playwright; official Freighter/Varial 5.54.0 extension run in Playwright for connect/SEP-53/disclosure | SEP-53 sign-in/verification and SDK dual-auth recovery (all-in-one and handoff) exercised on Deploy 4; real extension connect/SEP-53/on-chain eligibility read/selective disclosure verified; CSP/X-Frame-Options checked | No | Real Freighter extension still not automated for main-app recovery handoff UI or dispute UI |
 | Privacy / sensitive data exposure review | Yes | Secret-pattern scan over tracked files: 0 Stellar-secret matches; synthetic packs kept in `/tmp` | Evidence files contain no secret material | No | External privacy/crypto review not performed |
-| Fixes from internal findings | Yes — direct `extendFootprintTtl` TTL renewal with sequential keeper; `issuer_suspended` backend status; bounded event lookback; ESLint flat configs; SDK/UI dual-auth recovery implemented; app dispute UI implemented; selective disclosure implemented and bounded | Covered by unit/contract/backend/SDK/app tests | SDK dual-auth recovery all-in-one and handoff paths verified on Deploy 4 (state restored); TTL keeper rehearsal 11/11 SUCCESS on Deploy 4 | No | Real Freighter extension automated E2E for handoff/dispute UI; TTL archival/restore drill not rehearsed |
+| Fixes from internal findings | Yes — direct `extendFootprintTtl` TTL renewal with sequential keeper; `issuer_suspended` backend status; bounded event lookback; ESLint flat configs; SDK/UI dual-auth recovery implemented; app dispute UI implemented; selective disclosure implemented and bounded | Covered by unit/contract/backend/SDK/app tests | SDK dual-auth recovery all-in-one and handoff paths verified on Deploy 4 (state restored); TTL keeper rehearsal 11/11 SUCCESS on Deploy 4; real-extension lending gateway flow run on D4 | No | Real Freighter extension automated E2E for recovery handoff/dispute UI; TTL archival/restore drill not rehearsed |
 | Dependency posture | Yes | Runtime `npm audit --omit=dev`: 0 vulnerabilities across all seven packages; full-tree `--audit-level=high` passes (moderate Jest-transitive advisories only in sdk/backend/app) | N/A | No | Rust host-only advisories documented in `SECURITY_REVIEW.md` |
 | Security review package and threat model | Yes — `SECURITY_REVIEW_PACKAGE.md`, `docs/privacy-threat-model.md`, `docs/security-audit-package.md` | N/A | N/A | No | External reviewer deliverable requested in package section 12 |
 
@@ -102,13 +102,13 @@ Supporting documents updated in this pass: [`docs/DEVELOPER_INTEGRATION_GUIDE.md
 | Capability | Implemented | Locally tested | Testnet verified | Independently validated | Not yet completed |
 |---|---|---|---|---|---|
 | Complete working external integration | Yes — SDK-only lending CLI and web gateway in `examples/lending-credit` | Yes | Yes — against Deployment 4 | No | Lender-specific credit/loan logic intentionally out of scope |
-| Freighter connect and user authentication | Yes — wallet adapter + SEP-53 challenge/sign/verify | Unit tests; mocked Freighter bridge Playwright 2/2 passed | Yes via mocked bridge + real Deploy 4 chain reads | No | Real extension automated E2E not rerun this pass |
+| Freighter connect and user authentication | Yes — wallet adapter + SEP-53 challenge/sign/verify | Unit tests; mocked bridge Playwright 2/2; real Freighter/Varial 5.54.0 extension run | Yes — real extension connect, SEP-53 sign-in, on-chain policy verdict and selective disclosure against Deployment 4 | No | Current D4 real-extension policy verdict is rejection (soulbound token recovered); positive verdict covered by earlier CLI/mock evidence |
 | Retrieval / verification of credentials via SDK | Yes — `IdentityAggregatorClient`, `CredentialRegistryClient`, `ReputationScoreClient` | Yes (SDK + lending tests) | Yes — KYC/RESIDENCY valid, TEMP expired rejected | No | — |
 | Credential status validation | Yes — valid/expired/issuer_suspended/absent | Yes | Yes — statuses read live; failure paths tested and contract drill confirmed ineligible after revocation/expiry/suspension | No | — |
 | Reputation check per documented rules | Yes — score ≥500, freshness ≤7 days/on-chain max, quorum ≥2/min, dispute check | Yes (22 tests cover accept/reject cases) | Yes — score 727, quorum 2/2, fresh 1050 s, no dispute → eligible | No | — |
 | Accept valid credentials / reject invalid | Yes | Yes (unit tests + loan policy tests) | Yes — eligible borrower CLI exit 0 + browser approved verdict; negative states via tests/lifecycle drill | No | — |
 | Meaningful verification results displayed | Yes — CLI JSON + browser panels/verdict/disclosed claims | Yes | Yes — CLI JSON `deployment4-lending-cli.json`; browser screenshots `deployment4-lending-eligible.png`, `deployment4-disclosure-verified.png` | No | — |
-| Testnet evidence recorded | Yes — `EXTERNAL_ECOSYSTEM_INTEGRATION.md`, evidence files and screenshots | N/A | Yes | No | Browser signature path uses documented API 6.0.1 `postMessage` mock, not real extension |
+| Testnet evidence recorded | Yes — `EXTERNAL_ECOSYSTEM_INTEGRATION.md`, evidence files and screenshots | N/A | Yes — including real Freighter/Varial 5.54.0 extension run: connect, SEP-53, negative eligibility read at current D4 state, disclosure accepted with only `kycLevel` and `country` | No | Positive eligible verdict with real extension not recaptured after D4 token recovery; recovery/dispute UI real-extension flows not automated |
 | Reusable SDK example and developer docs | Yes — READMEs and `docs/DEVELOPER_INTEGRATION_GUIDE.md` | Yes | Yes | No | SDK not published to npm; consume from repo build |
 
 ## 3. Verification summary (final clean runs)
@@ -117,6 +117,7 @@ Raw transcripts are in `docs/evidence/`.
 
 | Check | Command | Result | Evidence |
 |---|---|---|---|
+| Full local acceptance run (2026-12-14) | fmt/clippy/cargo test/wasm check; SDK lint/build/coverage; backend, app lint/unit/coverage/E2E; lending root/web lint/typecheck/unit/build; dao and verifier examples | Exit 0: contracts 123 passed (3 ignored), 5/5 WASM match; SDK 8 suites/63 passed (1 opt-in skipped); backend 14 suites/133 passed; app 9 suites/53 passed + 4 Playwright; lending root 22 + web 6; dao 15; verifier 10 | [`full-local-acceptance-2026-12-14.txt`](docs/evidence/full-local-acceptance-2026-12-14.txt) |
 | Contracts format | `cargo fmt --all -- --check` | Pass | [`deployment4-contracts-verification.txt`](docs/evidence/deployment4-contracts-verification.txt) |
 | Contracts clippy | `cargo clippy --workspace --all-targets -- -D warnings` | Pass, no warnings | same |
 | Contract unit tests | `cargo test --workspace` | **123 passed**, 0 failed, 3 ignored (gas benchmarks) | same |
@@ -136,7 +137,9 @@ Raw transcripts are in `docs/evidence/`.
 | Identity verifier example | `npm test` | **10 passed** | same |
 | Runtime dependency audit | `npm audit --omit=dev --audit-level=high` (7 packages) | **0 vulnerabilities** each | [`deployment4-npm-verification.txt`](docs/evidence/deployment4-npm-verification.txt) |
 | Full dependency audit gate | `npm audit --audit-level=high` (7 packages) | Exit 0; only moderate dev-transitive advisories in sdk/backend/app (18–19) | same |
-| Secret scan | Pattern scan of 297 tracked/untracked source and evidence files for Stellar secret keys | 0 matches | `SECURITY_REVIEW_PACKAGE.md` section 8 |
+| Real Freighter extension (lending web, D4) | Official Freighter/Varial 5.54.0 loaded in Playwright; connect, SEP-53 sign-in, on-chain eligibility read, selective disclosure | Connect + auth succeeded; policy rejected (no soulbound token after D4 recovery), credential/score checks passed; disclosure accepted with only `kycLevel` and `country` | [`deployment4-real-freighter-extension-flow.txt`](docs/evidence/deployment4-real-freighter-extension-flow.txt), [`deployment4-real-freighter-eligibility-rejected.png`](docs/screenshots/deployment4-real-freighter-eligibility-rejected.png), [`deployment4-real-freighter-disclosure.png`](docs/screenshots/deployment4-real-freighter-disclosure.png) |
+| Read-only live checks | `verify-testnet-evidence.sh`, `check-admin-posture.sh --require 2`, `verify-testnet-reads.mjs` (D3/D4), hosted `/health` + `/v1/contracts` | 5/5 D3 WASM hashes, admin posture PASS, 11/11 reads on both deployments, hosted services HTTP 200 serving D3 IDs | [`readonly-testnet-and-dependency-checks-2026-12-14.txt`](docs/evidence/readonly-testnet-and-dependency-checks-2026-12-14.txt) |
+| Secret scan | Pattern scan of tracked/untracked source and evidence files for Stellar secret keys | 0 matches | `SECURITY_REVIEW_PACKAGE.md` section 8 |
 
 ## 4. Deployment and evidence integrity
 
@@ -186,6 +189,16 @@ Raw transcripts are in `docs/evidence/`.
   tests; lint, 53 unit tests, production build and 4 Playwright smoke tests
   pass (`docs/evidence/ttl-dispute-verification-2026-12-14.txt`). The dispute
   flow itself was not driven through the real Freighter extension.
+- The real Freighter/Varial 5.54.0 extension was loaded in a temporary
+  Playwright profile and driven against the lending web gateway configured for
+  Deployment 4: connect, SEP-53 sign-in, on-chain policy evaluation and a
+  selective-disclosure presentation all worked. At the current Deployment 4
+  state the borrower `GBA2...GDNP` was rejected only on the identity check
+  (no soulbound token, because the lifecycle drill recovered it to the new
+  owner), while KYC/RESIDENCY/scores/quorum passed; disclosure was accepted
+  with only `kycLevel` and `country` revealed. See
+  [`docs/evidence/deployment4-real-freighter-extension-flow.txt`](docs/evidence/deployment4-real-freighter-extension-flow.txt)
+  and the two `deployment4-real-freighter-*.png` screenshots.
 
 ## 5. Identity recovery completion status
 
@@ -217,7 +230,7 @@ interpreted as resolved by this pass.
 | 2 | **Oracle operators are not independent**; both keys project-controlled on D3 and D4 | High | Not achieved | Recruit ≥3 independent operators, separate custody/data pipelines, raise quorum, publish methodology/evidence |
 | 3 | **Admin custody not independent**; D3 2-of-3 keys held in this workspace; D4 single-admin validation only | High | Not resolved | Move signer keys to independent custodians/hardware; redesign D4 as governance-equivalent if it is to persist |
 | 4 | **Selective disclosure is custom, hash-based, not zero-knowledge**; `InMemoryChallengeStore`; established standards qualitatively evaluated but not adopted/interoperability-tested | Medium–High | Implemented and tested; limitations and 2.1 comparison documented | External crypto review; migrate to SD-JWT VC/BBS+/ZK as appropriate; durable shared challenge store |
-| 5 | **Real Freighter extension not automated in this pass** for the new lending web gateway or recovery handoff/dispute UI | Medium (evidence gap) | Mocked API 6.0.1 bridge used; SDK handoff, Freighter adapter and dispute UI helper/component tests pass; earlier extension evidence exists for main app | Run automated or manual real-extension E2E for lending gateway connect, SEP-53, disclosure, recovery handoff and dispute workflow |
+| 5 | **Real Freighter extension not automated for recovery handoff/dispute UI; current lending real-extension run shows the negative eligibility state** | Medium (evidence gap) | Real 5.54.0 extension run exercised lending gateway connect, SEP-53, on-chain reads and selective disclosure (accepted); mocked bridge, SDK handoff and dispute helper tests pass; main-app extension evidence exists for other flows | Run real-extension E2E for main-app recovery handoff and dispute UI; optionally recapture a positive eligible account with the extension using a controlled test-only setup |
 | 6 | **Hosted services remain on Deployment 3**; D4 not governance-equivalent; no secrets to switch | Medium | Documented | Complete Deployment 4 (or successor) governance hardening, then migrate services with verified secrets |
 | 7 | **Event history window limited** (~10,000 ledgers on public Testnet); discovery is recent activity, not lifetime history | Medium | Documented; bounded constants; `credential_types` getter exists | Use RPC archive/indexer for full history; keep getter-based reads |
 | 8 | **TTL keeper not scheduled; live archival/restore drill not rehearsed**; keeper now submits direct `extendFootprintTtl` txs | Medium | Unit tested and live-rehearsed on Deployment 4 (11/11 SUCCESS, 15 entries extended); no archival/restore drill or schedule | Schedule keeper and rehearse archival/restore and recovery on Testnet |
@@ -231,7 +244,7 @@ live-rehearsed on Deployment 4 (11/11 SUCCESS; scheduling/archival drill remains
 in item 8); backend reports `issuer_suspended` instead of `valid`; event
 lookback default/cap corrected and documented; ESLint 10 flat configs added for
 app/web and wired into CI; SDK/UI dual-auth recovery implemented and
-Testnet-rehearsed (real-extension UI E2E remains in item 5); app dispute UI
+Testnet-rehearsed (real-extension automation remains for recovery handoff/dispute UI in item 5; lending gateway extension run captured); app dispute UI
 implemented and unit tested; selective disclosure implemented with explicit
 non-ZK limitations; external lending CLI/web integration built and verified;
 required documentation created; contracts verified 123 tests with WASM manifest
@@ -268,7 +281,7 @@ section 6. Deployment 4 live scripts and read-only checks are listed in
   security-review-package and external-integration artifacts.
 - **Production/Mainnet readiness:** **Not ready.** No independent audit,
   non-independent oracle operators and admin custody, a custom non-ZK
-  disclosure scheme, real-extension UI E2E gap, limited hosted Deployment 3
+  disclosure scheme, real-extension recovery/dispute UI gap, limited hosted Deployment 3
   alignment, and unrehearsed operational failure scenarios remain.
 - **Independently validated:** **No.** Until an external party issues a report,
   every claim in this repository is an internal engineering claim.

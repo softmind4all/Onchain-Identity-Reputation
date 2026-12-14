@@ -1,0 +1,80 @@
+# Deployment 4 lending web gateway with the real Freighter/Varial extension (2026-12-14)
+
+Network: Stellar Testnet
+App: examples/lending-credit/web, local production/dev server on http://localhost:3100
+configured with Deployment 4 public IDs:
+- soulboundToken: CAOZYKXTWKFPDFZOFVWYLSKO6AVKEDFAAYXUIXBV7H6DYREEMN5UMW5S
+- credentialRegistry: CC4A4QLHYIMD2RHL3I6QSEE7EPG2MX3554A5CGJMNUTBBCO3H7SDNEHI
+- reputationScore: CBAFL2URTHJFHDBZMN5VVDGE75BXVTNRMVIJSUQB2AAQLGPKSUJII2TL
+- identityAggregator: CAPMPQMGE5XVZW22PUXKA6ON7NSYV6ZJLOQPD7OZW4QYQTRUAC5SJBPC
+- simulation source: GA6IVKFZXRQ4AH4GSE6J5ERC66BAXHH4T7MQO65EP43ULBGMFFQCKXYX
+
+Extension: official Freighter / Varial 5.54.0 release, loaded unpacked in a
+persistent Playwright Chromium profile under /tmp. The profile contained a dummy
+wallet plus the Deployment 4 borrower key imported through the extension UI.
+No extension secret, seed phrase, credential-pack salt or profile directory was
+copied into the repository or printed here.
+
+Wallet account: GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP
+(Friendbot-funded Testnet account; this is public chain data).
+
+## Observed real-extension flow
+
+1. Unlocked the extension with its local password in the temporary profile.
+2. Clicked "Connect Freighter" in the lending gateway. The extension opened its
+   grant-access request showing localhost, wallet GBA2...GDNP and "Test Net".
+   Clicked "Connect"; the app displayed the address, wallet network TESTNET and
+   "Not authenticated".
+3. Clicked "Sign in with Freighter". The extension opened its `sign-message`
+   request showing "Stellar Signed Message:" with the `lending.auth.v1`
+   challenge JSON for GBA2...GDNP. Clicked "Confirm"; the app displayed
+   "Authenticated (SEP-53)".
+4. The app read Deployment 4 on chain and rendered the lender policy result:
+   Access rejected under policy (1 check failed).
+   Policy checks shown: identity fail (no soulbound identity token);
+   credential:KYC pass (valid until 1860337054); score pass (727, minimum 500);
+   freshness pass (6274s old, maximum 604800s); quorum pass (2 submissions,
+   minimum 2); dispute pass (no open dispute). On-chain credentials shown:
+   KYC valid, RESIDENCY valid, TEMP expired. Aggregator score 727.
+   This is expected at the current Deployment 4 state: the borrower's soulbound
+   token was transferred to the recovery new owner GDYD...W2TR during the
+   lifecycle drill, while credentials and reputation remain keyed to GBA2...GDNP.
+   Positive eligibility was captured earlier in deployment4-lending-cli.json and
+   deployment4-browser-e2e.txt.
+5. Clicked "Issue challenge", pasted the synthetic off-chain KYC credential pack
+   (loaded from /tmp), set claims to disclose to "kycLevel, country", and clicked
+   "Sign & build presentation". The extension opened a `sign-message` request
+   for the `oir.pres.v1` payload; clicked "Confirm". The app built the
+   presentation and showed commitment content hash
+   6b20368a437cf6f1371d30b1f22b67a44adcd1ec2eac6d5c1296a468957da501.
+6. Clicked "Verify presentation". The app displayed:
+   Presentation accepted
+   Verified subject: GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP · credential KYC
+   Claims revealed to verifier: {"country":"US","kycLevel":3}
+   kycLevel gte: satisfied
+   The hidden claims (birthYear and fullName) were not present in the page
+   output; the pack textarea was cleared before the screenshot.
+
+Note: one console 404 (favicon) was logged by the Next.js app; it did not affect
+the flow.
+
+## Evidence files
+
+- docs/screenshots/deployment4-real-freighter-eligibility-rejected.png
+- docs/screenshots/deployment4-real-freighter-disclosure.png
+
+The transcript below is the captured Playwright script output (public values
+only, no secrets or salts).
+extension unlocked: null/index.html#/
+APP CONSOLE ERROR Failed to load resource: the server responded with a status of 404 (Not Found)
+wallet connected: true
+SEP-53 sign prompt: Sign message | localhost | Stellar Signed Message: | lending.auth.v1 {"version":"lending.auth.v1","verifier":"lending-demo.verifier","address":"GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP","nonce":"5be36f78ed81893fe344f3c7c359dcedd7ae3fb63e5b4c7d9ff5a54b33bcadec","issuedAt":1797271371,"expiresAt":1797271671} | Wallet | GBA2…GDNP | Network | Test Net | Only confirm if you trust this site | Cancel | Confirm
+SEP-53 authenticated in app
+wallet address shown: yes
+auth status: Authenticated (SEP-53)
+eligibility section:
+Lending eligibility | Evaluated 2026-12-14T18:02:52.000Z against the documented default lender policy. | Refresh on-chain state | Access rejected under policy | 1 check(s) failed. | Policy checks | CHECK	RESULT	DETAIL | identity	fail	no soulbound identity token | credential:KYC	pass	valid until 1860337054 | score	pass	score 727 (minimum 500) | freshness	pass	6274s old (maximum 604800s) | quorum	pass	2 submissions (minimum 2) | dispute	pass	no open dispute | Identity & credentials | SOULBOUND TOKEN | absent | ON-CHAIN CREDENTIAL COUNT | 2 | AGGREGATOR SCORE | 727 | TYPE	STATUS	ISSUER	ISSUED	EXPIRES | KYC	valid	GDRDXFUDSJJDZQEOV4Q4AQHQEQDAP4TJBIDONROGMIYZ7XBW63ZZ2IUT	2026-12-14T16:17:18.000Z	2028-12-13T16:17:34.000Z | RESIDENCY	valid	GDRDXFUDSJJDZQEOV4Q4AQHQEQDAP4TJBIDONROGMIYZ7XBW63ZZ2IUT	2026-12-14T16:17:23.000Z	no expiry | TEMP	expired	GDRDXFUDSJJDZQEOV4Q4AQHQEQDAP4TJBIDONROGMIYZ7XBW63ZZ2IUT	2026-12-14T16:18:48.000Z	2026-12-14T16:19:15.000Z | Reputation evidence | SCORE (0–1000) | 727 | FRESHNESS | 6274s old | ORACLE QUORUM | 2 / minimum 2 | DISPUTE | none | CREDENTIAL REGISTRY BINDING | CC4A4QLHYIMD2RHL3I6QSEE7EPG2MX3554A5CGJMNUTBBCO3H7SDNEHI | LAST ORACLE UPDATE | 2026-12-14T16:18:18.000Z | Score recomputed from signals: 727 (published weights and formula are shown in the example policy). | Dispute corrections | 1797265113: 727 → 727 — Testnet drill: submissions reviewed, no signal changes | This eligibility decision is an illustrative policy over on-chain evidence. It is 
+presentation sign prompt: Sign message | localhost | Stellar Signed Message: | oir.pres.v1 {"challenge":{"expiresAt":1797271677,"issuedAt":1797271377,"nonce":"c5f07f11ccf699e464a9fd1b25dffa6a03aa93054c3864bb09168e1ec2f68c11","purpose":"lending-kyc","verifier":"lending-demo.verifier","version":"oir.chal.v1"},"credential":{"contentHash":"6b20368a437cf6f1371d30b1f22b67a44adcd1ec2eac6d5c1296a468957da501","credentialType":"KYC","issuer":"GDRDXFUDSJJDZQEOV4Q4AQHQEQDAP4TJBIDONRO
+presentation built in app
+disclosure verdict: Presentation accepted | Verified subject: GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP · credential KYC | Claims revealed to verifier: | { |   "country": "US", |   "kycLevel": 3 | } | kycLevel gte: satisfied
+presentation payload revealed claims check: mentions kycLevel, fullName present: no

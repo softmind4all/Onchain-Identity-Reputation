@@ -254,8 +254,11 @@ libraries; CI installs them with `npx playwright install --with-deps chromium`.
 
 - Browser smoke coverage exists (`app/e2e/ui.spec.ts`, 4 Playwright tests);
   the lending web gateway has 2 Playwright tests using a mocked Freighter
-  postMessage bridge. The real Freighter extension run is recorded manually in
-  `docs/evidence/freighter-run.txt` and is not automated in CI.
+  postMessage bridge. Real Freighter extension runs are recorded in
+  `docs/evidence/freighter-run.txt` and
+  `docs/evidence/deployment4-real-freighter-extension-flow.txt` (lending
+  gateway connect/SEP-53/disclosure on Deployment 4); they are not automated in
+  CI.
 - Coverage thresholds are per-module for the SDK and app (Jest's global
   threshold double-counts harness files under ts-jest/next-jest); the backend
   uses a global floor.
@@ -327,8 +330,8 @@ the full gap audit and feature-to-evidence matrix.
 | Main app | lint pass; 9 suites / 53 unit tests (incl. `DisputePanel`/`dispute.ts`); production build passes; 4 Playwright browser tests pass |
 | Lending example | root CLI/web-shared tests 22 pass; web lint/typecheck/6 unit tests/production build pass; live Playwright 2 tests pass against Deployment 4 (mocked Freighter bridge) |
 | Other examples | dao-governance 15 pass; identity-verifier 10 pass |
-| Testnet | Deployment 3 live; Deployment 4 validation deployment lifecycle 16 lifecycle txs SUCCESS, 5 expected on-chain failures, recovery begin/cancel/complete evidence, SDK dual-auth recovery all-in-one and handoff rehearsal SUCCESS with state restored, TTL keeper rehearsal 11/11 SUCCESS (15 entries extended), external lending CLI/browser evidence |
-| Known gaps | No independent audit or independent validators; oracle operators project-controlled; real Freighter extension not automated for lending page, recovery handoff UI or dispute UI; TTL archival/restore drill and keeper scheduling not done; event history bounded by RPC window |
+| Testnet | Deployment 3 live; Deployment 4 validation deployment lifecycle 16 lifecycle txs SUCCESS, 5 expected on-chain failures, recovery begin/cancel/complete evidence, SDK dual-auth recovery all-in-one and handoff rehearsal SUCCESS with state restored, TTL keeper rehearsal 11/11 SUCCESS (15 entries extended), external lending CLI/browser evidence, real Freighter/Varial 5.54.0 extension lending flow (connect, SEP-53, policy read, disclosure accepted) |
+| Known gaps | No independent audit or independent validators; oracle operators project-controlled; real Freighter extension not automated for main-app recovery handoff UI or dispute UI, and current D4 extension run shows negative eligibility because token was recovered; TTL archival/restore drill and keeper scheduling not done; event history bounded by RPC window |
 
 Raw output: [`docs/evidence/deployment4-contracts-verification.txt`](docs/evidence/deployment4-contracts-verification.txt),
 [`docs/evidence/deployment4-npm-verification.txt`](docs/evidence/deployment4-npm-verification.txt),
@@ -339,6 +342,8 @@ Raw output: [`docs/evidence/deployment4-contracts-verification.txt`](docs/eviden
 [`docs/evidence/deployment4-sdk-dual-auth-recovery.json`](docs/evidence/deployment4-sdk-dual-auth-recovery.json),
 [`docs/evidence/deployment4-app-e2e.txt`](docs/evidence/deployment4-app-e2e.txt),
 [`docs/evidence/deployment4-browser-e2e.txt`](docs/evidence/deployment4-browser-e2e.txt),
+[`docs/evidence/deployment4-real-freighter-extension-flow.txt`](docs/evidence/deployment4-real-freighter-extension-flow.txt),
+[`docs/evidence/readonly-testnet-and-dependency-checks-2026-12-14.txt`](docs/evidence/readonly-testnet-and-dependency-checks-2026-12-14.txt),
 [`docs/evidence/README.md`](docs/evidence/README.md) for the full Deployment 4
 evidence index including lifecycle JSON, recovery evidence, and transaction
 verification.

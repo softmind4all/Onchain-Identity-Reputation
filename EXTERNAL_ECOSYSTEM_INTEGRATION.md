@@ -134,17 +134,50 @@ records 2 Playwright tests passing in 15.8 s against a production build
    and
    [`docs/screenshots/deployment4-disclosure-verified.png`](docs/screenshots/deployment4-disclosure-verified.png).
 
-### 4.3 What the browser mock is and is not
+### 4.3 Real Freighter/Varial extension run (Deployment 4)
 
-No browser profile with the real Freighter extension was available for this
-automated run. The Playwright test installs a page-world mock speaking
-Freighter API 6.0.1's `postMessage` protocol (`FREIGHTER_EXTERNAL_MSG_REQUEST`
-/ `FREIGHTER_EXTERNAL_MSG_RESPONSE`): connection status, access/public key,
+On 2026-12-14 the official Freighter/Varial 5.54.0 extension was loaded
+unpacked in a temporary Playwright Chromium profile (`/tmp`; not committed) and
+driven against the lending gateway configured for Deployment 4 on
+`http://localhost:3100`:
+
+- Clicked **Connect Freighter**, approved the extension's `grant-access`
+  request for `GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP` on
+  `Test Net`; the app displayed the address and `TESTNET`.
+- Clicked **Sign in with Freighter**, confirmed the extension `sign-message`
+  prompt for the `lending.auth.v1` challenge; the app displayed
+  `Authenticated (SEP-53)`.
+- The app read Deployment 4 on chain and displayed `Access rejected under
+  policy` with one failed check: `identity` (no soulbound identity token).
+  `credential:KYC`, `score` (727), `freshness`, `quorum` (2/2) and `dispute`
+  checks passed; KYC/RESIDENCY valid, TEMP expired, aggregator score 727. This
+  is the current D4 state after the lifecycle drill recovered the borrower's
+  soulbound token to the new owner; positive eligibility was captured earlier
+  in sections 4.1 and 4.2.
+- Issued a challenge, pasted the synthetic off-chain KYC pack from `/tmp`,
+  confirmed the extension `sign-message` prompt for `oir.pres.v1`, and verified
+  the presentation. The app displayed `Presentation accepted` for the verified
+  subject and credential KYC, with only `{"country":"US","kycLevel":3}`
+  revealed; hidden claims (`birthYear`, `fullName`) were absent.
+
+Evidence:
+[`docs/evidence/deployment4-real-freighter-extension-flow.txt`](docs/evidence/deployment4-real-freighter-extension-flow.txt),
+[`docs/screenshots/deployment4-real-freighter-eligibility-rejected.png`](docs/screenshots/deployment4-real-freighter-eligibility-rejected.png),
+[`docs/screenshots/deployment4-real-freighter-disclosure.png`](docs/screenshots/deployment4-real-freighter-disclosure.png).
+The extension profile password, imported test secret, and pack salts stayed in
+`/tmp` and are not in the repository or evidence.
+
+### 4.4 What the browser mock is and is not
+
+The committed Playwright test installs a page-world mock speaking Freighter API
+6.0.1's `postMessage` protocol (`FREIGHTER_EXTERNAL_MSG_REQUEST` /
+`FREIGHTER_EXTERNAL_MSG_RESPONSE`): connection status, access/public key,
 network details, allowed status, and `SUBMIT_BLOB` returning a real SEP-53 or
-transaction signature produced in Node from the test keypair. This verifies the
-application's connect/sign/verify flow and real Testnet reads, but **does not
-prove real extension behavior**; the mock is not shipped in production code and
-exists only in `web/e2e/ui.spec.ts`.
+transaction signature produced in Node from the test keypair. This keeps the
+mocked path reproducible in CI and verifies the application's connect/sign/verify
+flow plus real Testnet reads; the separate real-extension run in section 4.3
+provides extension-level evidence, while the mock itself is not shipped in
+production code and exists only in `web/e2e/ui.spec.ts`.
 
 The test secret (`E2E_WALLET_SECRET`) was supplied from the temporary `/tmp`
 Deployment 4 key config and is not in the repository. The synthetic credential
@@ -197,7 +230,7 @@ General SDK integration guidance is in
 | Item | Implemented | Locally tested | Testnet verified | Independently validated | Not yet completed |
 |---|---|---|---|---|---|
 | External lending CLI integration | Yes | Yes | Yes (Deployment 4) | No | Lender-specific credit/loan logic is intentionally out of scope |
-| Browser lending gateway with Freighter adapter and SEP-53 auth | Yes | Unit + mocked bridge E2E | Yes against Deployment 4 reads; mocked signature flow | No | Real Freighter extension automated E2E not rerun this pass |
+| Browser lending gateway with Freighter adapter and SEP-53 auth | Yes | Unit + mocked bridge E2E + real Freighter/Varial 5.54.0 extension run | Yes against Deployment 4 reads; real extension connect/SEP-53/disclosure verified (current policy verdict rejected because token recovered) | No | Positive eligible verdict not recaptured with real extension after D4 token recovery |
 | Eligibility policy accept/reject behavior | Yes | Yes | Eligible borrower verified; negative cases via tests/contract drill | No | — |
 | Selective-disclosure browser verification | Yes | Yes | Yes (Deployment 4 KYC pack) | No | Custom proof scheme needs external review; in-memory challenge store |
 | Reusable SDK example and docs | Yes | Yes | Yes | No | SDK not published to npm; consume from repo build |

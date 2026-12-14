@@ -12,8 +12,10 @@ report.
 > Deployment 4 (single-admin validation deployment), plus the implemented
 > recovery, renewal, suspension, selective disclosure and event-history work.
 
-Baseline commit: `85431d2ec16d24f740d9d5433e8766b1f5d6d708` (branch `main`,
-2026-12-14). Network: Stellar Testnet only. Nothing is deployed to Mainnet.
+Current review baseline: `main` at `d4cd423` plus the 2026-12-14 real-extension
+evidence and docs updates; see [`SECURITY_REVIEW_PACKAGE.md`](../SECURITY_REVIEW_PACKAGE.md).
+The historical baseline of this original package was `85431d2ec16d24f740d9d5433e8766b1f5d6d708`.
+Network: Stellar Testnet only. Nothing is deployed to Mainnet.
 
 ## 1. What to review
 
@@ -82,8 +84,11 @@ deployment, not the live hosted deployment.
   achieved (`ORACLE_INDEPENDENCE_REPORT.md`).
 - SDK/UI recovery `begin_recovery` dual authorization is implemented through
   auth-entry signing (all-in-one and handoff APIs, Freighter `signAuthEntry`)
-  and exercised on Deployment 4; real-extension automated UI E2E is still
-  outstanding, and Deployment 3 admin calls go through the timelock.
+  and exercised on Deployment 4; real-extension UI automation is still
+  outstanding for the main-app recovery handoff and dispute workflow (a real
+  Freighter/Varial 5.54.0 run of the lending gateway connect/SEP-53/disclosure
+  flow is recorded in `docs/evidence/deployment4-real-freighter-extension-flow.txt`),
+  and Deployment 3 admin calls go through the timelock.
 - Selective disclosure (`oir.sd.v1`) is a custom hash-based scheme, not
   zero-knowledge and not externally reviewed; challenge store is in-memory.
 - Event history/discovery is bounded by the RPC rolling window (~10,000

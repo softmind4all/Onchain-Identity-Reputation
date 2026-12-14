@@ -121,6 +121,16 @@ Playwright assertions confirmed the page did not contain `birthYear` or
 screenshot so no synthetic salts remain visible in
 [`docs/screenshots/deployment4-disclosure-verified.png`](docs/screenshots/deployment4-disclosure-verified.png).
 
+Real Freighter/Varial 5.54.0 extension evidence (2026-12-14): the holder signed
+the `ior.pres.v1` presentation through the extension `sign-message` prompt for
+the same synthetic KYC pack and a fresh `oir.chal.v1` challenge. The verifier
+displayed "Presentation accepted", verified subject
+`GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP`, credential KYC,
+`{"country":"US","kycLevel":3}`, `kycLevel gte: satisfied`, and the hidden
+`fullName` was absent from the page output. The pack textarea was cleared before
+taking `docs/screenshots/deployment4-real-freighter-disclosure.png`; the full
+transcript is `docs/evidence/deployment4-real-freighter-extension-flow.txt`.
+
 ## 4. Cryptographic assumptions and limitations
 
 1. **No zero-knowledge proof.** The verifier learns the disclosed claim values
