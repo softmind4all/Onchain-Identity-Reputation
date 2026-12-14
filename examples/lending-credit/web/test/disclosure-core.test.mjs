@@ -125,11 +125,13 @@ test("rejects packs for another subject, bad content hash and missing salts", as
     }),
     /does not match the connected wallet/
   );
+  const originalHash = bytesToHex(commitment.contentHash);
   await assert.rejects(
     buildPresentationFromPack({
       packText: JSON.stringify({
         ...base,
-        contentHash: bytesToHex(commitment.contentHash).replace(/^./, "0"),
+        contentHash:
+          (originalHash[0] === "0" ? "1" : "0") + originalHash.slice(1),
       }),
       challenge,
       disclose: ["kycLevel"],
