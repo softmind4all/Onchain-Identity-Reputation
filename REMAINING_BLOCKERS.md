@@ -290,6 +290,27 @@ UI.
 
 ---
 
+## B-11 — Deploy the new identity and credential ABI
+
+**Status:** source done on 2026-12-14; deploy blocked on owner approval.
+
+`contracts/soulbound-token` now has a delayed recovery flow and
+`contracts/credential-registry` now has credential renewal and issuer
+suspension. Tests pass and the WASM manifest is refreshed. Deployment 2 still
+runs the old bytecode, so the live site cannot use these methods.
+
+**Exact remaining action:**
+
+1. Approve the ABI change.
+2. Deploy the two new WASM files and initialize them.
+3. Migrate or re-mint existing identities, and repoint every service.
+4. Update `TESTNET_DEPLOYMENT_EVIDENCE.md` and the evidence verifier.
+5. Add UI support for recovery and issuer status.
+6. Re-run the write path and record the hashes.
+
+Redeploying changes the contract IDs and the wasm hashes. Do not treat it as a
+routine deploy.
+
 ## Safe order of work
 
 1. B-06 (push and CI) so every later change is checked.

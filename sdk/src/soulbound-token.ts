@@ -1,7 +1,8 @@
 import { SorobanContractClient } from "./client";
-import { toTokenData } from "./convert";
+import { toRecoveryRequest, toTokenData } from "./convert";
 import type { SignerLike } from "./signer";
 import type {
+  RecoveryRequest,
   StellarIdentityConfig,
   TokenData,
   TransactionResult,
@@ -66,5 +67,69 @@ export class SoulboundTokenClient extends SorobanContractClient {
     owner: string
   ): Promise<TransactionResult> {
     return this.submit("revoke", [this.addressArg(owner)], signer);
+  }
+
+  /** Set the delay between `beginRecovery` and `completeRecovery`. Admin only. */
+  async setRecoveryDelay(
+    signer: SignerLike,
+    seconds: bigint | number
+  ): Promise<TransactionResult> {
+    return this.submit(
+      "set_recovery_delay",
+      [this.u64Arg(seconds)],
+      signer
+    );
+  }
+
+  /** Current recovery delay in seconds. */
+  async recoveryDelay(): Promise<bigint> {
+    return this.simulate<bigint>("recovery_delay");
+  }
+
+  /** Pending recovery request for an address, or null. */
+  async recovery(owner: string): Promise<RecoveryRequest | null> {
+    const raw = await this.simulate<unknown>("recovery", [
+      this.addressArg(owner),
+    ]);
+    if (raw == null) return null;
+    return toRecoveryRequest(raw);
+  }
+
+  /** Start a recovery. Requires the admin signer and the new owner's signature. */
+  async beginRecovery(
+    signer: SignerLike,
+    oldOwner: string,
+    newOwner: string
+  ): Promise<TransactionResult> {
+    return this.submit(
+      "begin_recovery",
+      [this.addressArg(oldOwner), this.addressArg(newOwner)],
+      signer
+    );
+  }
+
+  /** Cancel a pending recovery. The old owner or the admin may cancel. */
+  async cancelRecovery(
+    signer: SignerLike,
+    caller: string,
+    oldOwner: string
+  ): Promise<TransactionResult> {
+    return this.submit(
+      "cancel_recovery",
+      [this.addressArg(caller), this.addressArg(oldOwner)],
+      signer
+    );
+  }
+
+  /** Complete a recovery after the delay. Admin only. */
+  async completeRecovery(
+    signer: SignerLike,
+    oldOwner: string
+  ): Promise<TransactionResult> {
+    return this.submit(
+      "complete_recovery",
+      [this.addressArg(oldOwner)],
+      signer
+    );
   }
 }

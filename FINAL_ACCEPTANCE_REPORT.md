@@ -1,8 +1,9 @@
 # Final Acceptance Report — 2026-12-14
 
-**Baseline:** `main` at `85431d2ec16d24f740d9d5433e8766b1f5d6d708` (107 commits).
-This report and the related documents are one commit on top of that baseline;
-the code baseline stays `85431d2`.
+**Baseline:** live checks ran at `main` `85431d2ec16d24f740d9d5433e8766b1f5d6d708`.
+This commit adds source-only contract methods for recovery, credential renewal
+and issuer suspension, plus documentation. Those methods are **not deployed**;
+the live deployment and its evidence still match `85431d2`.
 **Network:** Stellar Testnet only. Nothing was deployed to Mainnet.
 **Audit status:** **not audited.** No independent audit has been performed.
 **How to read this report:** PASS means observed here with output, a live read or
@@ -56,6 +57,7 @@ The public API is read-only and healthy:
 | 6 | Verified backend test count and corrected README | 122 tests |
 | 7 | Prepared the SDK package and external install | 27-file tarball, three entry points load |
 | 8 | Prepared the security-audit package | `docs/security-audit-package.md` |
+| 9 | Added identity recovery, credential renewal and issuer suspension in source | `contracts/`, `sdk/`, `docs/identity-recovery.md`, `docs/credential-lifecycle.md` |
 
 ---
 
@@ -65,7 +67,7 @@ The public API is read-only and healthy:
 |---|---|---|
 | Format | `cargo fmt --all -- --check` | pass |
 | Lint | `cargo clippy --workspace --all-targets -- -D warnings` | pass |
-| Unit tests | `cargo test --workspace` | 91 passed, 0 failed |
+| Unit tests | `cargo test --workspace` | 106 passed, 0 failed |
 | Reproducible build | `./scripts/build-wasm.sh --check` | all 5 artifacts match the manifest |
 | On-chain evidence | `./scripts/verify-testnet-evidence.sh` | all 4 contracts match the recorded Testnet evidence |
 
@@ -97,7 +99,7 @@ Not verified in the UI: the dispute workflow (see item 12).
 
 | Suite | Result |
 |---|---|
-| Contracts | 91 passed |
+| Contracts | 106 passed |
 | SDK | 37 passed, 1 opt-in Testnet test skipped |
 | Backend | 122 passed |
 | Frontend unit | 38 passed |
@@ -164,13 +166,21 @@ a published operator agreement.
 
 ---
 
-## 10. Identity recovery and credential renewal (gap, blocked)
+## 10. Identity recovery and credential lifecycle (source done, deploy blocked)
 
-Not implemented and not attempted on the live deployment. A correct fix needs
-new contract methods and a redeploy, so it is outside the Deployment 2 bytecode.
-The same applies to credential renewal and issuer suspension. The design gap is
-recorded in `docs/identity-recovery.md` instead of being worked around with an
-operator-trust transfer.
+Implemented in source with tests:
+
+- `soulbound-token`: `begin_recovery`, `cancel_recovery`, `complete_recovery`,
+  `recovery`, `recovery_delay`, `set_recovery_delay`. A 7-day public delay; the
+  old owner can cancel; the token data moves unchanged.
+- `credential-registry`: `renew`, `suspend_issuer`, `resume_issuer`,
+  `is_suspended`. A suspended issuer's credentials verify as invalid and it
+  cannot issue or renew.
+- SDK: matching client methods.
+
+Still blocked: Deployment 2 has the old bytecode. A redeploy and owner approval
+are needed before the live site can use these methods. See
+`docs/identity-recovery.md` and `docs/credential-lifecycle.md`.
 
 ---
 
@@ -189,7 +199,7 @@ report exists.
 |---|---|---|---|
 | 1 | Live frontend on Deployment 2 | **PASS** | four D2 IDs on `/` and `/verify`; redeployed 2026-12-14 |
 | 2 | Public API | **PASS** | `/health` ok; `/v1/contracts` shows D2 |
-| 3 | Contracts source, tests, build | **PASS** | 91 tests; clippy/fmt; 5/5 wasm manifest; 4/4 evidence |
+| 3 | Contracts source, tests, build | **PASS** | 106 tests; clippy/fmt; 5/5 wasm manifest; 4/4 evidence |
 | 4 | Freighter connect and network guard | **PASS** | live run, wrong-network reject |
 | 5 | Freighter account switch (two accounts) | **PASS** | Account 1 and Account 2 |
 | 6 | Freighter approve window (120 s) | **PASS** | 10 s approval succeeded |
@@ -200,7 +210,7 @@ report exists.
 | 11 | 2-of-3 admin + timelock | **BLOCKED** | needs 3 signer keys and owner approval |
 | 12 | Independent oracle quorum | **BLOCKED** | needs three independent operators |
 | 13 | Dispute workflow in the UI | **PARTIAL** | contract and API verified; UI not run |
-| 14 | Identity recovery, renewal, suspension | **BLOCKED** | needs a new contract and a redeploy |
+| 14 | Identity recovery, renewal, suspension | **PARTIAL** | implemented and tested in source; deploy blocked |
 | 15 | Independent audit | **BLOCKED** | package prepared; not commissioned |
 | 16 | Documentation reconciliation | **PASS** | README, blockers, live file and this report updated |
 | 17 | Duplicate commit removed | **PASS** | 108 -> 107; tree unchanged |
@@ -217,7 +227,7 @@ report exists.
 3. Three signer keys and owner approval for the 2-of-3 migration and timelock.
 4. Three independent oracle operators with separate keys and provenance.
 5. An independent Soroban and backend auditor.
-6. New contract methods and a redeploy for recovery and credential renewal.
+6. Owner approval and a redeploy for the new recovery, renewal and suspension ABI.
 7. A browser run of the dispute workflow for B-10.
 
 ---

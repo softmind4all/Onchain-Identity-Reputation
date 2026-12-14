@@ -59,7 +59,7 @@ Latest result:
 |---|---|
 | `cargo fmt --all -- --check` | Pass |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Pass |
-| `cargo test --workspace` | **91 passed**, 0 failed (3 ignored gas benchmarks) |
+| `cargo test --workspace` | **106 passed**, 0 failed (3 ignored gas benchmarks) |
 | `cargo build --workspace --target wasm32v1-none --release` | 5 contracts built |
 
 Test breakdown:
@@ -270,7 +270,7 @@ libraries; CI installs them with `npx playwright install --with-deps chromium`.
 
 | Layer | Result |
 |---|---|
-| Contracts | 91 tests; fmt, clippy, reproducible 5-contract wasm manifest, `cargo audit` all pass |
+| Contracts | 106 tests; fmt, clippy, reproducible 5-contract wasm manifest, `cargo audit` all pass |
 | SDK | clean `npm ci`; build, lint, 33 tests pass (1 Testnet test skipped) |
 | Backend | clean `npm ci`; 80 tests pass (scoring v3, metrics, key rotation, alerting, shared idempotency) |
 | Frontend | clean `npm ci`; 31 tests pass; Playwright browser smoke test passes; Next 16 production build passes |
@@ -282,7 +282,7 @@ libraries; CI installs them with `npx playwright install --with-deps chromium`.
 
 | Layer | Result |
 |---|---|
-| Contracts | 91 tests; fmt, clippy, 5-contract wasm manifest check pass; 3 ignored gas benchmarks |
+| Contracts | 106 tests; fmt, clippy, 5-contract wasm manifest check pass; 3 ignored gas benchmarks |
 | SDK | build and ESLint pass; 33 tests pass, 1 Testnet test skipped |
 | Backend | 80 tests pass across 10 suites |
 | Frontend | 31 tests pass across 6 suites |

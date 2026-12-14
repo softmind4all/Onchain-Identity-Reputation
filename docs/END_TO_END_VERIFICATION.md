@@ -25,7 +25,7 @@ are partial. Gate 8 now passes with two tested reference applications.
 
 | Suite | Command | Result |
 |---|---|---|
-| Contracts | `cargo test` | 91 passed, 3 ignored |
+| Contracts | `cargo test` | 106 passed, 3 ignored |
 | SDK | `npm test` | 33 passed, 1 skipped |
 | Backend | `npm test` | 120 passed / 13 suites |
 | Frontend | `npx jest` | 38 passed / 7 suites |

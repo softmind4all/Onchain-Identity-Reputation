@@ -16,9 +16,13 @@
 //!
 //! ## Contributor Guide
 //! - `add_issuer` / `remove_issuer` → admin manages the issuer set
+//! - `suspend_issuer` / `resume_issuer` → admin pauses an issuer; its
+//!   credentials verify as invalid while suspended
 //! - `issue`        → whitelisted issuer creates a credential for a subject
+//! - `renew`        → the issuing issuer extends or clears the expiry
 //! - `revoke`       → issuer or admin revokes a credential
-//! - `verify`       → true if credential exists and is not expired
+//! - `verify`       → true if credential exists, is not expired, and its
+//!   issuer is not suspended
 //! - `get`          → fetch full credential data
 //! - `credential_count` → active credential count for a subject
 //! - `transfer_admin` → rotate admin (e.g. to a timelock controller)
@@ -44,6 +48,7 @@ const TTL_EXTEND_TO: u32 = 100_000;
 pub enum DataKey {
     Admin,
     Issuer(Address),
+    Suspended(Address),          // issuer → true while suspended
     Credential(Address, String), // (subject, credential_type)
     SubjectTypes(Address),       // credential types held by a subject
 }
@@ -126,6 +131,77 @@ impl CredentialRegistry {
             .publish((symbol_short!("rmissuer"),), (issuer,));
     }
 
+    /// Suspend a whitelisted issuer. Its existing credentials stop verifying
+    /// as valid, and it cannot issue or renew until resumed. Admin only.
+    pub fn suspend_issuer(env: Env, issuer: Address) {
+        let admin = read_admin(&env);
+        admin.require_auth();
+        if !is_whitelisted(&env, &issuer) {
+            panic!("issuer not whitelisted");
+        }
+        env.storage()
+            .instance()
+            .set(&DataKey::Suspended(issuer.clone()), &true);
+        bump_instance(&env);
+        env.events().publish((symbol_short!("susp"),), (issuer,));
+    }
+
+    /// Resume a suspended issuer. Admin only.
+    pub fn resume_issuer(env: Env, issuer: Address) {
+        let admin = read_admin(&env);
+        admin.require_auth();
+        env.storage()
+            .instance()
+            .remove(&DataKey::Suspended(issuer.clone()));
+        bump_instance(&env);
+        env.events().publish((symbol_short!("resume"),), (issuer,));
+    }
+
+    /// Returns true if `issuer` is currently suspended.
+    pub fn is_suspended(env: Env, issuer: Address) -> bool {
+        is_issuer_suspended(&env, &issuer)
+    }
+
+    /// Extend or clear the expiry of an existing credential. Only the issuer
+    /// that created the credential may renew it, and only while it is not
+    /// suspended. `new_expires_at == 0` means no expiry.
+    pub fn renew(
+        env: Env,
+        issuer: Address,
+        subject: Address,
+        credential_type: String,
+        new_expires_at: u64,
+    ) {
+        issuer.require_auth();
+        if !is_whitelisted(&env, &issuer) {
+            panic!("issuer not whitelisted");
+        }
+        if is_issuer_suspended(&env, &issuer) {
+            panic!("issuer suspended");
+        }
+
+        let key = DataKey::Credential(subject.clone(), credential_type.clone());
+        let mut cred: Credential = match env.storage().persistent().get(&key) {
+            Some(cred) => cred,
+            None => panic!("credential not found"),
+        };
+        if cred.issuer != issuer {
+            panic!("only the issuing issuer can renew");
+        }
+        let now = env.ledger().timestamp();
+        if new_expires_at != 0 && new_expires_at <= now {
+            panic!("expiry must be in the future");
+        }
+
+        cred.expires_at = new_expires_at;
+        env.storage().persistent().set(&key, &cred);
+        bump_persistent(&env, &key);
+        env.events().publish(
+            (symbol_short!("renew"),),
+            (subject, credential_type, issuer, new_expires_at),
+        );
+    }
+
     /// Returns true if `issuer` is whitelisted.
     pub fn is_issuer(env: Env, issuer: Address) -> bool {
         let trusted = env
@@ -157,6 +233,9 @@ impl CredentialRegistry {
             .unwrap_or(false);
         if !is_trusted {
             panic!("issuer not whitelisted");
+        }
+        if is_issuer_suspended(&env, &issuer) {
+            panic!("issuer suspended");
         }
         if issuer == subject {
             panic!("self-issued credentials are not allowed");
@@ -226,6 +305,9 @@ impl CredentialRegistry {
         match env.storage().persistent().get::<DataKey, Credential>(&key) {
             Some(cred) => {
                 bump_persistent(&env, &key);
+                if is_issuer_suspended(&env, &cred.issuer) {
+                    return false;
+                }
                 cred.expires_at == 0 || cred.expires_at > env.ledger().timestamp()
             }
             None => false,
@@ -270,7 +352,8 @@ impl CredentialRegistry {
             let credential_type = types.get(i).unwrap();
             let key = DataKey::Credential(subject.clone(), credential_type);
             if let Some(cred) = env.storage().persistent().get::<DataKey, Credential>(&key) {
-                if cred.expires_at == 0 || cred.expires_at > now {
+                let live = cred.expires_at == 0 || cred.expires_at > now;
+                if live && !is_issuer_suspended(&env, &cred.issuer) {
                     active += 1;
                 }
             }
@@ -291,6 +374,20 @@ fn read_admin(env: &Env) -> Address {
 /// `expires_at == 0` means the credential never expires.
 fn is_expired(cred: &Credential, now: u64) -> bool {
     cred.expires_at != 0 && cred.expires_at <= now
+}
+
+fn is_whitelisted(env: &Env, issuer: &Address) -> bool {
+    env.storage()
+        .instance()
+        .get(&DataKey::Issuer(issuer.clone()))
+        .unwrap_or(false)
+}
+
+fn is_issuer_suspended(env: &Env, issuer: &Address) -> bool {
+    env.storage()
+        .instance()
+        .get(&DataKey::Suspended(issuer.clone()))
+        .unwrap_or(false)
 }
 
 fn add_subject_type(env: &Env, subject: &Address, credential_type: &String) {
@@ -557,5 +654,103 @@ mod tests {
         assert!(issue_cpu < 50_000_000);
         assert!(verify_cpu < 50_000_000);
         assert!(revoke_cpu < 50_000_000);
+    }
+
+    #[test]
+    fn renew_extends_an_expired_credential() {
+        let (env, _admin, issuer, client) = setup();
+        env.ledger().set_timestamp(1_000);
+        let subject = Address::generate(&env);
+        let ctype = String::from_str(&env, "KYC");
+        client.issue(&issuer, &subject, &ctype, &hash(&env), &2_000u64);
+
+        env.ledger().set_timestamp(3_000);
+        assert!(!client.verify(&subject, &ctype));
+        client.renew(&issuer, &subject, &ctype, &10_000u64);
+        assert!(client.verify(&subject, &ctype));
+        assert_eq!(client.get(&subject, &ctype).expires_at, 10_000);
+    }
+
+    #[test]
+    fn renew_to_zero_means_no_expiry() {
+        let (env, _admin, issuer, client) = setup();
+        env.ledger().set_timestamp(1_000);
+        let subject = Address::generate(&env);
+        let ctype = String::from_str(&env, "KYC");
+        client.issue(&issuer, &subject, &ctype, &hash(&env), &2_000u64);
+        client.renew(&issuer, &subject, &ctype, &0u64);
+        env.ledger().set_timestamp(99_999);
+        assert!(client.verify(&subject, &ctype));
+    }
+
+    #[test]
+    #[should_panic(expected = "only the issuing issuer can renew")]
+    fn another_issuer_cannot_renew() {
+        let (env, _admin, issuer, client) = setup();
+        let other = Address::generate(&env);
+        client.add_issuer(&other);
+        let subject = Address::generate(&env);
+        let ctype = String::from_str(&env, "KYC");
+        client.issue(&issuer, &subject, &ctype, &hash(&env), &0u64);
+        client.renew(&other, &subject, &ctype, &5_000u64);
+    }
+
+    #[test]
+    #[should_panic(expected = "expiry must be in the future")]
+    fn renew_rejects_a_past_expiry() {
+        let (env, _admin, issuer, client) = setup();
+        env.ledger().set_timestamp(5_000);
+        let subject = Address::generate(&env);
+        let ctype = String::from_str(&env, "KYC");
+        client.issue(&issuer, &subject, &ctype, &hash(&env), &0u64);
+        client.renew(&issuer, &subject, &ctype, &4_000u64);
+    }
+
+    #[test]
+    fn suspension_invalidates_existing_credentials() {
+        let (env, _admin, issuer, client) = setup();
+        let subject = Address::generate(&env);
+        let ctype = String::from_str(&env, "KYC");
+        client.issue(&issuer, &subject, &ctype, &hash(&env), &0u64);
+        assert!(client.verify(&subject, &ctype));
+        assert_eq!(client.credential_count(&subject), 1);
+
+        client.suspend_issuer(&issuer);
+        assert!(client.is_suspended(&issuer));
+        assert!(!client.verify(&subject, &ctype));
+        assert_eq!(client.credential_count(&subject), 0);
+
+        client.resume_issuer(&issuer);
+        assert!(!client.is_suspended(&issuer));
+        assert!(client.verify(&subject, &ctype));
+        assert_eq!(client.credential_count(&subject), 1);
+    }
+
+    #[test]
+    #[should_panic(expected = "issuer suspended")]
+    fn suspended_issuer_cannot_issue() {
+        let (env, _admin, issuer, client) = setup();
+        let subject = Address::generate(&env);
+        let ctype = String::from_str(&env, "KYC");
+        client.suspend_issuer(&issuer);
+        client.issue(&issuer, &subject, &ctype, &hash(&env), &0u64);
+    }
+
+    #[test]
+    #[should_panic(expected = "issuer suspended")]
+    fn suspended_issuer_cannot_renew() {
+        let (env, _admin, issuer, client) = setup();
+        let subject = Address::generate(&env);
+        let ctype = String::from_str(&env, "KYC");
+        client.issue(&issuer, &subject, &ctype, &hash(&env), &0u64);
+        client.suspend_issuer(&issuer);
+        client.renew(&issuer, &subject, &ctype, &5_000u64);
+    }
+
+    #[test]
+    #[should_panic(expected = "issuer not whitelisted")]
+    fn cannot_suspend_an_unknown_issuer() {
+        let (env, _admin, _issuer, client) = setup();
+        client.suspend_issuer(&Address::generate(&env));
     }
 }

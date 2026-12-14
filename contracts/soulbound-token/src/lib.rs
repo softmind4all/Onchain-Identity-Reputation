@@ -16,6 +16,8 @@
 //! - `has`    → non-panicking existence check used by the aggregator
 //! - `locked` → always returns true (ERC-5192 compatibility signal)
 //! - `transfer_admin` → rotate admin (e.g. to a timelock controller)
+//! - `begin_recovery` / `cancel_recovery` / `complete_recovery` → move an
+//!   identity to a new address after a public delay
 
 #![no_std]
 
@@ -32,12 +34,19 @@ use soroban_sdk::{contract, contractimpl, contracttype, symbol_short, Address, E
 const TTL_THRESHOLD: u32 = 100;
 const TTL_EXTEND_TO: u32 = 100_000;
 
+/// Default recovery delay. A short delay would let a compromised admin move a
+/// token before the owner can react; one week gives the owner time to cancel.
+const DEFAULT_RECOVERY_DELAY: u64 = 7 * 24 * 60 * 60;
+const MIN_RECOVERY_DELAY: u64 = 60 * 60;
+
 // ── Storage keys ────────────────────────────────────────────────────────────
 
 #[contracttype]
 pub enum DataKey {
     Admin,
-    Token(Address), // address → TokenData
+    Token(Address),    // address → TokenData
+    Recovery(Address), // old owner → RecoveryRequest
+    RecoveryDelay,     // seconds between begin and complete
 }
 
 // ── Data types ───────────────────────────────────────────────────────────────
@@ -49,6 +58,17 @@ pub struct TokenData {
     pub uri: String,
     /// Unix timestamp of issuance
     pub issued_at: u64,
+}
+
+#[contracttype]
+#[derive(Clone)]
+pub struct RecoveryRequest {
+    /// Address that will receive the token
+    pub new_owner: Address,
+    /// Unix timestamp when the request was made
+    pub requested_at: u64,
+    /// Unix timestamp after which `complete_recovery` may run
+    pub executable_at: u64,
 }
 
 // ── Contract ─────────────────────────────────────────────────────────────────
@@ -68,6 +88,9 @@ impl SoulboundToken {
             panic!("already initialized");
         }
         env.storage().instance().set(&DataKey::Admin, &admin);
+        env.storage()
+            .instance()
+            .set(&DataKey::RecoveryDelay, &DEFAULT_RECOVERY_DELAY);
         bump_instance(&env);
     }
 
@@ -157,6 +180,139 @@ impl SoulboundToken {
     pub fn transfer(_env: Env, _from: Address, _to: Address) {
         panic!("soulbound token is non-transferable");
     }
+
+    /// Set the delay between `begin_recovery` and `complete_recovery`. Admin
+    /// only, and never shorter than one hour.
+    pub fn set_recovery_delay(env: Env, seconds: u64) {
+        let admin = read_admin(&env);
+        admin.require_auth();
+        if seconds < MIN_RECOVERY_DELAY {
+            panic!("recovery delay too short");
+        }
+        env.storage()
+            .instance()
+            .set(&DataKey::RecoveryDelay, &seconds);
+        bump_instance(&env);
+        env.events()
+            .publish((symbol_short!("recdelay"),), (seconds,));
+    }
+
+    /// Current recovery delay in seconds.
+    pub fn recovery_delay(env: Env) -> u64 {
+        read_recovery_delay(&env)
+    }
+
+    /// Start moving `old_owner`'s token to `new_owner`.
+    ///
+    /// The admin starts it, and the new owner must authorize, which proves
+    /// control of the destination. The request becomes public and executable
+    /// only after the recovery delay. The old owner can cancel it during that
+    /// window if they still hold their key.
+    pub fn begin_recovery(env: Env, old_owner: Address, new_owner: Address) {
+        let admin = read_admin(&env);
+        admin.require_auth();
+        new_owner.require_auth();
+
+        let old_key = DataKey::Token(old_owner.clone());
+        if !env.storage().persistent().has(&old_key) {
+            panic!("token not found");
+        }
+        if env
+            .storage()
+            .persistent()
+            .has(&DataKey::Token(new_owner.clone()))
+        {
+            panic!("new owner already has a token");
+        }
+        if env
+            .storage()
+            .persistent()
+            .has(&DataKey::Recovery(old_owner.clone()))
+        {
+            panic!("recovery already requested");
+        }
+
+        let now = env.ledger().timestamp();
+        let request = RecoveryRequest {
+            new_owner: new_owner.clone(),
+            requested_at: now,
+            executable_at: now + read_recovery_delay(&env),
+        };
+        let key = DataKey::Recovery(old_owner.clone());
+        env.storage().persistent().set(&key, &request);
+        bump_persistent(&env, &key);
+        env.events()
+            .publish((symbol_short!("recovery"),), (old_owner, new_owner));
+    }
+
+    /// Cancel a pending recovery. The old owner or the admin may cancel.
+    pub fn cancel_recovery(env: Env, caller: Address, old_owner: Address) {
+        caller.require_auth();
+        if caller != read_admin(&env) && caller != old_owner {
+            panic!("unauthorized");
+        }
+        let key = DataKey::Recovery(old_owner.clone());
+        if !env.storage().persistent().has(&key) {
+            panic!("no recovery requested");
+        }
+        env.storage().persistent().remove(&key);
+        bump_instance(&env);
+        env.events()
+            .publish((symbol_short!("reccancel"),), (old_owner,));
+    }
+
+    /// Complete a recovery after the delay has elapsed. Admin only.
+    ///
+    /// The token data keeps its original URI and issue time, so the identity
+    /// history moves with the token instead of starting again.
+    pub fn complete_recovery(env: Env, old_owner: Address) {
+        let admin = read_admin(&env);
+        admin.require_auth();
+
+        let request: RecoveryRequest = match env
+            .storage()
+            .persistent()
+            .get(&DataKey::Recovery(old_owner.clone()))
+        {
+            Some(request) => request,
+            None => panic!("no recovery requested"),
+        };
+        if env.ledger().timestamp() < request.executable_at {
+            panic!("recovery delay not elapsed");
+        }
+
+        let old_key = DataKey::Token(old_owner.clone());
+        let data: TokenData = match env.storage().persistent().get(&old_key) {
+            Some(data) => data,
+            None => panic!("token not found"),
+        };
+        let new_key = DataKey::Token(request.new_owner.clone());
+        if env.storage().persistent().has(&new_key) {
+            panic!("new owner already has a token");
+        }
+
+        env.storage().persistent().remove(&old_key);
+        env.storage().persistent().set(&new_key, &data);
+        bump_persistent(&env, &new_key);
+        env.storage()
+            .persistent()
+            .remove(&DataKey::Recovery(old_owner.clone()));
+        bump_instance(&env);
+        env.events()
+            .publish((symbol_short!("recdone"),), (old_owner, request.new_owner));
+    }
+
+    /// Pending recovery request for `old_owner`, if any.
+    pub fn recovery(env: Env, old_owner: Address) -> Option<RecoveryRequest> {
+        let key = DataKey::Recovery(old_owner);
+        match env.storage().persistent().get(&key) {
+            Some(request) => {
+                bump_persistent(&env, &key);
+                Some(request)
+            }
+            None => None,
+        }
+    }
 }
 
 // ── Internal helpers ─────────────────────────────────────────────────────────
@@ -166,6 +322,13 @@ fn read_admin(env: &Env) -> Address {
         Some(admin) => admin,
         None => panic!("not initialized"),
     }
+}
+
+fn read_recovery_delay(env: &Env) -> u64 {
+    env.storage()
+        .instance()
+        .get(&DataKey::RecoveryDelay)
+        .unwrap_or(DEFAULT_RECOVERY_DELAY)
 }
 
 fn bump_instance(env: &Env) {
@@ -185,7 +348,7 @@ fn bump_persistent(env: &Env, key: &DataKey) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use soroban_sdk::testutils::Address as _;
+    use soroban_sdk::testutils::{Address as _, Ledger};
     use soroban_sdk::Env;
 
     fn setup() -> (Env, Address, SoulboundTokenClient<'static>) {
@@ -296,5 +459,89 @@ mod tests {
     fn locked_is_always_true() {
         let (_env, _admin, client) = setup();
         assert!(client.locked());
+    }
+
+    #[test]
+    fn recovery_moves_the_token_after_the_delay() {
+        let (env, _admin, client) = setup();
+        let old = Address::generate(&env);
+        let new = Address::generate(&env);
+        client.mint(&old, &String::from_str(&env, "ipfs://Qm"));
+        client.begin_recovery(&old, &new);
+        let request = client.recovery(&old).unwrap();
+        assert_eq!(request.new_owner, new);
+        assert_eq!(
+            request.executable_at,
+            request.requested_at + client.recovery_delay()
+        );
+
+        env.ledger().set_timestamp(request.executable_at);
+        client.complete_recovery(&old);
+        assert!(!client.has(&old));
+        assert!(client.has(&new));
+        assert_eq!(client.get(&new).uri, String::from_str(&env, "ipfs://Qm"));
+        assert!(client.recovery(&old).is_none());
+    }
+
+    #[test]
+    #[should_panic(expected = "delay not elapsed")]
+    fn complete_before_the_delay_fails() {
+        let (env, _admin, client) = setup();
+        let old = Address::generate(&env);
+        let new = Address::generate(&env);
+        client.mint(&old, &String::from_str(&env, "ipfs://Qm"));
+        client.begin_recovery(&old, &new);
+        client.complete_recovery(&old);
+    }
+
+    #[test]
+    fn old_owner_can_cancel_recovery() {
+        let (env, _admin, client) = setup();
+        let old = Address::generate(&env);
+        let new = Address::generate(&env);
+        client.mint(&old, &String::from_str(&env, "ipfs://Qm"));
+        client.begin_recovery(&old, &new);
+        client.cancel_recovery(&old, &old);
+        assert!(client.recovery(&old).is_none());
+        assert!(client.has(&old));
+    }
+
+    #[test]
+    #[should_panic(expected = "recovery already requested")]
+    fn double_begin_fails() {
+        let (env, _admin, client) = setup();
+        let old = Address::generate(&env);
+        let new = Address::generate(&env);
+        client.mint(&old, &String::from_str(&env, "ipfs://Qm"));
+        client.begin_recovery(&old, &new);
+        client.begin_recovery(&old, &new);
+    }
+
+    #[test]
+    #[should_panic(expected = "new owner already has a token")]
+    fn recovery_to_existing_holder_fails() {
+        let (env, _admin, client) = setup();
+        let old = Address::generate(&env);
+        let new = Address::generate(&env);
+        client.mint(&old, &String::from_str(&env, "ipfs://Qm"));
+        client.mint(&new, &String::from_str(&env, "ipfs://Qm2"));
+        client.begin_recovery(&old, &new);
+    }
+
+    #[test]
+    #[should_panic(expected = "recovery delay too short")]
+    fn short_recovery_delay_is_rejected() {
+        let (_env, _admin, client) = setup();
+        client.set_recovery_delay(&60u64);
+    }
+
+    #[test]
+    fn unauthorized_begin_recovery_is_rejected() {
+        let (env, _admin, client) = setup();
+        let old = Address::generate(&env);
+        let new = Address::generate(&env);
+        client.mint(&old, &String::from_str(&env, "ipfs://Qm"));
+        env.mock_auths(&[]);
+        assert!(client.try_begin_recovery(&old, &new).is_err());
     }
 }

@@ -3,6 +3,7 @@ import type {
   Dispute,
   IdentityProfile,
   OracleProvenance,
+  RecoveryRequest,
   Signals,
   TokenData,
 } from "./types";
@@ -38,6 +39,15 @@ function asRecord(raw: unknown): Record<string, unknown> {
   return raw !== null && typeof raw === "object"
     ? (raw as Record<string, unknown>)
     : {};
+}
+
+export function toRecoveryRequest(input: unknown): RecoveryRequest {
+  const r = asRecord(input);
+  return {
+    newOwner: String(r?.new_owner ?? r?.newOwner ?? ""),
+    requestedAt: toBigInt(r?.requested_at ?? r?.requestedAt),
+    executableAt: toBigInt(r?.executable_at ?? r?.executableAt),
+  };
 }
 
 export function toTokenData(input: unknown): TokenData {

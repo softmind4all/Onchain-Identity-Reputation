@@ -24,7 +24,7 @@ Stellar application can read through a single aggregator query. It is a
 
 | Layer | State |
 |---|---|
-| Soroban contracts | Implemented, 91 tests passing, clippy/fmt clean, reproducible WASM manifest (timelock included) |
+| Soroban contracts | Implemented, 106 tests passing, clippy/fmt clean, reproducible WASM manifest (timelock included). Recovery, credential renewal and issuer suspension are in source but **not deployed**. |
 | TypeScript SDK | Implemented: simulation, signing, submission, confirmation, typed parsing, salted credential commitments; browser entry point without keypair code; ESLint clean, 37 unit tests (1 opt-in Testnet test skipped) |
 | Oracle backend | Implemented: paginated Horizon pipeline, cost-weighted 5-signal scoring, API-key-gated writes (constant-time compare, rotation window), shared-store rate limiting, idempotent submissions, JSON audit log, Prometheus metrics, alerting hooks; 122 tests |
 | Next.js frontend | Next.js 16.5.0 / React 19, production build passes; nonce CSP + network guard; salted-commitment generation; 38 unit tests + Playwright browser smoke test |
@@ -61,6 +61,8 @@ Stellar application can read through a single aggregator query. It is a
 | [`docs/benchmarks.md`](docs/benchmarks.md) | Reproducible WASM hashes and gas/HTTP baselines |
 | [`SECURITY.md`](SECURITY.md) | Supported versions, private vulnerability reporting, scope |
 | [`docs/security-audit-package.md`](docs/security-audit-package.md) | Audit scope, baseline, reproduction commands and known limits |
+| [`docs/identity-recovery.md`](docs/identity-recovery.md) | Recovery model in source and the deploy checklist |
+| [`docs/credential-lifecycle.md`](docs/credential-lifecycle.md) | Renewal and issuer suspension in source |
 | [`PRODUCTION_READINESS.md`](PRODUCTION_READINESS.md) | Go/no-go assessment and blocking items |
 | [`docs/audit.md`](docs/audit.md) | Original engineering audit |
 | [`docs/architecture.md`](docs/architecture.md) | Architecture and data flow |

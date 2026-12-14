@@ -1,5 +1,11 @@
 // Mirrors the Soroban contract types for use in TypeScript clients.
 
+export interface RecoveryRequest {
+  newOwner: string;
+  requestedAt: bigint;
+  executableAt: bigint;
+}
+
 export interface TokenData {
   uri: string;
   issuedAt: bigint;

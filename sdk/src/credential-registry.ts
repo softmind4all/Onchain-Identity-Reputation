@@ -46,6 +46,47 @@ export class CredentialRegistryClient extends SorobanContractClient {
     return this.simulate<boolean>("is_issuer", [this.addressArg(issuer)]);
   }
 
+  /** Suspend a whitelisted issuer. Admin only. */
+  async suspendIssuer(
+    signer: SignerLike,
+    issuer: string
+  ): Promise<TransactionResult> {
+    return this.submit("suspend_issuer", [this.addressArg(issuer)], signer);
+  }
+
+  /** Resume a suspended issuer. Admin only. */
+  async resumeIssuer(
+    signer: SignerLike,
+    issuer: string
+  ): Promise<TransactionResult> {
+    return this.submit("resume_issuer", [this.addressArg(issuer)], signer);
+  }
+
+  /** Returns true if the issuer is suspended. */
+  async isSuspended(issuer: string): Promise<boolean> {
+    return this.simulate<boolean>("is_suspended", [this.addressArg(issuer)]);
+  }
+
+  /** Extend or clear the expiry. Only the issuing issuer may renew. */
+  async renew(
+    signer: SignerLike,
+    issuer: string,
+    subject: string,
+    credentialType: string,
+    newExpiresAt: bigint | number
+  ): Promise<TransactionResult> {
+    return this.submit(
+      "renew",
+      [
+        this.addressArg(issuer),
+        this.addressArg(subject),
+        this.stringArg(credentialType),
+        this.u64Arg(newExpiresAt),
+      ],
+      signer
+    );
+  }
+
   /** Returns true if the credential exists and has not expired. */
   async verify(subject: string, credentialType: string): Promise<boolean> {
     return this.simulate<boolean>("verify", [
