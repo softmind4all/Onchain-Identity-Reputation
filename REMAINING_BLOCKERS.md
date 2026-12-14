@@ -290,13 +290,15 @@ UI.
 ## B-11 — Deploy the new identity and credential ABI
 
 **Status:** closed for a fresh deployment on 2026-12-14 (Deployment 3).
-Deployment 2 is still on old bytecode; its services have not been repointed.
+Deployment 2 is still on old bytecode; it is no longer used by the hosted
+services, which name Deployment 3 since 2026-12-14.
 
 Deployment 3 was created from current source with a 2-of-3 admin and the
 timelock as the admin of all four protocol contracts. IDs, hashes and
 transactions are in `TESTNET_DEPLOYMENT_EVIDENCE.md`. `is_suspended` and
-`recovery` work on Deployment 3. The Vercel and Render environments still name
-Deployment 2 until the owner changes them.
+`recovery` work on Deployment 3. The Vercel and Render environments were
+changed to the Deployment 3 IDs on 2026-12-14 and both services were
+redeployed; see `docs/evidence/production-env-switch-2026-12-14.txt`.
 
 **Drift confirmed on 2026-12-14:** read-only simulation against Deployment 2
 returns `HostError: Error(WasmVm, MissingValue)` for

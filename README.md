@@ -30,8 +30,8 @@ Stellar application can read through a single aggregator query. It is a
 | Next.js frontend | Next.js 16.5.0 / React 19, production build passes; nonce CSP + network guard; salted-commitment generation; 38 unit tests + Playwright browser smoke test |
 | Developer examples | Three standalone SDK-only examples: identity verifier, lending/credit policy and DAO/governance policy; 10 + 14 + 15 tests |
 | Testnet | Deployment 3 is live from current source, with a 2-of-3 admin and the timelock holding every contract admin. See [`TESTNET_DEPLOYMENT_EVIDENCE.md`](TESTNET_DEPLOYMENT_EVIDENCE.md) |
-| Public frontend | Live at <https://onchain-identity-app.vercel.app> (Vercel, Testnet): wallet dashboard at `/`, public verification at `/verify`, public profile at `/profile/<address>`. It still serves Deployment 2 until the Vercel environment variables are changed to the Deployment 3 IDs. The earlier Freighter run is in [`LIVE_TESTNET_VERIFICATION.md`](LIVE_TESTNET_VERIFICATION.md) |
-| Public API | Live at <https://onchain-identity-oracle.onrender.com> (Render, Testnet, read-only): `/health`, `/metrics` and the `/v1` reads. It still serves Deployment 2 until the Render environment variables are changed. |
+| Public frontend | Live at <https://onchain-identity-app.vercel.app> (Vercel, Testnet): wallet dashboard at `/`, public verification at `/verify`, public profile at `/profile/<address>`. It serves Deployment 3 since 2026-12-14; the served HTML contains the four Deployment 3 contract IDs. The earlier Freighter run is in [`LIVE_TESTNET_VERIFICATION.md`](LIVE_TESTNET_VERIFICATION.md) |
+| Public API | Live at <https://onchain-identity-oracle.onrender.com> (Render, Testnet, read-only): `/health`, `/metrics` and the `/v1` reads. It serves Deployment 3 since 2026-12-14; `/v1/contracts` returns the four Deployment 3 IDs. |
 | Dependencies | Runtime tree (`npm audit --omit=dev`): **0 vulnerabilities**. Dev-only: moderate `glob` via Jest 29, no non-breaking fix; `--audit-level=high` gate passes. Two documented host-only Rust advisories. |
 | Open-source acceptance | **Conditionally Ready** for review/contribution — [`OPEN_SOURCE_ACCEPTANCE_REPORT.md`](OPEN_SOURCE_ACCEPTANCE_REPORT.md) |
 | Independent audit | **Not performed** |
@@ -125,9 +125,9 @@ The score is the median of two project-run oracle submissions: tx volume 40,
 credentials 30, governance 20, account age 50, DeFi 10. Earlier deployments and
 their values are kept in the deployment evidence file as history.
 
-The live Vercel site and Render API still point at Deployment 2 until their
-environment variables are updated. Repository configuration already names
-Deployment 3.
+The live Vercel site and Render API serve Deployment 3 since 2026-12-14. The
+environment switch and the read-back are in
+[`docs/evidence/production-env-switch-2026-12-14.txt`](docs/evidence/production-env-switch-2026-12-14.txt).
 
 Scores are oracle-fed and are not recomputed automatically on credential
 revocation. The oracle must submit updated signals.

@@ -1,0 +1,119 @@
+Production environment switch to Deployment 3 — 2026-12-14
+===========================================================
+
+Scope: set the four Deployment 3 contract IDs in the live Vercel project and
+the live Render service, redeploy both, and read the result back.
+
+Tokens were given by the owner for this run. They were used from a local,
+gitignored file and deleted when the run finished. No token or secret value is
+recorded here.
+
+Services
+--------
+Vercel project: onchain-identity-app  (prj_ydJUpt9Yd3OKrYKpDyaPy49Rnotx, team w3-c7-g-five)
+Vercel domain:  https://onchain-identity-app.vercel.app
+Render service: onchain-identity-oracle (srv-dcfgev0m7kps73e9t77g, branch main)
+Render URL:     https://onchain-identity-oracle.onrender.com
+
+Render: variables before the change (values read from the API)
+--------------------------------------------------------------
+REDIS_URL                = <internal connection string, kept unchanged>
+NODE_ENV                 = production
+RATE_LIMIT_STORE         = redis
+IDEMPOTENCY_STORE        = redis
+SOROBAN_RPC_URL          = https://soroban-testnet.stellar.org
+HORIZON_URL              = https://horizon-testnet.stellar.org
+NETWORK_PASSPHRASE       = Test SDF Network ; September 2015
+SOULBOUND_CONTRACT       = CC2BB7Y2YDPR7JWM3XRNU53VV6RAW77WW47Y3YGSHIBWLYO5M2YV2YP5   (Deployment 2)
+CREDENTIAL_CONTRACT      = CAWAODWSDSIIT33RX3GL3EFY6O4LFXSKESWN5GZKI3KT6EXN2A5LX3TH   (Deployment 2)
+REPUTATION_CONTRACT      = CC6WC4KQY5OQSPZPH2XDLA4Q5BOVGKY2W2RFVPNKZVWFX3FEFTPQMPRU   (Deployment 2)
+AGGREGATOR_CONTRACT      = CBZCIOGSJ4NPHZJ37TKB6EROJAEFQ6YP362BRHVPS2UI4EW64M257YME   (Deployment 2)
+STELLAR_SOURCE_ACCOUNT   = GBWBTIESY4AWQMQOCZDN2SRQ3NSW3NXUPRWEFXSBGRU4DUPSDGAMI3HQ   (Deployment 2)
+CORS_ALLOWED_ORIGINS     = https://onchain-identity-app.vercel.app
+TRUST_PROXY              = 1
+
+ADMIN_SECRET was not set before and was not set now. ORACLE_SECRET was not set
+before and was not set now, so the write paths stay off.
+
+Render: variables after the change (read back from the API)
+-----------------------------------------------------------
+SOULBOUND_CONTRACT     = CAFPJ3L23BCNMZNA34K6YJDT5Y7DND5K3ZSMXTHRIS4LO77OLOXS7H2T   OK
+CREDENTIAL_CONTRACT    = CCKLYDJPO6Q5B4SNPDPIF7ON3ZDUUBAEF3STQ6RE5IZMDFZMKEUM2OAG   OK
+REPUTATION_CONTRACT    = CDPEJ4PEGXZVPTCPTBLKDYWLOGKQFA4VJFG5NGXQML6WYUMS7XGGGDWW   OK
+AGGREGATOR_CONTRACT    = CBYLHODKGQ7GZMHGGSVKXVRG2C5V7P6L4QXMGZOF2UIY22KUGWJVMCJB   OK
+STELLAR_SOURCE_ACCOUNT = GAPZJAWRLG7W6KBWI2QFZHXY4XUHG3SYNNI7FW3T3LKF6YDAJMGIIF34   OK
+CORS_ALLOWED_ORIGINS   = https://onchain-identity-app.vercel.app (unchanged)
+ADMIN_SECRET present: False   ORACLE_SECRET present: False
+14 variables written in one update; all other keys kept their previous values.
+
+Render deploy
+-------------
+POST /v1/services/srv-dcfgev0m7kps73e9t77g/deploys {"clearCache":"do_not_clear"}
+  deploy dep-dcg01m56e07s73e8l7j0
+  commit aa83d79d713931fefaa3bb69fae1e171125d4d56   (branch main)
+  status: build_in_progress -> live
+
+Vercel: variables after the change (read back with decrypt=true)
+----------------------------------------------------------------
+NEXT_PUBLIC_SOULBOUND_CONTRACT  = CAFPJ3L23BCNMZNA34K6YJDT5Y7DND5K3ZSMXTHRIS4LO77OLOXS7H2T
+NEXT_PUBLIC_CREDENTIAL_CONTRACT = CCKLYDJPO6Q5B4SNPDPIF7ON3ZDUUBAEF3STQ6RE5IZMDFZMKEUM2OAG
+NEXT_PUBLIC_REPUTATION_CONTRACT = CDPEJ4PEGXZVPTCPTBLKDYWLOGKQFA4VJFG5NGXQML6WYUMS7XGGGDWW
+NEXT_PUBLIC_AGGREGATOR_CONTRACT = CBYLHODKGQ7GZMHGGSVKXVRG2C5V7P6L4QXMGZOF2UIY22KUGWJVMCJB
+NEXT_PUBLIC_API_URL             = https://onchain-identity-oracle.onrender.com (unchanged)
+NEXT_PUBLIC_STELLAR_NETWORK     = unchanged
+NEXT_PUBLIC_RPC_URL             = unchanged
+NEXT_PUBLIC_ALLOW_MAINNET       = unchanged
+
+The four values were updated in place, so each key keeps one production entry.
+
+Vercel deploy
+-------------
+POST /v13/deployments {name, deploymentId: dpl_9Fn9ri5d8msfUhzydC61acmYVZSW, target: production}
+  deployment dpl_C9Rmk7MUnZFLW9hkmjsFGU2iDbN5
+  state: INITIALIZING -> BUILDING -> READY, target production
+  alias: onchain-identity-app.vercel.app, onchain-identity-app-w3-c7-g-five.vercel.app
+  source: 85431d2, branch acceptance/2026-12-13-run
+The frontend source is the same as the running build (no app changes since
+85431d2), so a rebuild with the new variables is the correct change.
+
+Read-back against the live services
+-----------------------------------
+$ curl https://onchain-identity-oracle.onrender.com/health
+{"status":"ok","horizonUrl":"https://horizon-testnet.stellar.org","oracleSubmission":false,
+ "issuerManagement":false,"rateLimitStore":"redis","idempotencyStore":"redis"}
+
+$ curl https://onchain-identity-oracle.onrender.com/v1/contracts
+contracts: soulboundToken      CAFPJ3L23BCNMZNA34K6YJDT5Y7DND5K3ZSMXTHRIS4LO77OLOXS7H2T
+           credentialRegistry  CCKLYDJPO6Q5B4SNPDPIF7ON3ZDUUBAEF3STQ6RE5IZMDFZMKEUM2OAG
+           reputationScore     CDPEJ4PEGXZVPTCPTBLKDYWLOGKQFA4VJFG5NGXQML6WYUMS7XGGGDWW
+           identityAggregator  CBYLHODKGQ7GZMHGGSVKXVRG2C5V7P6L4QXMGZOF2UIY22KUGWJVMCJB
+scoreVersion 3, weights txVolume 250, credentialCount 300, governanceVotes 150,
+accountAgeDays 150, defiInteractions 150
+
+$ curl -H 'Origin: https://onchain-identity-app.vercel.app' .../v1/contracts
+HTTP/2 200
+access-control-allow-origin: https://onchain-identity-app.vercel.app
+
+$ curl https://onchain-identity-app.vercel.app/
+HTTP 200
+The served HTML contains all four Deployment 3 contract IDs.
+The old soulbound ID CC2BB7Y2… appears 0 times.
+
+$ curl .../v1/reputation/GBGHGO7PK5LSJY3KTJSK6TSGQH5CIJAE7TZGI4IUALY2H5KT2TZGVBBD
+{"address":"GBGHGO7P…V BBD","score":310,"disputed":false,"disputeStatus":"clear",
+ "signals":{"txVolume":40,"credentialCount":30,"governanceVotes":20,"accountAgeDays":50,
+ "defiInteractions":10,"oracleCount":2},"oracleCount":2,"minOracles":2,
+ "scoreVersion":3, ...}
+
+$ curl https://onchain-identity-app.vercel.app/profile/GBGHGO7P…V BBD
+HTTP 200
+
+Not checked
+-----------
+- The profile page renders its numbers in the browser, not in the served HTML.
+  No browser is installed here, so the score display on that page was not seen.
+- No wallet write was made. Freighter is a browser extension and was not run.
+- The timelock admin path was not exercised. It needs a scheduled operation
+  and a 24-hour wait.
+- ORACLE_SECRET and ADMIN_SECRET stay unset, so /health reports
+  oracleSubmission false and issuerManagement false on purpose.

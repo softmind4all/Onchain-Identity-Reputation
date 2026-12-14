@@ -28,9 +28,13 @@ the current source, because the old admin secret is not available.
 Full IDs, hashes and transaction hashes are in
 [`TESTNET_DEPLOYMENT_EVIDENCE.md`](TESTNET_DEPLOYMENT_EVIDENCE.md).
 
-**The public Vercel site and Render API still serve Deployment 2.** They change
-only after the owner updates their environment variables and redeploys. The
-three signer keys were generated in this workspace, so custody is not yet
+**The public Vercel site and Render API serve Deployment 3 since 2026-12-14.**
+The owner supplied Vercel and Render tokens; the four contract IDs and
+`STELLAR_SOURCE_ACCOUNT` were changed through their APIs, both services were
+redeployed, and the result was read back from the live endpoints. Transcript:
+[`docs/evidence/production-env-switch-2026-12-14.txt`](docs/evidence/production-env-switch-2026-12-14.txt).
+`ADMIN_SECRET` and `ORACLE_SECRET` stay unset, so the write paths remain off.
+The three signer keys were generated in this workspace, so custody is not yet
 independent; move and rotate them before treating the governance as
 decentralized.
 
@@ -83,13 +87,13 @@ commit. The contract suite was run locally: 106 passed.
 | 1 | 2-of-3 admin and timelock | **PASS on Deployment 3** | Live 2-of-3 admin (3 signers, 2/2/2, master weight 0) and a deployed timelock holding all four contract admins. Signer custody is still in one workspace, so independence is not claimed. Deployment 2 is unchanged. |
 | 2 | Decentralized oracles, anti-manipulation | **PARTIAL** | Median quorum, freshness, disputes and provenance are implemented and tested. Both live oracles are project-run, so independence is not achieved. No false decentralization claim is made. |
 | 3 | Credential privacy, expiry, revocation, TTL | **MOSTLY** | Commitments keep documents off chain; expiry and revocation are enforced. The TTL keeper defect is fixed. Live bytecode still lacks renewal and issuer suspension. |
-| 4 | Deployed contracts match source | **PASS on Deployment 3** | Deployment 3 was built from current source; `is_suspended` and `recovery` work. Deployment 2 still has drift and its hosted services still name it until the owner updates Vercel and Render. |
+| 4 | Deployed contracts match source | **PASS on Deployment 3** | Deployment 3 was built from current source; `is_suspended` and `recovery` work. The hosted services named Deployment 2 until 2026-12-14 and now serve Deployment 3. Deployment 2 still has drift and is no longer used by the hosted services. |
 | 5 | Backend security and authenticated writes | **PASS** | API keys with rotation, constant-time compare, rate limiting, idempotency, audit log, limits and Redis-backed shared state; 125 tests. |
 | 6 | Freighter and frontend E2E | **PARTIAL** | Browser E2E passes for the no-wallet and public-read paths. The earlier real-extension run is documented with screenshots, but this pass did not drive the extension. |
 | 7 | SDK tests, package, docs | **PARTIAL** | Tests, lint, build, pack and README are done. Not published: no npm token. |
 | 8 | Security, adversarial, load, recovery tests | **PARTIAL** | 106 contract tests include unauthorized-call and recovery cases; 125 backend tests; load baseline recorded. No independent audit, and no live archival/restore rehearsal. |
 | 9 | Keep existing features and CI green | **PASS (local)** | All local suites pass. CI results for this commit are not claimed here. |
-| 10 | Deployment docs, screenshots, hashes, reports | **PARTIAL** | Deployment 3 IDs, wasm hashes and transaction hashes are recorded; docs and config are updated. New UI screenshots were not taken; the hosted site still serves Deployment 2 until its env is updated. |
+| 10 | Deployment docs, screenshots, hashes, reports | **PARTIAL** | Deployment 3 IDs, wasm hashes and transaction hashes are recorded; docs and config are updated. New UI screenshots were not taken. The hosted site now serves Deployment 3; the served HTML carries the four new IDs. |
 
 ## 5. Still blocked outside this workspace
 
