@@ -34,9 +34,17 @@ The contract IDs, admin, oracle set and every transaction hash are listed in
 [`TESTNET_DEPLOYMENT_EVIDENCE.md`](../../TESTNET_DEPLOYMENT_EVIDENCE.md),
 section "Deployment 2".
 
+## Captured since 2026-12-14
+
+[`freighter-run.txt`](freighter-run.txt) records a real Freighter run against
+the live site: connect, wrong-network reject, a signed mint
+(`22fe391d…4b554b`) and a cancelled signature. Screenshots are
+`docs/screenshots/freighter-*.png`. The extension was loaded in headless
+Chromium from the official 5.54.0 release.
+
 ## Not captured
 
-Chrome and the Freighter extension are not available in this workspace, so the
-browser screenshots and the wallet flow listed in
-[`REMAINING_BLOCKERS.md`](../../REMAINING_BLOCKERS.md) (B-05, B-10) are still
-missing.
+Still missing: changing the active account in the extension and confirming the
+app follows it (needs a second account), and the dispute workflow in the UI.
+These are the wallet items left in
+[`REMAINING_BLOCKERS.md`](../../REMAINING_BLOCKERS.md) (B-05, B-10).

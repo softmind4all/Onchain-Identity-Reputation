@@ -212,7 +212,7 @@ switch, CORS allowlist, frontend API read) were merged into `main` on
 | 1 | Publicly deployed and healthy backend | **PASS** | Live on Render; `/health` ok, every `/v1` read 200 with Deployment 2 data, CORS exact-origin |
 | 2 | Frontend ↔ backend integration | **PASS** | The public site shows "Oracle API view: Score 570, 2 of 2 oracles" and "The API and the direct contract read agree" |
 | 3 | Source matches deployed contracts | **PASS** | Deployment 2 built from HEAD; `version()` = 3; provenance readable; verifier passes |
-| 4 | Real Freighter connection and signing | **BLOCKED** | No Freighter extension or wallet in this environment; adapter and no-wallet tests exist |
+| 4 | Real Freighter connection and signing | **PASS** (2026-12-14) | Headless Chromium with Freighter 5.54.0: connect, wrong-network reject, signed mint `22fe391d…4b554b`, rejected signature surfaced; see `docs/evidence/freighter-run.txt` |
 | 5 | Complete identity lifecycle | **PARTIAL** | Mint, read, revoke exist; no wallet replacement or recovery |
 | 6 | Complete credential lifecycle | **PARTIAL** | Issue, verify, expiry and revoke work; no issuer suspension or renewal event |
 | 7 | Independent oracle quorum | **PARTIAL** | 2-of-2 works on chain and is verified; both oracles are project-run |
@@ -236,9 +236,11 @@ switch, CORS allowlist, frontend API read) were merged into `main` on
    `NEXT_PUBLIC_*_CONTRACT` values hold the Deployment 2 IDs,
    `NEXT_PUBLIC_API_URL` points at the public backend, and the live profile page
    shows both reads and their agreement.
-3. **Freighter (item 4).** Freighter is a browser extension wallet. It is not
-   installed, and a headless browser cannot complete its onboarding or sign with
-   the user's key. The manual checklist is in `REMAINING_BLOCKERS.md` (B-05).
+3. **Freighter (item 4).** Done on 2026-12-14. The official 5.54.0 extension
+   was loaded in headless Chromium with the `newdeployer` wallet. Connect,
+   wrong-network reject, a signed mint and a rejected signature all behaved as
+   specified. Evidence: `docs/evidence/freighter-run.txt`. Only the active
+   account-switch check remains; see `REMAINING_BLOCKERS.md` (B-05).
 4. **Independent oracles and audit.** Both need third parties.
 5. **SDK publish.** Needs an npm token.
 6. **Timelock.** Contract is implemented and tested; deploying and handing over

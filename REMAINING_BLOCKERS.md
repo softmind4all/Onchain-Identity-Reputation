@@ -166,10 +166,21 @@ Do not finalize without a tested recovery path.
 
 ## B-05 — Real Freighter verification (Phase 3)
 
-**Status:** blocked on a browser with the Freighter extension.
+**Status:** mostly done on 2026-12-14. One step is left.
 
-The adapter, wrong-network guard, timeout behavior and no-wallet Playwright test
-exist. The real signing path is not verified here.
+A headless Chromium with the official Freighter / Varial 5.54.0 extension was
+loaded against the live site. Steps 1-4 and 6-9 below were run with the
+`newdeployer` wallet (the Deployment 2 admin): connect, wrong-network reject,
+switch back, read-only profile, a signed mint (`22fe391d…4b554b`, ledger
+6241581), and a cancelled signature that the UI reports as rejected. Evidence:
+`docs/evidence/freighter-run.txt` and `docs/screenshots/freighter-*.png`.
+
+What is left: step 5, change the active account in the extension and confirm
+the app updates. That needs a second account in the same wallet.
+
+The run also found that the 4 s bridge timeout covered the user approval. It
+now applies only to the handshake; approval gets 120 s. Source and unit test
+pass, but the live site was not redeployed.
 
 **Exact manual step (Chrome + Freighter, Testnet):**
 

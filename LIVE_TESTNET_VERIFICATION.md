@@ -143,6 +143,41 @@ Testnet and did not change any contract state.
 The backend checks used a local container on `localhost:3301`. There is still
 **no public backend URL**. A local container is not a public deployment.
 
+## Real Freighter run, 2026-12-14
+
+A headless Chromium with the official Freighter / Varial 5.54.0 extension was
+loaded against the live site, and the wallet was imported from the project's
+`newdeployer` identity (the Deployment 2 admin). Full transcript:
+[`docs/evidence/freighter-run.txt`](docs/evidence/freighter-run.txt).
+
+| # | Check | Observed |
+|---|---|---|
+| 6 | Freighter connect shows the public key | pass: "Connected: GBWB…I3HQ (TESTNET)"; profile loads for `GBWBTI…I3HQ` |
+| 7 | Wrong Freighter network is rejected | pass: on Main Net the app shows "Connected: … (PUBLIC)", "Wrong network. Switch Freighter to Testnet and reconnect." and no dashboard |
+| — | Switch back to Test Net | pass: the app connects and reloads the profile |
+| 10 | Profile, score and signal breakdown for a wallet | pass: identity profile and reputation panel render for the connected address |
+| 9 | Rejected signature is surfaced | pass: revoke request cancelled in Freighter; app shows "Revoke identity: The user rejected this request." |
+| 12 | Testnet transaction signed and confirmed | pass: mint signed in Freighter; tx `22fe391d…4b554b` SUCCESS at ledger 6241581; profile then shows "Soulbound Token: Issued" |
+
+Screenshots: `docs/screenshots/freighter-connected-profile.png`,
+`freighter-wrong-network.png`, `freighter-sign-popup.png`,
+`freighter-signature-rejected.png`.
+
+Transaction:
+<https://stellar.expert/explorer/testnet/tx/22fe391dc53ef65f11dc2a0f739e9893ac551746138295c71285902a7c4b554b>
+
+Still **not run**: changing the active account in the extension and confirming
+the app follows it. That needs a second account in the same wallet; the app
+restores the wallet on mount, so a change is picked up on reload.
+
+### Fixed on 2026-12-14
+
+The connection step applied the 4 s bridge timeout to `requestAccess()`, so a
+person had to approve the extension prompt within 4 s. `app/src/lib/freighter.ts`
+now gives the approval its own 120 s timeout and keeps the 4 s fail-fast only
+for the `isConnected` handshake. Source and unit test pass; the live site was
+not redeployed in this run.
+
 ### Fixed on 2026-12-13
 
 The local container test found that `/v1/disputes/:address` reported

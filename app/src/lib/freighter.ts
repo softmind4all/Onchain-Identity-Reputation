@@ -28,6 +28,13 @@ function freighterError(
  */
 const BRIDGE_TIMEOUT_MS = 4_000;
 
+/**
+ * Approving a connection is a human step: the user has to open the extension
+ * and click Connect. A 4 s bridge timeout would abort that before they can
+ * act, so the approval gets its own, longer limit.
+ */
+const APPROVAL_TIMEOUT_MS = 120_000;
+
 function withTimeout<T>(
   promise: Promise<T>,
   message: string,
@@ -90,7 +97,8 @@ export async function connectWallet(): Promise<WalletConnection> {
 
   const access = await withTimeout(
     requestAccess(),
-    "Freighter did not return access in time. Unlock the extension and try again."
+    "Freighter did not return access in time. Unlock the extension and try again.",
+    APPROVAL_TIMEOUT_MS
   );
   if (access.error || !access.address) {
     throw freighterError(access.error, "Freighter access was denied");

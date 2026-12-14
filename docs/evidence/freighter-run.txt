@@ -1,0 +1,68 @@
+Real Freighter run - 2026-12-14
+================================
+
+Environment
+- Playwright 1.65.2, headless Chromium (channel: chromium).
+- Freighter / Varial browser extension 5.54.0, official release
+  build-5.54.0.zip from github.com/stellar/freighter/releases.
+- Site under test: https://onchain-identity-app.vercel.app
+- Wallet: the repository's `newdeployer` identity (public key
+  GBWBTIESY4AWQMQOCZDN2SRQ3NSW3NXUPRWEFXSBGRU4DUPSDGAMI3HQ), which is the
+  Deployment 2 admin and one of the two oracles. The seed phrase is in the
+  Stellar CLI identity store and is not written here.
+
+1. First connection
+   Extension prompt:
+     "onchain-identity-app.vercel.app | Connection Request | Allow ...
+      Wallet GBWB...I3HQ | Network Test Net | Cancel | Connect"
+   App after approval:
+     "Connected: GBWB...I3HQ (TESTNET)"
+     Identity Profile, address GBWBTIESY4AWQMQOCZDN2SRQ3NSW3NXUPRWEFXSBGRU4DUPSDGAMI3HQ
+     Soulbound Token: not issued at this point
+   Screenshot: docs/screenshots/freighter-connected-profile.png
+
+2. Wrong network is rejected
+   Wallet switched to Main Net. The app reports it as PUBLIC and refuses the
+   dashboard:
+     "Connected: GBWB...I3HQ (PUBLIC)"
+     "Wrong network. Switch Freighter to Testnet and reconnect."
+     "This wallet is on PUBLIC. Switch it to Testnet before signing."
+   Screenshot: docs/screenshots/freighter-wrong-network.png
+
+3. Switch back to Test Net
+   After switching the wallet to Test Net the app connects and loads the
+   profile again (see section 1).
+
+4. Signed transaction (mint)
+   Freighter sign window:
+     "Confirm Transaction | onchain-identity-app.vercel.app
+      Wallet GBWB...I3HQ | Network Test Net | Fee 0.0080103 XLM | Memo None
+      Cancel | Confirm"
+   Screenshot: docs/screenshots/freighter-sign-popup.png
+   After Confirm:
+     GET https://onchain-identity-oracle.onrender.com/v1/identity/GBWBTI...
+       -> {"hasSoulbound":true,...}
+     Soroban RPC getTransaction 22fe391dc53ef65f11dc2a0f739e9893ac551746138295c71285902a7c4b554b
+       -> status SUCCESS, ledger 6241581
+     https://stellar.expert/explorer/testnet/tx/22fe391dc53ef65f11dc2a0f739e9893ac551746138295c71285902a7c4b554b
+   The profile then reads "Soulbound Token: Issued" with the same connected
+   address, so the write is visible on chain and in the app.
+
+5. Rejected signature is surfaced
+   A revoke request was sent and Cancel was clicked in the Freighter window.
+   App status: "Revoke identity: The user rejected this request."
+   The dashboard does not report success and the token stays issued.
+   Screenshot: docs/screenshots/freighter-signature-rejected.png
+
+Not run
+- Changing the active account in the extension and confirming the app updates:
+  this needs a second imported account in the same wallet. The app restores
+  the wallet on mount only, so a change is picked up on reload, not live.
+
+Note found during the run
+- connectWallet applied the 4 s bridge timeout to requestAccess(), so the
+  user had to approve the extension prompt within 4 s or the page showed
+  "Freighter did not return access in time". app/src/lib/freighter.ts now
+  gives requestAccess its own 120 s approval timeout and keeps the 4 s
+  fail-fast only for the isConnected handshake. The change is in source and
+  its unit test passes; it is not deployed to the live site in this run.
