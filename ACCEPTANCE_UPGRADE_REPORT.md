@@ -9,6 +9,31 @@ This pass does not repeat claims from earlier reports. It records what was run
 now, what was fixed, and what still needs a key, an account or a third party.
 No deployment, transaction hash or test result in this report is invented.
 
+## 0. Update — Deployment 3 created on 2026-12-14
+
+After the first part of this pass, a fresh Testnet deployment was created from
+the current source, because the old admin secret is not available.
+
+- New 2-of-3 admin: `GBRHEIC…236W`, three weight-1 signers, master weight 0,
+  thresholds 2/2/2.
+- Five contracts deployed: four protocol contracts plus the timelock.
+- The timelock holds the admin of all four protocol contracts, with a 24-hour
+  delay.
+- Quorum 2 with two project-run oracles; a real oracle submission produced
+  score 310.
+- SDK reads: 11/11. Evidence script: 5/5 contracts. Local backend `/v1` reads
+  returned the new deployment data. The app production build passes with the
+  new IDs.
+
+Full IDs, hashes and transaction hashes are in
+[`TESTNET_DEPLOYMENT_EVIDENCE.md`](TESTNET_DEPLOYMENT_EVIDENCE.md).
+
+**The public Vercel site and Render API still serve Deployment 2.** They change
+only after the owner updates their environment variables and redeploys. The
+three signer keys were generated in this workspace, so custody is not yet
+independent; move and rotate them before treating the governance as
+decentralized.
+
 ## 1. What changed
 
 | # | Change | Why it matters | Verification |
@@ -55,16 +80,16 @@ commit. The contract suite was run locally: 106 passed.
 
 | # | Requirement | Status | Basis |
 |---|---|---|---|
-| 1 | 2-of-3 admin and timelock | **PARTIAL** | Contracts, scripts and a live throwaway 2-of-3 account (3 signers, 2/2/2) are verified. The production admin is still one key; migration needs its secret and owner approval. The timelock contract is tested in source but not deployed. |
+| 1 | 2-of-3 admin and timelock | **PASS on Deployment 3** | Live 2-of-3 admin (3 signers, 2/2/2, master weight 0) and a deployed timelock holding all four contract admins. Signer custody is still in one workspace, so independence is not claimed. Deployment 2 is unchanged. |
 | 2 | Decentralized oracles, anti-manipulation | **PARTIAL** | Median quorum, freshness, disputes and provenance are implemented and tested. Both live oracles are project-run, so independence is not achieved. No false decentralization claim is made. |
 | 3 | Credential privacy, expiry, revocation, TTL | **MOSTLY** | Commitments keep documents off chain; expiry and revocation are enforced. The TTL keeper defect is fixed. Live bytecode still lacks renewal and issuer suspension. |
-| 4 | Deployed contracts match source | **BLOCKED** | Confirmed drift: `is_suspended` and `recovery` return `MissingValue` on Deployment 2. Redeploy needs the current admin key and approval. |
+| 4 | Deployed contracts match source | **PASS on Deployment 3** | Deployment 3 was built from current source; `is_suspended` and `recovery` work. Deployment 2 still has drift and its hosted services still name it until the owner updates Vercel and Render. |
 | 5 | Backend security and authenticated writes | **PASS** | API keys with rotation, constant-time compare, rate limiting, idempotency, audit log, limits and Redis-backed shared state; 125 tests. |
 | 6 | Freighter and frontend E2E | **PARTIAL** | Browser E2E passes for the no-wallet and public-read paths. The earlier real-extension run is documented with screenshots, but this pass did not drive the extension. |
 | 7 | SDK tests, package, docs | **PARTIAL** | Tests, lint, build, pack and README are done. Not published: no npm token. |
 | 8 | Security, adversarial, load, recovery tests | **PARTIAL** | 106 contract tests include unauthorized-call and recovery cases; 125 backend tests; load baseline recorded. No independent audit, and no live archival/restore rehearsal. |
 | 9 | Keep existing features and CI green | **PASS (local)** | All local suites pass. CI results for this commit are not claimed here. |
-| 10 | Deployment docs, screenshots, hashes, reports | **PARTIAL** | Docs and this report are updated with verified outputs. No new screenshots or transaction hashes were produced because nothing was deployed. |
+| 10 | Deployment docs, screenshots, hashes, reports | **PARTIAL** | Deployment 3 IDs, wasm hashes and transaction hashes are recorded; docs and config are updated. New UI screenshots were not taken; the hosted site still serves Deployment 2 until its env is updated. |
 
 ## 5. Still blocked outside this workspace
 

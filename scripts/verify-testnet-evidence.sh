@@ -16,17 +16,22 @@
 set -euo pipefail
 
 API_BASE="${STELLAR_EXPERT_API:-https://api.stellar.expert/explorer/testnet/contract}"
-ADMIN_PREFIX="${ADMIN_PREFIX:-GBWBTIES}"
+ADMIN_PREFIX="${ADMIN_PREFIX:-GAPZJAWR}"
 
-# Canonical evidence: Deployment 2 (2026-12-13), the deployment that all
-# repository configuration now names. Update this table only when a redeploy is
-# recorded in TESTNET_DEPLOYMENT_EVIDENCE.md; never edit hashes to match a
-# local build. Deployment 1 is kept in that file as history, not verified here.
+# Canonical evidence: Deployment 3 (2026-12-14), the deployment that all
+# repository configuration now names. The creator is the deployer account, not
+# the multisig admin, because the deployer paid for contract creation. Update
+# this table only when a redeploy is recorded in TESTNET_DEPLOYMENT_EVIDENCE.md;
+# never edit hashes to match a local build. Earlier deployments are kept in that
+# file as history, not verified here. The timelock wasm hash differs from the
+# reproducible-build manifest because `stellar contract deploy` does not apply
+# the manifest's path remap.
 CONTRACTS=(
-  "soulbound-token|CC2BB7Y2YDPR7JWM3XRNU53VV6RAW77WW47Y3YGSHIBWLYO5M2YV2YP5|0559b26ba5bef5db4f77e5849cba0943ac7f5c63066b581217d8f73d8bce5e1d"
-  "credential-registry|CAWAODWSDSIIT33RX3GL3EFY6O4LFXSKESWN5GZKI3KT6EXN2A5LX3TH|a42a4f93ade4349e3976b9a59fd3a09a1df547608992314e6009191c8eb0be49"
-  "reputation-score-v3|CC6WC4KQY5OQSPZPH2XDLA4Q5BOVGKY2W2RFVPNKZVWFX3FEFTPQMPRU|3ad5fb4c4e93e7530efbfe6bf3aef9e67f417bb79fc89b42c3edab77ccea996d"
-  "identity-aggregator|CBZCIOGSJ4NPHZJ37TKB6EROJAEFQ6YP362BRHVPS2UI4EW64M257YME|8ef723918b8bcd613d8543e5ee6c16449e5620ed183514ea5a2d764099c5f971"
+  "soulbound-token|CAFPJ3L23BCNMZNA34K6YJDT5Y7DND5K3ZSMXTHRIS4LO77OLOXS7H2T|e6467e62d655a95f684411785a6cfd24960b987a10654cd8c216289cd800a275"
+  "credential-registry|CCKLYDJPO6Q5B4SNPDPIF7ON3ZDUUBAEF3STQ6RE5IZMDFZMKEUM2OAG|23028ea6408a3d45ffb34b503d4fe631cbf70f1055554f6039aab4393a4e4156"
+  "reputation-score|CDPEJ4PEGXZVPTCPTBLKDYWLOGKQFA4VJFG5NGXQML6WYUMS7XGGGDWW|3ad5fb4c4e93e7530efbfe6bf3aef9e67f417bb79fc89b42c3edab77ccea996d"
+  "identity-aggregator|CBYLHODKGQ7GZMHGGSVKXVRG2C5V7P6L4QXMGZOF2UIY22KUGWJVMCJB|8ef723918b8bcd613d8543e5ee6c16449e5620ed183514ea5a2d764099c5f971"
+  "timelock-controller|CDDQPJV5Q6J6VQLUCXHHEOOOUAB34DL55T3SOBVUXEKNKZZRJPCC4YLN|cb250570cd618f86c703224f468055f551400dcbfd8cc6aab4955f097d60577c"
 )
 
 failures=0

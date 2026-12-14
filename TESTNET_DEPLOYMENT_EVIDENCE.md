@@ -27,6 +27,80 @@ It records only public data: contract IDs, transaction hashes, and WASM hashes.
 > of this file. Deployment 1 is unchanged, and no hosted service points at
 > Deployment 2 yet.
 
+## Deployment 3 — 2026-12-14 (current)
+
+This is the current deployment. It runs the current source, including recovery,
+credential renewal and issuer suspension. The admin is a real 2-of-3 Stellar
+account, and the timelock contract holds every contract admin.
+
+| Field | Value |
+|---|---|
+| Admin account | `GBRHEICEHVE5UXHBTVPGXAFUK3ZY4DU5LGJF2LUPNT574SKH7O2S236W` |
+| Admin posture | 3 signers at weight 1, master weight 0, thresholds low/med/high = 2/2/2 |
+| Signers | `GBGHGO7PK5LSJY3KTJSK6TSGQH5CIJAE7TZGI4IUALY2H5KT2TZGVBBD`, `GD7TWYJVEBGH4MPIVVK6WDVHBFQEDRTJQEXAU223AH3IUFCGTUKI2N5Z`, `GDXFOOLKL6KFTJHJFZZVBJ4KB3XBRDA7BAOUXDAIOKCSA7DG6N4ARYEL` |
+| Deployer / creator | `GAPZJAWRLG7W6KBWI2QFZHXY4XUHG3SYNNI7FW3T3LKF6YDAJMGIIF34` |
+| Timelock delay | 86400 seconds (24 hours) |
+| Oracles | `GAPZJAWRLG7W6KBWI2QFZHXY4XUHG3SYNNI7FW3T3LKF6YDAJMGIIF34`, `GDXFOOLKL6KFTJHJFZZVBJ4KB3XBRDA7BAOUXDAIOKCSA7DG6N4ARYEL` (project-run, quorum 2) |
+
+| Contract | Contract ID | On-chain wasm SHA-256 | Create tx |
+|---|---|---|---|
+| soulbound-token | `CAFPJ3L23BCNMZNA34K6YJDT5Y7DND5K3ZSMXTHRIS4LO77OLOXS7H2T` | `e6467e62d655a95f684411785a6cfd24960b987a10654cd8c216289cd800a275` | `66942e5c3464d581964fdf5b00285608aa5f5632bb0a2e612412e98d0d7c4598` |
+| credential-registry | `CCKLYDJPO6Q5B4SNPDPIF7ON3ZDUUBAEF3STQ6RE5IZMDFZMKEUM2OAG` | `23028ea6408a3d45ffb34b503d4fe631cbf70f1055554f6039aab4393a4e4156` | `7a3ab7235acbcd180128a37f5cb0884a9ed729d4811166dcadd0da31b73c8615` |
+| reputation-score | `CDPEJ4PEGXZVPTCPTBLKDYWLOGKQFA4VJFG5NGXQML6WYUMS7XGGGDWW` | `3ad5fb4c4e93e7530efbfe6bf3aef9e67f417bb79fc89b42c3edab77ccea996d` | `18765dae59098771166a0ecccfe886fee6a3703ec1b88fb7f508476cc10a96bb` |
+| identity-aggregator | `CBYLHODKGQ7GZMHGGSVKXVRG2C5V7P6L4QXMGZOF2UIY22KUGWJVMCJB` | `8ef723918b8bcd613d8543e5ee6c16449e5620ed183514ea5a2d764099c5f971` | `011fa43b970786d621ca4e4bad2ff07b1b474238764b13123f8256226b9fd9e4` |
+| timelock-controller | `CDDQPJV5Q6J6VQLUCXHHEOOOUAB34DL55T3SOBVUXEKNKZZRJPCC4YLN` | `cb250570cd618f86c703224f468055f551400dcbfd8cc6aab4955f097d60577c` | `8a877d10dc2a0c93e869dcfacf3ae2fe30006ce42586168b0006be7823241944` |
+
+Timelock wasm upload: `b983ab407e81ad3d9a34f72b476f26bb6210b27b3bee98a17aebfe28a4d7ae8e`.
+
+The timelock wasm hash differs from `contracts/wasm-manifest.json` because
+`stellar contract deploy` does not apply the manifest's path remap. Both are
+recorded, and neither is edited to match the other.
+
+### Initialization and admin transactions
+
+All of these are signed by two of the three admin signers.
+
+| Action | Transaction |
+|---|---|
+| Initialize soulbound-token | `d526835946354d2091f816dd87520cdeba0173a58cccedabe9045287f467c971` |
+| Initialize credential-registry | `fcfbdbc0e4d890948c20d5718a279d6b2302594bb89bf5156c87e7a3201b7285` |
+| Initialize reputation-score | `7b4902481a8e7d238987bb50abe54f62803eadc8bdf7bd8d2ecf586d90acf570` |
+| Initialize identity-aggregator | `9803d0e4f9e2df75952be688aff76d4488057cc56aaeb219b77cd48b8b566f16` |
+| Initialize timelock | `2c61217aded158ee620be2a552b3a3784143b174d849b699226abf6af383b2c5` |
+| Add oracle A | `6c8757323611d11ca10e8439c16e45068fbf1000fdb795acae8eaad9e905bda9` |
+| Add oracle B | `89efccafcdb2fb611c76072168bf5daaf9c1deb8c98ef365be2f153c8e5c57d4` |
+| Set quorum to 2 | `9132d1f6f374f48bf6add218204b8dc2841d1557a2b8940f3b0b766cf7c61d1d` |
+| Record provenance A | `f8674e902464710dd672e2ab0595ebc0b4147d27087b2e287af1fde953a1d731` |
+| Record provenance B | `a13fc4327a9aa655b6fb3678f2440379666d721ed7d7e933e252e1aec41d3474` |
+| Hand over soulbound-token to timelock | `378029fbf9ec96279128b891a909c9fb034e15f7fc5b371a57fa252e5a6b570a` |
+| Hand over credential-registry to timelock | `fc128fad2054e34a1d70be8a47540d25e9c345178e7f7bc87b00039c1e3ccb57` |
+| Hand over reputation-score to timelock | `6c91e5154a63c47361652880a49da3eb9d93d45f904a4eb73be735f3f812174f` |
+| Hand over identity-aggregator to timelock | `ee78041cc1e8062813ec6aa7f7a65aecf3a5581b280dbeb04b597e3541cb5e0f` |
+
+Admin multisig setup transactions: `b1ae19ef90b190b2e04ede805066a2f0f086b81402fb310509720e4301f94f74`,
+`5891e06ad44928ad79e6aaed0c07854352aecfc6c04b0421e97b5a2bde878bd6`,
+`18117537ef7edde0e00ae0bf88864d030321b77224051d48f4a96dd3cf358306`,
+`bd2ec3cc007b0b28df9b5e8b4f6e7213d4c62b88dfbdfbefa368da04eb668554`.
+
+Oracle write path: `3ef45719230a76b8f34a355e35a6e8296488eb21ad2907b2266e6763010a3766`
+(deployer) and `a659e1615e565f9fd21b71cc8f5e7a57df96f694c3d6880331ae9d34b9348627`
+(signer3). The resulting score is 310 from two fresh submissions.
+
+Verification:
+
+```bash
+./scripts/verify-testnet-evidence.sh   # 5/5 contracts
+./scripts/check-admin-posture.sh       # 3 signers, 2/2/2, master weight 0
+ADMIN_ADDRESS=GBRHEIC…236W ./scripts/check-admin-posture.sh --require 2
+cd sdk && node scripts/verify-testnet-reads.mjs <subject>   # 11/11 reads
+```
+
+**Key custody warning:** the three signer keys were generated in the
+implementation workspace for this Testnet run. They are not independent
+custody. Move each key to a separate holder or machine before calling this
+governance decentralized, and rotate them before Mainnet. Earlier deployments
+are kept below as history.
+
 The deployment used a throwaway Testnet admin key funded by Friendbot.
 
 **Admin address (public key only):**

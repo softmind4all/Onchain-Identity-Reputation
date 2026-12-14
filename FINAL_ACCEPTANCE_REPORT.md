@@ -2,8 +2,12 @@
 
 > **Later pass:** see [`ACCEPTANCE_UPGRADE_REPORT.md`](ACCEPTANCE_UPGRADE_REPORT.md)
 > for the changes and verification after this report. It fixes a TTL-keeper
-> defect, corrects the suspended-issuer API status, and adds the SDK README. The
-> deployment and governance status below is unchanged.
+> defect, corrects the suspended-issuer API status, and adds the SDK README.
+>
+> **Deployment 3 (2026-12-14):** a fresh Testnet deployment from current source
+> now exists with a 2-of-3 admin and the timelock as admin of every contract.
+> The Deployment 2 status below is history. See
+> [`TESTNET_DEPLOYMENT_EVIDENCE.md`](TESTNET_DEPLOYMENT_EVIDENCE.md).
 
 **Baseline:** live checks ran at `main` `85431d2ec16d24f740d9d5433e8766b1f5d6d708`.
 This commit adds source-only contract methods for recovery, credential renewal

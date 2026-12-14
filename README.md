@@ -24,14 +24,14 @@ Stellar application can read through a single aggregator query. It is a
 
 | Layer | State |
 |---|---|
-| Soroban contracts | Implemented, 106 tests passing, clippy/fmt clean, reproducible WASM manifest (timelock included). Recovery, credential renewal and issuer suspension are in source but **not deployed**. |
+| Soroban contracts | Implemented, 106 tests passing, clippy/fmt clean, reproducible WASM manifest. Recovery, credential renewal and issuer suspension are deployed in Deployment 3. |
 | TypeScript SDK | Implemented: simulation, signing, submission, confirmation, typed parsing, salted credential commitments; browser entry point without keypair code; ESLint clean, 39 unit tests (1 opt-in Testnet test skipped) |
-| Oracle backend | Implemented: paginated Horizon pipeline, cost-weighted 5-signal scoring, API-key-gated writes (constant-time compare, rotation window), shared-store rate limiting, idempotent submissions, JSON audit log, Prometheus metrics, alerting hooks; 122 tests |
+| Oracle backend | Implemented: paginated Horizon pipeline, cost-weighted 5-signal scoring, API-key-gated writes (constant-time compare, rotation window), shared-store rate limiting, idempotent submissions, JSON audit log, Prometheus metrics, alerting hooks; 125 tests |
 | Next.js frontend | Next.js 16.5.0 / React 19, production build passes; nonce CSP + network guard; salted-commitment generation; 38 unit tests + Playwright browser smoke test |
 | Developer examples | Three standalone SDK-only examples: identity verifier, lending/credit policy and DAO/governance policy; 10 + 14 + 15 tests |
-| Testnet | Deployed and exercised end to end |
-| Public frontend | Live at <https://onchain-identity-app.vercel.app> (Vercel, Testnet): wallet dashboard at `/`, public verification at `/verify`, public profile at `/profile/<address>`. Real Freighter connect, two-account switch, a signed write (`0a2d09cd…5052d0`) and a rejected signature were verified on 2026-12-14 — see [`LIVE_TESTNET_VERIFICATION.md`](LIVE_TESTNET_VERIFICATION.md) |
-| Public API | Live at <https://onchain-identity-oracle.onrender.com> (Render, Testnet, read-only): `/health`, `/metrics` and the `/v1` reads — see [`docs/evidence/render-deployment2.txt`](docs/evidence/render-deployment2.txt) |
+| Testnet | Deployment 3 is live from current source, with a 2-of-3 admin and the timelock holding every contract admin. See [`TESTNET_DEPLOYMENT_EVIDENCE.md`](TESTNET_DEPLOYMENT_EVIDENCE.md) |
+| Public frontend | Live at <https://onchain-identity-app.vercel.app> (Vercel, Testnet): wallet dashboard at `/`, public verification at `/verify`, public profile at `/profile/<address>`. It still serves Deployment 2 until the Vercel environment variables are changed to the Deployment 3 IDs. The earlier Freighter run is in [`LIVE_TESTNET_VERIFICATION.md`](LIVE_TESTNET_VERIFICATION.md) |
+| Public API | Live at <https://onchain-identity-oracle.onrender.com> (Render, Testnet, read-only): `/health`, `/metrics` and the `/v1` reads. It still serves Deployment 2 until the Render environment variables are changed. |
 | Dependencies | Runtime tree (`npm audit --omit=dev`): **0 vulnerabilities**. Dev-only: moderate `glob` via Jest 29, no non-breaking fix; `--audit-level=high` gate passes. Two documented host-only Rust advisories. |
 | Open-source acceptance | **Conditionally Ready** for review/contribution — [`OPEN_SOURCE_ACCEPTANCE_REPORT.md`](OPEN_SOURCE_ACCEPTANCE_REPORT.md) |
 | Independent audit | **Not performed** |
@@ -102,26 +102,32 @@ Stellar application can read through a single aggregator query. It is a
 
 | Contract | Contract ID |
 |---|---|
-| soulbound-token | `CC2BB7Y2YDPR7JWM3XRNU53VV6RAW77WW47Y3YGSHIBWLYO5M2YV2YP5` |
-| credential-registry | `CAWAODWSDSIIT33RX3GL3EFY6O4LFXSKESWN5GZKI3KT6EXN2A5LX3TH` |
-| reputation-score (v3, quorum) | `CC6WC4KQY5OQSPZPH2XDLA4Q5BOVGKY2W2RFVPNKZVWFX3FEFTPQMPRU` |
-| identity-aggregator | `CBZCIOGSJ4NPHZJ37TKB6EROJAEFQ6YP362BRHVPS2UI4EW64M257YME` |
-| timelock-controller | **not deployed** — see [`docs/timelock-controller.md`](docs/timelock-controller.md) |
+| soulbound-token | `CAFPJ3L23BCNMZNA34K6YJDT5Y7DND5K3ZSMXTHRIS4LO77OLOXS7H2T` |
+| credential-registry | `CCKLYDJPO6Q5B4SNPDPIF7ON3ZDUUBAEF3STQ6RE5IZMDFZMKEUM2OAG` |
+| reputation-score (v3, quorum) | `CDPEJ4PEGXZVPTCPTBLKDYWLOGKQFA4VJFG5NGXQML6WYUMS7XGGGDWW` |
+| identity-aggregator | `CBYLHODKGQ7GZMHGGSVKXVRG2C5V7P6L4QXMGZOF2UIY22KUGWJVMCJB` |
+| timelock-controller | `CDDQPJV5Q6J6VQLUCXHHEOOOUAB34DL55T3SOBVUXEKNKZZRJPCC4YLN` |
 
-These are the 2026-12-13 Deployment 2 IDs. A read of the reference subject in
-that deployment returns:
+These are the 2026-12-14 Deployment 3 IDs. The admin is a 2-of-3 account
+(`GBRHEIC…236W`, master key disabled, thresholds 2/2/2). Every contract admin
+is the timelock, with a 24-hour delay. A read of the reference subject in that
+deployment returns:
 
 ```json
 {
-  "hasSoulbound": true,
-  "reputationScore": 570,
-  "credentialCount": 1
+  "hasSoulbound": false,
+  "reputationScore": 310,
+  "credentialCount": 0
 }
 ```
 
-That is the median of two oracle submissions: tx volume 75, credentials 85,
-governance 15, account age 45, DeFi 25. Earlier deployments and their values
-are kept in the deployment evidence file as history.
+The score is the median of two project-run oracle submissions: tx volume 40,
+credentials 30, governance 20, account age 50, DeFi 10. Earlier deployments and
+their values are kept in the deployment evidence file as history.
+
+The live Vercel site and Render API still point at Deployment 2 until their
+environment variables are updated. Repository configuration already names
+Deployment 3.
 
 Scores are oracle-fed and are not recomputed automatically on credential
 revocation. The oracle must submit updated signals.
@@ -136,7 +142,7 @@ contracts/
   credential-registry/    Credential issuance, verification, revocation
   reputation-score/       Oracle-fed weighted scoring
   identity-aggregator/    Cross-contract profile query
-  timelock-controller/    Delayed admin execution (not deployed)
+  timelock-controller/    Delayed admin execution (holds every contract admin)
   shared/                 Reserved shared constants (currently unused)
 sdk/                      TypeScript SDK (@stellar-identity/sdk)
 backend/                  Oracle REST service

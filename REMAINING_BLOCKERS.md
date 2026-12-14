@@ -140,10 +140,12 @@ verified on chain.
 
 ## B-04 — Admin multisig and timelock (Phase 6)
 
-**Status:** blocked on signer keys and your explicit approval.
+**Status:** achieved on Deployment 3 on 2026-12-14; Deployment 2 is unchanged.
 
-The scripts and timelock contract exist and are tested in source. The live
-admin is still one signer with thresholds 0/0/0.
+Deployment 3 has a 2-of-3 admin (three signers at weight 1, master weight 0,
+thresholds 2/2/2) and the timelock holds every contract admin with a 24-hour
+delay. The three signer keys are in this workspace, not independent custody.
+Deployment 2's admin is still one signer with thresholds 0/0/0.
 
 **Exact remaining action:**
 
@@ -287,7 +289,14 @@ UI.
 
 ## B-11 — Deploy the new identity and credential ABI
 
-**Status:** source done on 2026-12-14; deploy blocked on owner approval.
+**Status:** closed for a fresh deployment on 2026-12-14 (Deployment 3).
+Deployment 2 is still on old bytecode; its services have not been repointed.
+
+Deployment 3 was created from current source with a 2-of-3 admin and the
+timelock as the admin of all four protocol contracts. IDs, hashes and
+transactions are in `TESTNET_DEPLOYMENT_EVIDENCE.md`. `is_suspended` and
+`recovery` work on Deployment 3. The Vercel and Render environments still name
+Deployment 2 until the owner changes them.
 
 **Drift confirmed on 2026-12-14:** read-only simulation against Deployment 2
 returns `HostError: Error(WasmVm, MissingValue)` for
