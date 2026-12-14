@@ -100,7 +100,7 @@ Not verified in the UI: the dispute workflow (see item 12).
 | Suite | Result |
 |---|---|
 | Contracts | 106 passed |
-| SDK | 37 passed, 1 opt-in Testnet test skipped |
+| SDK | 39 passed, 1 opt-in Testnet test skipped |
 | Backend | 122 passed |
 | Frontend unit | 38 passed |
 | Frontend browser E2E | 4 passed |

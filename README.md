@@ -25,7 +25,7 @@ Stellar application can read through a single aggregator query. It is a
 | Layer | State |
 |---|---|
 | Soroban contracts | Implemented, 106 tests passing, clippy/fmt clean, reproducible WASM manifest (timelock included). Recovery, credential renewal and issuer suspension are in source but **not deployed**. |
-| TypeScript SDK | Implemented: simulation, signing, submission, confirmation, typed parsing, salted credential commitments; browser entry point without keypair code; ESLint clean, 37 unit tests (1 opt-in Testnet test skipped) |
+| TypeScript SDK | Implemented: simulation, signing, submission, confirmation, typed parsing, salted credential commitments; browser entry point without keypair code; ESLint clean, 39 unit tests (1 opt-in Testnet test skipped) |
 | Oracle backend | Implemented: paginated Horizon pipeline, cost-weighted 5-signal scoring, API-key-gated writes (constant-time compare, rotation window), shared-store rate limiting, idempotent submissions, JSON audit log, Prometheus metrics, alerting hooks; 122 tests |
 | Next.js frontend | Next.js 16.5.0 / React 19, production build passes; nonce CSP + network guard; salted-commitment generation; 38 unit tests + Playwright browser smoke test |
 | Developer examples | Three standalone SDK-only examples: identity verifier, lending/credit policy and DAO/governance policy; 10 + 14 + 15 tests |

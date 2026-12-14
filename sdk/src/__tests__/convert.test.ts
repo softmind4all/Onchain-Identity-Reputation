@@ -3,6 +3,7 @@ import {
   toDispute,
   toIdentityProfile,
   toOracleProvenance,
+  toRecoveryRequest,
   toSignals,
   toTokenData,
 } from "../convert";
@@ -84,6 +85,27 @@ describe("value conversion", () => {
       name: "",
       url: "",
       recordedAt: 0n,
+    });
+  });
+
+  it("converts a recovery request", () => {
+    const request = toRecoveryRequest({
+      new_owner: "GNEW",
+      requested_at: 10n,
+      executable_at: 20n,
+    });
+    expect(request).toEqual({
+      newOwner: "GNEW",
+      requestedAt: 10n,
+      executableAt: 20n,
+    });
+  });
+
+  it("defaults missing recovery fields defensively", () => {
+    expect(toRecoveryRequest(null)).toEqual({
+      newOwner: "",
+      requestedAt: 0n,
+      executableAt: 0n,
     });
   });
 

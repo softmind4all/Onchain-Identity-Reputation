@@ -39,10 +39,10 @@ are deliberately narrow:
 
 ### 1.2 Test baseline (measured locally on `cf6577e`)
 
-> **Historical baseline.** Current counts (2026-12-13) are SDK 37 passed
-> (+1 skipped), backend 120 passed, frontend 38 passed, identity-verifier 10,
-> lending-credit 14 and dao-governance 15. See
-> [`IMPLEMENTATION_COMPLETION_REPORT.md`](../IMPLEMENTATION_COMPLETION_REPORT.md).
+> **Historical baseline.** Current counts (2026-12-14) are contracts 106 passed
+> (3 ignored), SDK 39 passed (+1 skipped), backend 122 passed, frontend 38
+> passed, identity-verifier 10, lending-credit 14 and dao-governance 15. See
+> [`FINAL_ACCEPTANCE_REPORT.md`](../FINAL_ACCEPTANCE_REPORT.md).
 
 | Layer | Command | Result |
 |---|---|---|
