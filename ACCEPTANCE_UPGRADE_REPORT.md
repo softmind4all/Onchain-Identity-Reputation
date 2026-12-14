@@ -35,7 +35,23 @@ No deployment, transaction hash or test result in this report is invented.
 | SDK Testnet read script | 11/11 calls succeeded against Deployment 2 |
 | Live site and API | site HTTP 200; API `/health` ok, Redis stores active |
 
-## 3. Requirement status
+## 3. CI for this change
+
+Commit `9e16dd7` on `main` triggered five workflows. All completed with
+`success`:
+
+| Workflow | Run |
+|---|---|
+| SDK | [49298901016](https://github.com/softmind4all/Onchain-Identity-Reputation/actions/runs/49298901016) |
+| Backend | [49298901031](https://github.com/softmind4all/Onchain-Identity-Reputation/actions/runs/49298901031) |
+| Frontend | [49298900994](https://github.com/softmind4all/Onchain-Identity-Reputation/actions/runs/49298900994) |
+| Examples | [49298901011](https://github.com/softmind4all/Onchain-Identity-Reputation/actions/runs/49298901011) |
+| Security audits | [49298901179](https://github.com/softmind4all/Onchain-Identity-Reputation/actions/runs/49298901179) |
+
+Contracts did not trigger because no file under `contracts/**` changed in this
+commit. The contract suite was run locally: 106 passed.
+
+## 4. Requirement status
 
 | # | Requirement | Status | Basis |
 |---|---|---|---|
@@ -50,7 +66,7 @@ No deployment, transaction hash or test result in this report is invented.
 | 9 | Keep existing features and CI green | **PASS (local)** | All local suites pass. CI results for this commit are not claimed here. |
 | 10 | Deployment docs, screenshots, hashes, reports | **PARTIAL** | Docs and this report are updated with verified outputs. No new screenshots or transaction hashes were produced because nothing was deployed. |
 
-## 4. Still blocked outside this workspace
+## 5. Still blocked outside this workspace
 
 1. Current admin secret or two of three migrated signers, plus owner approval, to
    deploy the current ABI and move the live admin to 2-of-3 and the timelock.
