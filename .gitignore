@@ -20,3 +20,4 @@ app/playwright-report/
 
 # Vercel CLI link metadata
 .vercel/
+.env.local
