@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Stellar Identity",
@@ -15,26 +16,16 @@ export const dynamic = "force-dynamic";
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body style={{ fontFamily: "sans-serif", margin: 0 }}>
-        <nav
-          style={{
-            display: "flex",
-            gap: 16,
-            alignItems: "center",
-            padding: "12px 16px",
-            borderBottom: "1px solid #d6d9e0",
-            fontSize: 14,
-          }}
-        >
-          <Link href="/" style={{ fontWeight: 600, color: "#101828" }}>
-            Stellar Identity
-          </Link>
-          <Link href="/verify" style={{ color: "#175cd3" }}>
-            Verify a wallet
-          </Link>
-          <span style={{ marginLeft: "auto", color: "#5b6472", fontSize: 12 }}>
-            Stellar Testnet
-          </span>
+      <body>
+        <nav className="site-nav">
+          <div className="site-nav-inner">
+            <Link href="/" className="brand">
+              <span className="brand-dot" aria-hidden="true" />
+              Stellar Identity
+            </Link>
+            <Link href="/verify">Verify a wallet</Link>
+            <span className="nav-network">Stellar Testnet</span>
+          </div>
         </nav>
         {children}
       </body>

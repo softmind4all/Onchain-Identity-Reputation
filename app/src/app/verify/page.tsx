@@ -78,7 +78,7 @@ export default function VerifyPage() {
   }
 
   return (
-    <main style={{ maxWidth: 760, margin: "40px auto", padding: "0 16px", fontFamily: "sans-serif" }}>
+    <main className="container" style={{ maxWidth: 760 }}>
       <h1>Verify a Stellar wallet</h1>
       <p>
         Check any Stellar Testnet address without connecting a wallet. Every

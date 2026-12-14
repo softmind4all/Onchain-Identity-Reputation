@@ -75,7 +75,7 @@ export default function ProfilePage() {
 
   if (!isValidAddress(address)) {
     return (
-      <main style={{ maxWidth: 760, margin: "40px auto", padding: "0 16px", fontFamily: "sans-serif" }}>
+      <main className="container" style={{ maxWidth: 760 }}>
         <h1>Public profile</h1>
         <p role="alert" style={{ color: "#b42318" }}>
           This URL does not contain a valid Stellar address.
@@ -88,7 +88,7 @@ export default function ProfilePage() {
   }
 
   return (
-    <main style={{ maxWidth: 760, margin: "40px auto", padding: "0 16px", fontFamily: "sans-serif" }}>
+    <main className="container" style={{ maxWidth: 760 }}>
       <h1 style={{ marginBottom: 4 }}>Public profile</h1>
       <p style={{ marginTop: 0, color: "#5b6472" }}>{shortAddress(address)}</p>
 
