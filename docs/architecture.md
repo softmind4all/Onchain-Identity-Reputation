@@ -120,10 +120,12 @@ ledger close. A credential or token that nobody reads or writes for that long
 can archive, and `credential_count` does not bump each credential key it scans.
 Production needs either a longer `TTL_EXTEND_TO`, a keeper that touches state,
 and/or automatic restore in the client. This is a source change that requires a
-redeploy; the policy is not admin-tunable today. A read-based keeper is
-implemented (`backend/src/ttl-keeper.js`, `npm run keeper`) and unit tested, but
-has not been run against a live network. Design notes and manual restore steps
-are in [`ttl-keeper.md`](ttl-keeper.md).
+redeploy; the policy is not admin-tunable today. A TTL keeper
+(`backend/src/ttl-keeper.js`, `npm run keeper`) submits sequential signed
+`extendFootprintTtl` transactions; it is unit tested and live-rehearsed on
+Deployment 4 (11/11 SUCCESS), with scheduling and an archival/restore drill
+still open. Design notes and manual restore steps are in
+[`ttl-keeper.md`](ttl-keeper.md).
 
 ### Authorization
 

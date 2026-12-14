@@ -1,5 +1,8 @@
 import { Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
-import { SorobanContractClient } from "./client";
+import {
+  DEFAULT_TTL_EXTEND_TO,
+  SorobanContractClient,
+} from "./client";
 import { toRecoveryRequest, toTokenData } from "./convert";
 import { coerceSigner } from "./signer-adapter";
 import type { SignerLike } from "./signer";
@@ -46,15 +49,21 @@ export class SoulboundTokenClient extends SorobanContractClient {
   }
 
   /**
-   * Extend the stored TTL of an owner's token with a real transaction.
-   * `has()` only simulates, so a keeper must submit a transaction to commit
-   * the TTL extension. Requires a funded signer.
+   * Extend the stored TTL of an owner's token with a real
+   * `extendFootprintTtl` transaction over the footprint of `has(owner)`.
+   * Requires a funded signer.
    */
   async extendTtl(
     signer: SignerLike,
-    owner: string
+    owner: string,
+    extendTo = DEFAULT_TTL_EXTEND_TO
   ): Promise<TransactionResult> {
-    return this.submit("has", [this.addressArg(owner)], signer);
+    return this.extendFootprintTtl(
+      signer,
+      "has",
+      [this.addressArg(owner)],
+      extendTo
+    );
   }
 
   /** Returns true — soulbound tokens are always locked. */

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "@jest/globals";
-import { mapLimit, parseIndex, runKeeper } from "../src/ttl-keeper.js";
+import { parseIndex, runKeeper } from "../src/ttl-keeper.js";
 
 const ALICE = "GCUXAW63S5BNCXG7W7EFYEDZ7WPHYF6WLT3PRI76LUQ552FAALC73WKK";
 const BOB = "GBB72Z56H5B37KRFTXCOODKQNL6GQQT3TIF3QOXJMUDNBHD5KJ6EQHQQ";
@@ -36,31 +36,6 @@ describe("parseIndex", () => {
     [{ credentials: [{ subject: ALICE, type: "" }] }, /non-empty string/],
   ])("rejects invalid input %p", (raw, message) => {
     expect(() => parseIndex(raw)).toThrow(message);
-  });
-});
-
-describe("mapLimit", () => {
-  test("preserves order and never exceeds the limit", async () => {
-    let inFlight = 0;
-    let peak = 0;
-    const items = [1, 2, 3, 4, 5, 6, 7];
-
-    const results = await mapLimit(items, 3, async (item) => {
-      inFlight += 1;
-      peak = Math.max(peak, inFlight);
-      await new Promise((resolve) => setTimeout(resolve, 5));
-      inFlight -= 1;
-      return item * 2;
-    });
-
-    expect(results).toEqual([2, 4, 6, 8, 10, 12, 14]);
-    expect(peak).toBeLessThanOrEqual(3);
-  });
-
-  test("rejects a non-positive limit", async () => {
-    await expect(mapLimit([1], 0, async () => {})).rejects.toThrow(
-      /concurrency must be a positive integer/
-    );
   });
 });
 
@@ -107,6 +82,41 @@ describe("runKeeper", () => {
       expect(call[1]).toBe(SIGNER);
       expect(call[2]).toBe(ALICE);
     }
+    const byName = Object.fromEntries(calls.map(([name, ...rest]) => [name, rest]));
+    expect(byName["reputation.extendTtl"]).toEqual([SIGNER, ALICE, 100_000]);
+    expect(byName["credentials.extendTtl"]).toEqual([
+      SIGNER,
+      ALICE,
+      undefined,
+      100_000,
+    ]);
+    expect(byName["token.extendTtl"]).toEqual([SIGNER, ALICE, 100_000]);
+    expect(byName["aggregator.extendTtl"]).toEqual([SIGNER, ALICE, 100_000]);
+  });
+
+  test("runs probes sequentially so one signer never reuses a sequence", async () => {
+    let inFlight = 0;
+    let peak = 0;
+    const record = (name) => async () => {
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 2));
+      inFlight -= 1;
+      return { hash: `tx-${name}`, ledger: 1 };
+    };
+    const clients = {
+      reputation: { extendTtl: record("rep") },
+      credentials: { extendTtl: record("cred") },
+      token: { extendTtl: record("token") },
+      aggregator: { extendTtl: record("agg") },
+    };
+    const summary = await runKeeper({
+      index: parseIndex({ subjects: [ALICE] }),
+      clients,
+      signer: SIGNER,
+    });
+    expect(summary.checked).toBe(4);
+    expect(peak).toBe(1);
   });
 
   test("submits one transaction per indexed credential key", async () => {
@@ -117,7 +127,9 @@ describe("runKeeper", () => {
 
     await runKeeper({ index, clients, signer: SIGNER });
 
-    expect(calls).toEqual([["credentials.extendTtl", SIGNER, ALICE, "kyc"]]);
+    expect(calls).toEqual([
+      ["credentials.extendTtl", SIGNER, ALICE, "kyc", 100_000],
+    ]);
   });
 
   test("skips contracts that are not configured", async () => {
@@ -128,9 +140,12 @@ describe("runKeeper", () => {
       index,
       clients: { credentials: clients.credentials },
       signer: SIGNER,
+      extendTo: 125_000,
     });
 
-    expect(calls).toEqual([["credentials.extendTtl", SIGNER, ALICE]]);
+    expect(calls).toEqual([
+      ["credentials.extendTtl", SIGNER, ALICE, undefined, 125_000],
+    ]);
   });
 
   test("collects failures instead of aborting the run", async () => {
@@ -162,7 +177,16 @@ describe("runKeeper", () => {
     // The other three probes still ran for both subjects.
     expect(calls).toHaveLength(6);
     expect(logs[0]).toMatch(/touched 8 entries, 2 failed/);
-    expect(logs[1]).toMatch(/FAILED reputationScore\.score/);
+    expect(logs.slice(1).some((line) => /FAILED reputationScore\.score/.test(line))).toBe(true);
+    expect(logs.slice(1).some((line) => /OK credentialRegistry\.credentialCount .* tx=tx-/.test(line))).toBe(true);
+  });
+
+  test("rejects an invalid extendTo", async () => {
+    const { clients } = recordingClients();
+    const index = parseIndex({ subjects: [ALICE] });
+    await expect(
+      runKeeper({ index, clients, signer: SIGNER, extendTo: 0 })
+    ).rejects.toThrow(/extendTo must be a positive integer/);
   });
 
   test("requires a signer so it cannot fall back to simulation", async () => {

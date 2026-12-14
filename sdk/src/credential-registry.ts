@@ -1,4 +1,7 @@
-import { SorobanContractClient } from "./client";
+import {
+  DEFAULT_TTL_EXTEND_TO,
+  SorobanContractClient,
+} from "./client";
 import { toCredential } from "./convert";
 import type { SignerLike } from "./signer";
 import type {
@@ -108,30 +111,31 @@ export class CredentialRegistryClient extends SorobanContractClient {
 
   /**
    * Extend the stored TTL of a subject's credential entries with a real
-   * transaction.
+   * `extendFootprintTtl` transaction.
    *
-   * Without `credentialType` this touches the subject index with
-   * `credential_count`. With `credentialType` it touches that credential key
-   * with `get`. Reads only simulate and do not change ledger state, so a
-   * keeper must submit a transaction; this method does. Requires a funded
-   * signer.
+   * Without `credentialType` the footprint comes from `credential_count`
+   * (subject index). With `credentialType` it comes from `get` (that
+   * credential key). Requires a funded signer.
    */
   async extendTtl(
     signer: SignerLike,
     subject: string,
-    credentialType?: string
+    credentialType?: string,
+    extendTo = DEFAULT_TTL_EXTEND_TO
   ): Promise<TransactionResult> {
     if (credentialType === undefined) {
-      return this.submit(
+      return this.extendFootprintTtl(
+        signer,
         "credential_count",
         [this.addressArg(subject)],
-        signer
+        extendTo
       );
     }
-    return this.submit(
+    return this.extendFootprintTtl(
+      signer,
       "get",
       [this.addressArg(subject), this.stringArg(credentialType)],
-      signer
+      extendTo
     );
   }
 

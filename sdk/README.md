@@ -170,9 +170,10 @@ them only with a verifier.
 
 ## TTL keeper
 
-`extendTtl(signer, ...)` on each client submits a real transaction that extends
-the stored entry's TTL. A read only simulates and extends nothing. See
-`docs/ttl-keeper.md`.
+`extendTtl(signer, ...)` on each client simulates the read to obtain the
+ledger-key footprint and submits a signed `extendFootprintTtl` transaction that
+extends those entries to at least `extendTo` ledgers (default 100,000). A read
+only simulates and extends nothing. See `docs/ttl-keeper.md`.
 
 ## Errors
 

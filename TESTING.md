@@ -125,7 +125,7 @@ npm ci
 npm test
 ```
 
-Latest result: **125 passed**, 0 failed, across 13 suites:
+Latest result: **133 passed**, 0 failed, across 14 suites:
 
 | Suite | Coverage |
 |---|---|
@@ -139,7 +139,7 @@ Latest result: **125 passed**, 0 failed, across 13 suites:
 | `tests/redis-idempotency-store.test.js` | Atomic claim, result storage, TTL, corrupt entries, startup validation |
 | `tests/alerting.test.js` | Alert payloads, de-duplication, webhook delivery, failure isolation |
 | `tests/audit-log.test.js` | JSON record shape, sink failures, accepted/failed/rejected/replayed events |
-| `tests/ttl-keeper.test.js` | Keeper index validation/de-duplication, bounded concurrency, per-contract probes, mandatory signer, transaction submission, unconfigured-contract skipping, failure collection |
+| `tests/ttl-keeper.test.js` | Keeper index validation/de-duplication, sequential execution (peak in-flight 1), `extendTo` forwarding, per-contract probes, mandatory signer, transaction submission, unconfigured-contract skipping, failure collection |
 | `tests/protocol-api.test.js` | `/v1` contract metadata, identity, credential valid/expired/absent, issuer, reputation explanation, disputes, oracle pagination, error-code mapping |
 | `tests/protocol-reader.test.js` | Reader metadata, missing-contract errors before SDK import, source-account requirement |
 
@@ -182,13 +182,14 @@ npm run build
 
 | Check | Result |
 |---|---|
-| `npm test` | **40 passed**, 7 suites |
+| `npm test` | **53 passed**, 9 suites |
 | `npm run build` | Pass (Next.js 16.5.0, Turbopack) |
 
 The suite covers the shared components plus the network guard
-(`__tests__/network.test.ts`), the CSP builder (`__tests__/csp.test.ts`) and
-the salted-commitment helper used by the issuance form
-(`__tests__/commitment.test.ts`).
+(`__tests__/network.test.ts`), the CSP builder (`__tests__/csp.test.ts`), the
+salted-commitment helper used by the issuance form
+(`__tests__/commitment.test.ts`) and the dispute validation/panel tests
+(`__tests__/dispute.test.ts`, `__tests__/DisputePanel.test.tsx`).
 `next build` also type-checks `src/proxy.ts`, which emits the CSP and nonce.
 
 `next.config.js` sets `turbopack.root` to the repository root so Turbopack can
@@ -322,17 +323,19 @@ the full gap audit and feature-to-evidence matrix.
 |---|---|
 | Contracts (2026-12-14 validation pass) | 123 passed, 0 failed, 3 ignored gas benchmarks (credential 23, aggregator 9, reputation 56, soulbound 21, timelock 14); fmt, clippy pass; 5/5 wasm manifest check pass after intentional manifest refresh |
 | SDK | build, lint pass; 8 suites / 63 tests pass, 1 opt-in Testnet test skipped (dual-auth auth-entry/handoff tests included) |
-| Backend | 133 tests pass across 14 suites |
-| Main app | lint pass; 40 unit tests; production build passes; 4 Playwright browser tests pass |
+| Backend | 133 tests pass across 14 suites (including sequential TTL keeper and `extendTo` forwarding tests) |
+| Main app | lint pass; 9 suites / 53 unit tests (incl. `DisputePanel`/`dispute.ts`); production build passes; 4 Playwright browser tests pass |
 | Lending example | root CLI/web-shared tests 22 pass; web lint/typecheck/6 unit tests/production build pass; live Playwright 2 tests pass against Deployment 4 (mocked Freighter bridge) |
 | Other examples | dao-governance 15 pass; identity-verifier 10 pass |
-| Testnet | Deployment 3 live; Deployment 4 validation deployment lifecycle 16 lifecycle txs SUCCESS, 5 expected on-chain failures, recovery begin/cancel/complete evidence, SDK dual-auth recovery all-in-one and handoff rehearsal SUCCESS with state restored, external lending CLI/browser evidence |
-| Known gaps | No independent audit or independent validators; oracle operators project-controlled; real Freighter extension not automated for lending page or recovery handoff UI; event history bounded by RPC window |
+| Testnet | Deployment 3 live; Deployment 4 validation deployment lifecycle 16 lifecycle txs SUCCESS, 5 expected on-chain failures, recovery begin/cancel/complete evidence, SDK dual-auth recovery all-in-one and handoff rehearsal SUCCESS with state restored, TTL keeper rehearsal 11/11 SUCCESS (15 entries extended), external lending CLI/browser evidence |
+| Known gaps | No independent audit or independent validators; oracle operators project-controlled; real Freighter extension not automated for lending page, recovery handoff UI or dispute UI; TTL archival/restore drill and keeper scheduling not done; event history bounded by RPC window |
 
 Raw output: [`docs/evidence/deployment4-contracts-verification.txt`](docs/evidence/deployment4-contracts-verification.txt),
 [`docs/evidence/deployment4-npm-verification.txt`](docs/evidence/deployment4-npm-verification.txt),
 [`docs/evidence/deployment4-examples-verification.txt`](docs/evidence/deployment4-examples-verification.txt),
 [`docs/evidence/dual-auth-verification.txt`](docs/evidence/dual-auth-verification.txt),
+[`docs/evidence/ttl-dispute-verification-2026-12-14.txt`](docs/evidence/ttl-dispute-verification-2026-12-14.txt),
+[`docs/evidence/deployment4-ttl-keeper-rehearsal.txt`](docs/evidence/deployment4-ttl-keeper-rehearsal.txt),
 [`docs/evidence/deployment4-sdk-dual-auth-recovery.json`](docs/evidence/deployment4-sdk-dual-auth-recovery.json),
 [`docs/evidence/deployment4-app-e2e.txt`](docs/evidence/deployment4-app-e2e.txt),
 [`docs/evidence/deployment4-browser-e2e.txt`](docs/evidence/deployment4-browser-e2e.txt),

@@ -1,0 +1,74 @@
+# Deployment 4 TTL keeper rehearsal (2026-12-14)
+
+Network: Stellar Testnet
+Keeper account (public): GA6IVKFZXRQ4AH4GSE6J5ERC66BAXHH4T7MQO65EP43ULBGMFFQCKXYX
+Contracts:
+- soulboundToken: CAOZYKXTWKFPDFZOFVWYLSKO6AVKEDFAAYXUIXBV7H6DYREEMN5UMW5S
+- credentialRegistry: CC4A4QLHYIMD2RHL3I6QSEE7EPG2MX3554A5CGJMNUTBBCO3H7SDNEHI
+- reputationScore: CBAFL2URTHJFHDBZMN5VVDGE75BXVTNRMVIJSUQB2AAQLGPKSUJII2TL
+- identityAggregator: CAPMPQMGE5XVZW22PUXKA6ON7NSYV6ZJLOQPD7OZW4QYQTRUAC5SJBPC
+
+The keeper index covered two subjects (GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP
+and GDYDMC5TSALMH6WDBZOB4YCEH3AJIKAZ3A776UQBFSPDPUC5DZHCW2TR) and three stored credential
+keys for the first subject (KYC, RESIDENCY, TEMP). The keeper secret was read from
+the temporary Deployment 4 config through process env only; it is not recorded here.
+
+## Initial run exposed a concurrency bug
+
+The earlier keeper implementation ran probes with `TTL_KEEPER_CONCURRENCY=4`.
+Because every transaction uses the same keeper source account, concurrent
+probes fetched the same account sequence number. In that run 6 of 11 probes
+failed (`tx_bad_seq`, RPC `TRY_AGAIN_LATER`, or no confirmed transaction after
+the 30s poll timeout) while 5 succeeded and partially extended their entries.
+The keeper was changed to submit probes sequentially, which matches the single
+signer account and avoids sequence reuse. The `TTL_KEEPER_CONCURRENCY` option
+was removed. A unit test asserts the peak in-flight probe count is 1.
+
+## Final sequential run
+
+Command shape (secrets supplied only by environment):
+
+```
+cd backend
+KEEPER_SECRET=... TTL_KEEPER_INDEX=/tmp/oir-deploy4-out/ttl-index.json \
+TTL_KEEPER_EXTEND_TO=130000 \
+SOROBAN_RPC_URL=https://soroban-testnet.stellar.org \
+NETWORK_PASSPHRASE="Test SDF Network ; September 2015" \
+SOULBOUND_CONTRACT=... CREDENTIAL_CONTRACT=... \
+REPUTATION_CONTRACT=... AGGREGATOR_CONTRACT=... \
+node scripts/ttl-keeper.mjs
+```
+
+Output (exit 0):
+
+```
+ttl-keeper: touched 11 entries, 0 failed
+ttl-keeper: OK reputationScore.score GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP tx=5f4c2a3016b5ff7b6c5f58830b4b80ef1b858e8b0a5b800351fb0bf38cfb27dc
+ttl-keeper: OK credentialRegistry.credentialCount GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP tx=181d71b9d5baaface424c38476e1448a1e01c1163b642141cbffa8b11a915d3b
+ttl-keeper: OK soulboundToken.has GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP tx=422aac91ebc2475550fa8dd7472723a7d694cbc60e09cee992e5d9be55a4d4b5
+ttl-keeper: OK identityAggregator.hasToken GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP tx=75515d30cbfdeafa44daea3544e7987bb15f0c942f4f8d0e4c2de9b70e367655
+ttl-keeper: OK reputationScore.score GDYDMC5TSALMH6WDBZOB4YCEH3AJIKAZ3A776UQBFSPDPUC5DZHCW2TR tx=83171549b546efb00b7805fdd6c9e99cd0ba8c093aed8a2f05bc1434ff797b37
+ttl-keeper: OK credentialRegistry.credentialCount GDYDMC5TSALMH6WDBZOB4YCEH3AJIKAZ3A776UQBFSPDPUC5DZHCW2TR tx=dc7e3197d4b357a450f0a74c4f079d47ae1b01ff689fe9b57220e0e52a0408ed
+ttl-keeper: OK soulboundToken.has GDYDMC5TSALMH6WDBZOB4YCEH3AJIKAZ3A776UQBFSPDPUC5DZHCW2TR tx=e1791d82941b8b804265f736a5c30d48ac209163536364164bd33762e8bd0c74
+ttl-keeper: OK identityAggregator.hasToken GDYDMC5TSALMH6WDBZOB4YCEH3AJIKAZ3A776UQBFSPDPUC5DZHCW2TR tx=addb45d76d0119e96fe4f106c3f81143747e3ec6cdbe445df67ada5055b8f847
+ttl-keeper: OK credentialRegistry.get:KYC GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP tx=c63028907e6fb477f71a417dae2081af8dd89dda1f9bf010661fe880c3021360
+ttl-keeper: OK credentialRegistry.get:RESIDENCY GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP tx=e28ded54bb83ad5e0c4a94a662d0bf4103ebbcf6c87feaf68b428ec1646e7480
+ttl-keeper: OK credentialRegistry.get:TEMP GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP tx=6c238e933bd908a4715c9315b9a21d7c6e390a2631ba95d3ce148eb9dd60b34d
+```
+
+## On-chain verification
+
+Before/after snapshots used Soroban RPC `getLedgerEntries` over all 21 unique
+ledger keys produced by the 11 probe simulations. Six keys do not currently
+exist on chain (no entry to extend); the 15 existing entries all increased
+their `liveUntilLedgerSeq`:
+
+- Transactions: 11, all `SUCCESS` at ledgers 6249313-6249323.
+- Before snapshot ledger: 6249311; remaining TTL range 119,842-124,992.
+- After snapshot ledger: 6249326 (measurement call after the run); every existing
+  entry moved from 6,369,153-6,374,303 to 6,379,313-6,379,323.
+- TTL delta per existing entry: +5,019 to +10,165 ledgers (the lower deltas are
+  entries that the partial first run had already extended to ~125k remaining).
+
+Full transaction hashes, statuses, ledger entries, and before/after values are
+in [`deployment4-ttl-keeper-rehearsal.json`](deployment4-ttl-keeper-rehearsal.json).

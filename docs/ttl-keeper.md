@@ -10,8 +10,9 @@ All contracts bump instance and persistent TTL on access:
 The policy is compiled into the contracts and is not admin-tunable. An
 automated keeper is implemented at `backend/src/ttl-keeper.js` with a CLI at
 `backend/scripts/ttl-keeper.mjs` (`npm run keeper` from `backend/`). It is unit
-tested but has **not** been run against a live network from this environment;
-see §2.1 before relying on it.
+tested and was live-rehearsed on Deployment 4 on 2026-12-14 (11/11 probes
+SUCCESS; see §2.2 and `docs/evidence/deployment4-ttl-keeper-rehearsal.*`). It
+is not yet scheduled and has not been run through an archival/restore drill.
 
 **Correction (2026-12-14):** earlier versions of this document and the keeper
 claimed that a read extends the entry. That is false. A Soroban RPC read is a
@@ -58,12 +59,21 @@ extension.
 
 The keeper takes the correctness-first route: instead of reading
 `liveUntilLedger` and deciding selectively, it sends one transaction for every
-indexed key. The contracts bump instance and persistent TTL on access, and a
-committed transaction makes that extension durable. The SDK exposes this as
-`extendTtl(signer, subject[, credentialType])` on each client; each call
-submits the corresponding view function (`score`, `credential_count`, `get`,
-`has`, `has_token`) and discards the return value. The source account pays one
-fee per probe, so keep it funded.
+indexed key. The SDK exposes `extendTtl(signer, subject[, credentialType][, extendTo])`
+on each client. Each call:
+
+1. simulates the corresponding read (`score`, `credential_count`, `get`,
+   `has`, `has_token`) to obtain the exact ledger keys it touches;
+2. builds a transaction with `Operation.extendFootprintTtl({ extendTo })` whose
+   read-only footprint is those keys (deduplicated, and the simulated read
+   keys are used even if the entry is absent);
+3. prepares, signs and submits the transaction, returning its hash.
+
+On access contracts bump TTL only when remaining TTL is below
+`TTL_THRESHOLD` (100 ledgers). `extendFootprintTtl` sets the entry lifetime to
+at least `extendTo` ledgers from the current ledger, so it extends regardless
+of the current remaining TTL and is idempotent. The source account pays one fee
+per probe; fees scale with `extendTo` and footprint size, so keep it funded.
 
 It does not build ledger keys or enumerate state. The operator supplies an
 index derived from the backend database or contract events:
@@ -79,7 +89,9 @@ Indexed subjects are extended through every configured client: `score`,
 `credentialCount`, `has` and `hasToken` (reputation, credential registry,
 soulbound token, aggregator). Indexed credentials use `get`, which touches the
 credential key that `credentialCount` does not. Duplicates are removed,
-addresses are validated, and each probe is bounded by a concurrency limit.
+addresses are validated. Probes run **sequentially**: with a single signer,
+concurrent submissions reuse the same account sequence (`tx_bad_seq`,
+`TRY_AGAIN_LATER`, timeouts). There is no concurrency option.
 
 Configuration:
 
@@ -90,7 +102,7 @@ Configuration:
 | `SOULBOUND_CONTRACT`, `CREDENTIAL_CONTRACT`, `REPUTATION_CONTRACT`, `AGGREGATOR_CONTRACT` | at least one | Contracts to touch; unset contracts are skipped |
 | `SOROBAN_RPC_URL` | no | Defaults to Testnet RPC |
 | `NETWORK_PASSPHRASE` | no | Defaults to Testnet passphrase |
-| `TTL_KEEPER_CONCURRENCY` | no | Parallel transactions, default 4 |
+| `TTL_KEEPER_EXTEND_TO` | no | Minimum TTL in ledgers, positive integer, default `100000` (~5.8 days at 5 s ledgers) |
 
 ```bash
 cd backend
@@ -103,6 +115,24 @@ investigate; 2 is a configuration error. The summary lists each transaction
 hash so an operator can check the ledger. Schedule it at least daily and after
 any long period of inactivity. The keeper does not restore archived entries —
 that remains the manual procedure in §3.
+
+### 2.2 Live rehearsal (Deployment 4, 2026-12-14)
+
+Run against the four Deployment 4 contracts with 4 subjects, 1 credential type
+and 11 probes, `TTL_KEEPER_EXTEND_TO=130000`. All 11 transactions were SUCCESS
+(ledgers 6249313–6249323). Ledger-key snapshots taken before (ledger 6249311)
+and after (6249326) show 21 keys queried, 15 existing entries extended, with
+per-entry TTL deltas between +5,019 and +10,165 ledgers (the lower deltas were
+entries already extended by a partial first run that failed under the old
+concurrent submission mode). The first run with concurrency 4 failed 6/11
+probes with sequence errors/timeouts, which is why probes are now sequential;
+a unit test asserts peak in-flight probes is 1.
+
+Evidence:
+[`docs/evidence/deployment4-ttl-keeper-rehearsal.json`](evidence/deployment4-ttl-keeper-rehearsal.json)
+and
+[`docs/evidence/deployment4-ttl-keeper-rehearsal.txt`](evidence/deployment4-ttl-keeper-rehearsal.txt).
+Restoration/archival recovery was not exercised.
 
 ## 3. Manual recovery
 
@@ -124,13 +154,15 @@ When a read reports that entries must be restored:
   submissions are ignored and recover on resubmission.
 - Contract tests read state after long timestamp jumps.
 - The keeper is unit tested (`backend/tests/ttl-keeper.test.js`): index
-  validation and de-duplication, bounded concurrency, every configured probe,
-  skipping unconfigured contracts, failure collection, the mandatory signer
-  and empty-input errors. The tests assert that every probe calls an
-  `extendTtl` method with the signer not a read method.
+  validation and de-duplication, sequential execution (peak in-flight 1),
+  `extendTo` forwarding, every configured probe, skipping unconfigured
+  contracts, failure collection, the mandatory signer and empty-input errors.
+  The tests assert that every probe calls an `extendTtl` method with the signer
+  not a read method.
+- The SDK `extendTtl` direct `extendFootprintTtl` path was exercised live in
+  the Deployment 4 rehearsal in §2.2 (11/11 SUCCESS).
 - There is no test that forces a real Soroban archival/restore cycle, and the
-  keeper has not been executed against a live network; that requires a funded
-  account, a deployed ABI and `stellar` CLI, none available here.
+  manual restore procedure has not been rehearsed on Testnet.
 
 ## 5. Status
 
@@ -139,5 +171,5 @@ When a read reports that entries must be restored:
 | On-access TTL bump | Implemented and tested |
 | Restore-required error in SDK | Implemented |
 | Manual restore procedure | Documented here; not rehearsed on Testnet |
-| Automated keeper | Implemented (`backend/src/ttl-keeper.js`, unit tested); needs a live-network run and scheduling before Mainnet |
+| Automated keeper | Implemented (`backend/src/ttl-keeper.js`, unit tested, live-rehearsed on Deployment 4 11/11 SUCCESS); needs scheduling and an archival/restore drill before Mainnet |
 | Longer TTL / admin-tunable policy | Not implemented; requires redeploy |

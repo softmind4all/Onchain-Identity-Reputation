@@ -62,9 +62,10 @@ Recommended alerts:
 
 ## Scheduled jobs
 
-TTL keeper (`backend/scripts/ttl-keeper.mjs`) extends storage entry TTLs so
-contract data does not expire. Run it on a schedule (for example every 6
-hours) with `KEEPER_SECRET`. See `docs/ttl-keeper.md`.
+TTL keeper (`backend/scripts/ttl-keeper.mjs`) extends storage entry TTLs with
+sequential signed `extendFootprintTtl` transactions so contract data does not
+expire. Run it on a schedule (for example every 6 hours) with `KEEPER_SECRET`;
+`TTL_KEEPER_EXTEND_TO` defaults to 100,000 ledgers. See `docs/ttl-keeper.md`.
 
 ## Routine tasks
 

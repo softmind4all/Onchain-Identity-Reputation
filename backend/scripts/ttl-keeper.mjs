@@ -7,12 +7,14 @@
  *   KEEPER_SECRET=S... \
  *   SOROBAN_RPC_URL=https://soroban-testnet.stellar.org \
  *   CREDENTIAL_CONTRACT=C... REPUTATION_CONTRACT=C... \
+ *   TTL_KEEPER_EXTEND_TO=100000 \
  *   node scripts/ttl-keeper.mjs
  *
- * The source account must hold enough XLM for one transaction per probe: the
- * keeper commits a TTL extension on chain, and a simulation alone would not.
- * Exit code 1 means at least one entry could not be extended and an operator
- * should investigate.
+ * Each probe submits a direct `extendFootprintTtl` transaction for the keys
+ * read by the simulated contract probe. The source account must hold enough
+ * XLM for one transaction per probe (including resource fees, which grow with
+ * extendTo). Exit code 1 means at least one entry could not be extended and an
+ * operator should investigate.
  */
 
 import { readFile } from "node:fs/promises";
@@ -52,16 +54,18 @@ function readConfig() {
     );
   }
 
-  const concurrency = Number(process.env.TTL_KEEPER_CONCURRENCY ?? "4");
-  if (!Number.isInteger(concurrency) || concurrency < 1) {
-    fail("TTL_KEEPER_CONCURRENCY must be a positive integer");
+  const extendTo = Number(
+    process.env.TTL_KEEPER_EXTEND_TO ?? "100000"
+  );
+  if (!Number.isInteger(extendTo) || extendTo < 1) {
+    fail("TTL_KEEPER_EXTEND_TO must be a positive integer");
   }
 
   return {
     indexPath,
     sourceAccount,
     signer: new KeypairSigner(keypair),
-    concurrency,
+    extendTo,
     config: {
       rpcUrl:
         process.env.SOROBAN_RPC_URL ?? "https://soroban-testnet.stellar.org",
@@ -92,7 +96,7 @@ function buildClients(config) {
 }
 
 async function main() {
-  const { indexPath, concurrency, signer, config } = readConfig();
+  const { indexPath, extendTo, signer, config } = readConfig();
 
   let raw;
   try {
@@ -113,7 +117,7 @@ async function main() {
     index,
     clients,
     signer,
-    concurrency,
+    extendTo,
     log: (line) => console.log(line),
   });
 

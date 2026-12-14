@@ -1,4 +1,7 @@
-import { SorobanContractClient } from "./client";
+import {
+  DEFAULT_TTL_EXTEND_TO,
+  SorobanContractClient,
+} from "./client";
 import { toIdentityProfile } from "./convert";
 import type { SignerLike } from "./signer";
 import type {
@@ -50,15 +53,20 @@ export class IdentityAggregatorClient extends SorobanContractClient {
   }
 
   /**
-   * Extend the aggregator's instance TTL with a real transaction.
-   * `hasToken()` only simulates, so a keeper must submit a transaction to
-   * commit the TTL extension. Requires a funded signer.
+   * Extend the TTL of entries read by `has_token(subject)` with a real
+   * `extendFootprintTtl` transaction. Requires a funded signer.
    */
   async extendTtl(
     signer: SignerLike,
-    subject: string
+    subject: string,
+    extendTo = DEFAULT_TTL_EXTEND_TO
   ): Promise<TransactionResult> {
-    return this.submit("has_token", [this.addressArg(subject)], signer);
+    return this.extendFootprintTtl(
+      signer,
+      "has_token",
+      [this.addressArg(subject)],
+      extendTo
+    );
   }
 
   /** Quick check: does this address hold a soulbound token? */

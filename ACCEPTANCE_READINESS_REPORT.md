@@ -65,7 +65,7 @@ Supporting documents updated in this pass: [`docs/DEVELOPER_INTEGRATION_GUIDE.md
 | Transparent scoring methodology | Yes (weights `[250,300,150,150,150]`, median, quorum, freshness, credential binding) | Yes (property tests + math) | Yes — raw formula computed 727, contract returned 727 | No | — |
 | Reputation update history | Yes (`score_history`) | Yes | Yes — recorded across nonce 1/2 | No | — |
 | Expiration / revocation handling | Yes (`max_signal_age`; oracle removal purges submissions) | Yes | Yes — removing B reduced score to 0/count 1; freshness configured 604800 s | No | No on-chain scheduler; backend keeper must keep submitting |
-| Dispute and correction | Yes (`challenge`, resolve with correction record) | Yes | Yes — borrower resolve failed on chain (`76f4718b…`); admin resolution succeeded (`ae325d7a…`) | No | Resolution is admin-trusted |
+| Dispute and correction | Yes (`challenge`, resolve with correction record); app `DisputePanel` + dashboard handlers for challenge/resolve/resolve-with-correction | Yes (contract/SDK tests; app `dispute.ts` and `DisputePanel` tests) | Yes — borrower resolve failed on chain (`76f4718b…`); admin resolution succeeded (`ae325d7a…`) | No | Resolution is admin-trusted; dispute UI not driven through the real Freighter extension; on Deployment 3 admin resolution must be scheduled through the timelock |
 | Protection against unauthorized manipulation | Yes (auth, allow-list, nonce, evidence uniqueness, dispute freeze, credential binding) | Yes | Yes — unauthorized/removed/replay/duplicate/disputed submissions rejected | No | Majority collusion of authorized oracles out of scope; off-chain methodology trusted |
 | Multiple independent oracle operators | Mechanism supports N oracles | N/A (cannot test human independence locally) | Two keys tested, **same operator** | No | **Not achieved.** Recruit ≥3 independent operators with separate custody/data pipelines; see `ORACLE_INDEPENDENCE_REPORT.md` |
 | Scoring model, trust assumptions, limitations documented | Yes | N/A | N/A | No | — |
@@ -91,9 +91,9 @@ Supporting documents updated in this pass: [`docs/DEVELOPER_INTEGRATION_GUIDE.md
 |---|---|---|---|---|---|
 | Contract access control / admin / oracle / credential / recovery / arithmetic review | Yes — internal review, `SECURITY_REVIEW_PACKAGE.md` | Contracts: 123 tests passed, 3 ignored, fmt/clippy clean | Deploy 4 negative/unauthorized transactions verified | No | Independent audit not performed |
 | Backend authn/authz, rate limiting, idempotency, secrets review | Yes — internal review; constant-time keys, rotation, memory/Redis stores, audit logs, metrics | Backend: 14 suites, 133 tests | Hosted backend read-only; no write secrets in repo | No | No live load/penetration test; no independent review |
-| Wallet signing and frontend transaction handling review | Yes — incl. Freighter `signAuthEntry` and SDK auth-entry flow | App: lint, 40 unit, production build, 4 Playwright; lending web: lint/typecheck/6 unit/build/2 mocked-Freighter Playwright | SEP-53 sign-in/verification and SDK dual-auth recovery (all-in-one and handoff) exercised on Deploy 4; CSP/X-Frame-Options checked | No | Real Freighter extension not automated in this pass for lending page or recovery handoff UI |
+| Wallet signing and frontend transaction handling review | Yes — incl. Freighter `signAuthEntry`, SDK auth-entry flow and dispute controls | App: lint, 9 suites/53 unit, production build, 4 Playwright; lending web: lint/typecheck/6 unit/build/2 mocked-Freighter Playwright | SEP-53 sign-in/verification and SDK dual-auth recovery (all-in-one and handoff) exercised on Deploy 4; CSP/X-Frame-Options checked | No | Real Freighter extension not automated in this pass for lending page, recovery handoff UI or dispute UI |
 | Privacy / sensitive data exposure review | Yes | Secret-pattern scan over tracked files: 0 Stellar-secret matches; synthetic packs kept in `/tmp` | Evidence files contain no secret material | No | External privacy/crypto review not performed |
-| Fixes from internal findings | Yes — real signed TTL renewal; `issuer_suspended` backend status; bounded event lookback; ESLint flat configs; SDK/UI dual-auth recovery implemented; selective disclosure implemented and bounded | Covered by unit/contract/backend/SDK/app tests | SDK dual-auth recovery all-in-one and handoff paths verified on Deploy 4 (state restored) | No | Real Freighter extension automated E2E for handoff UI; live TTL archival/restore not rehearsed |
+| Fixes from internal findings | Yes — direct `extendFootprintTtl` TTL renewal with sequential keeper; `issuer_suspended` backend status; bounded event lookback; ESLint flat configs; SDK/UI dual-auth recovery implemented; app dispute UI implemented; selective disclosure implemented and bounded | Covered by unit/contract/backend/SDK/app tests | SDK dual-auth recovery all-in-one and handoff paths verified on Deploy 4 (state restored); TTL keeper rehearsal 11/11 SUCCESS on Deploy 4 | No | Real Freighter extension automated E2E for handoff/dispute UI; TTL archival/restore drill not rehearsed |
 | Dependency posture | Yes | Runtime `npm audit --omit=dev`: 0 vulnerabilities across all seven packages; full-tree `--audit-level=high` passes (moderate Jest-transitive advisories only in sdk/backend/app) | N/A | No | Rust host-only advisories documented in `SECURITY_REVIEW.md` |
 | Security review package and threat model | Yes — `SECURITY_REVIEW_PACKAGE.md`, `docs/privacy-threat-model.md`, `docs/security-audit-package.md` | N/A | N/A | No | External reviewer deliverable requested in package section 12 |
 
@@ -122,11 +122,12 @@ Raw transcripts are in `docs/evidence/`.
 | Contract unit tests | `cargo test --workspace` | **123 passed**, 0 failed, 3 ignored (gas benchmarks) | same |
 | WASM manifest | `./scripts/build-wasm.sh --check` | All 5 artifacts match manifest | same |
 | SDK lint | `npm run lint` | Pass | [`dual-auth-verification.txt`](docs/evidence/dual-auth-verification.txt) |
-| SDK lint/build/tests | `npm run lint && npm run build && npx jest --runInBand` | Lint pass; build pass; 8 suites passed, 1 opt-in Testnet suite skipped; **63 passed**, 1 skipped | [`dual-auth-verification.txt`](docs/evidence/dual-auth-verification.txt), earlier transcript in `deployment4-npm-verification.txt` |
-| Backend tests | `npm test` | 14 suites, **133 passed** | [`deployment4-npm-verification.txt`](docs/evidence/deployment4-npm-verification.txt) (rerun during dual-auth pass) |
-| Main app lint/tests/build | `npm run lint && npm test && npm run build` | Lint pass; 7 suites, **40 passed**; production build pass | [`dual-auth-verification.txt`](docs/evidence/dual-auth-verification.txt) |
-| Main app browser E2E | `npm run test:e2e` (Playwright) | **4 passed** in 14.9 s | [`dual-auth-verification.txt`](docs/evidence/dual-auth-verification.txt) |
+| SDK lint/build/tests | `npm run lint && npm run build && npx jest --runInBand --testPathIgnorePatterns=testnet.integration` | Lint pass; build pass; 8 suites, **63 passed** (opt-in Testnet integration suite not run) | [`ttl-dispute-verification-2026-12-14.txt`](docs/evidence/ttl-dispute-verification-2026-12-14.txt), earlier transcript in `dual-auth-verification.txt` |
+| Backend tests | `npm test -- --runInBand` | 14 suites, **133 passed** | [`ttl-dispute-verification-2026-12-14.txt`](docs/evidence/ttl-dispute-verification-2026-12-14.txt) |
+| Main app lint/tests/build | `npm run lint && npm test -- --runInBand && npm run build` | Lint pass; 9 suites, **53 passed**; production build pass | [`ttl-dispute-verification-2026-12-14.txt`](docs/evidence/ttl-dispute-verification-2026-12-14.txt) |
+| Main app browser E2E | `npm run test:e2e` (Playwright) | **4 passed** in 14.8 s | [`ttl-dispute-verification-2026-12-14.txt`](docs/evidence/ttl-dispute-verification-2026-12-14.txt) |
 | SDK dual-auth recovery rehearsal (Testnet D4) | `node scripts/deployment4-sdk-dual-auth-recovery.mjs` | All recorded txs SUCCESS; final token holder unchanged, no pending recovery | [`deployment4-sdk-dual-auth-recovery.json`](docs/evidence/deployment4-sdk-dual-auth-recovery.json), [`deployment4-sdk-dual-auth-recovery.txt`](docs/evidence/deployment4-sdk-dual-auth-recovery.txt) |
+| TTL keeper rehearsal (Testnet D4) | `npm run keeper` with `TTL_KEEPER_EXTEND_TO=130000` and D4 index | **11/11 probes SUCCESS**, ledgers 6249313–6249323; 15 existing entries extended +5,019 to +10,165 ledgers | [`deployment4-ttl-keeper-rehearsal.json`](docs/evidence/deployment4-ttl-keeper-rehearsal.json), [`deployment4-ttl-keeper-rehearsal.txt`](docs/evidence/deployment4-ttl-keeper-rehearsal.txt) |
 | Lending root tests | `cd examples/lending-credit && npm test` | **22 passed** | [`deployment4-npm-verification.txt`](docs/evidence/deployment4-npm-verification.txt) |
 | Lending web lint/typecheck/tests/build | `npm run lint && npm run typecheck && npm test && npm run build` | Lint/typecheck pass; web unit tests pass; build pass | same |
 | Lending web browser E2E | Production build + Playwright, mocked Freighter bridge, Deployment 4 | **2 passed** in 15.8 s | [`deployment4-browser-e2e.txt`](docs/evidence/deployment4-browser-e2e.txt) |
@@ -135,7 +136,7 @@ Raw transcripts are in `docs/evidence/`.
 | Identity verifier example | `npm test` | **10 passed** | same |
 | Runtime dependency audit | `npm audit --omit=dev --audit-level=high` (7 packages) | **0 vulnerabilities** each | [`deployment4-npm-verification.txt`](docs/evidence/deployment4-npm-verification.txt) |
 | Full dependency audit gate | `npm audit --audit-level=high` (7 packages) | Exit 0; only moderate dev-transitive advisories in sdk/backend/app (18–19) | same |
-| Secret scan | Pattern scan of 313 tracked/untracked source and evidence files for Stellar secret keys | 0 matches | `SECURITY_REVIEW_PACKAGE.md` section 8 |
+| Secret scan | Pattern scan of 297 tracked/untracked source and evidence files for Stellar secret keys | 0 matches | `SECURITY_REVIEW_PACKAGE.md` section 8 |
 
 ## 4. Deployment and evidence integrity
 
@@ -175,6 +176,16 @@ Raw transcripts are in `docs/evidence/`.
   [`docs/evidence/deployment4-sdk-dual-auth-recovery.json`](docs/evidence/deployment4-sdk-dual-auth-recovery.json)
   and the transcript
   [`docs/evidence/deployment4-sdk-dual-auth-recovery.txt`](docs/evidence/deployment4-sdk-dual-auth-recovery.txt).
+- A TTL keeper rehearsal on Deployment 4 submitted 11 real `extendFootprintTtl`
+  transactions through the SDK `extendTtl` methods (all SUCCESS, ledgers
+  6249313–6249323); before/after `getLedgerEntries` snapshots show 15 existing
+  entries extended by +5,019 to +10,165 ledgers. See
+  [`docs/evidence/deployment4-ttl-keeper-rehearsal.json`](docs/evidence/deployment4-ttl-keeper-rehearsal.json)
+  and [`docs/evidence/deployment4-ttl-keeper-rehearsal.txt`](docs/evidence/deployment4-ttl-keeper-rehearsal.txt).
+- The main app now includes the dispute workflow controls with helper/component
+  tests; lint, 53 unit tests, production build and 4 Playwright smoke tests
+  pass (`docs/evidence/ttl-dispute-verification-2026-12-14.txt`). The dispute
+  flow itself was not driven through the real Freighter extension.
 
 ## 5. Identity recovery completion status
 
@@ -206,22 +217,25 @@ interpreted as resolved by this pass.
 | 2 | **Oracle operators are not independent**; both keys project-controlled on D3 and D4 | High | Not achieved | Recruit ≥3 independent operators, separate custody/data pipelines, raise quorum, publish methodology/evidence |
 | 3 | **Admin custody not independent**; D3 2-of-3 keys held in this workspace; D4 single-admin validation only | High | Not resolved | Move signer keys to independent custodians/hardware; redesign D4 as governance-equivalent if it is to persist |
 | 4 | **Selective disclosure is custom, hash-based, not zero-knowledge**; `InMemoryChallengeStore`; established standards qualitatively evaluated but not adopted/interoperability-tested | Medium–High | Implemented and tested; limitations and 2.1 comparison documented | External crypto review; migrate to SD-JWT VC/BBS+/ZK as appropriate; durable shared challenge store |
-| 5 | **Real Freighter extension not automated in this pass** for the new lending web gateway or recovery handoff UI | Medium (evidence gap) | Mocked API 6.0.1 bridge used; SDK handoff and Freighter adapter tested; earlier extension evidence exists for main app | Run automated or manual real-extension E2E for lending gateway connect, SEP-53, disclosure and recovery handoff |
+| 5 | **Real Freighter extension not automated in this pass** for the new lending web gateway or recovery handoff/dispute UI | Medium (evidence gap) | Mocked API 6.0.1 bridge used; SDK handoff, Freighter adapter and dispute UI helper/component tests pass; earlier extension evidence exists for main app | Run automated or manual real-extension E2E for lending gateway connect, SEP-53, disclosure, recovery handoff and dispute workflow |
 | 6 | **Hosted services remain on Deployment 3**; D4 not governance-equivalent; no secrets to switch | Medium | Documented | Complete Deployment 4 (or successor) governance hardening, then migrate services with verified secrets |
 | 7 | **Event history window limited** (~10,000 ledgers on public Testnet); discovery is recent activity, not lifetime history | Medium | Documented; bounded constants; `credential_types` getter exists | Use RPC archive/indexer for full history; keep getter-based reads |
-| 8 | **TTL keeper live archival/restore not rehearsed**; keeper now submits real signed txs | Medium | Unit tested; no live restoration drill | Rehearse archival/restore and keeper recovery on Testnet |
+| 8 | **TTL keeper not scheduled; live archival/restore drill not rehearsed**; keeper now submits direct `extendFootprintTtl` txs | Medium | Unit tested and live-rehearsed on Deployment 4 (11/11 SUCCESS, 15 entries extended); no archival/restore drill or schedule | Schedule keeper and rehearse archival/restore and recovery on Testnet |
 | 9 | **SDK not published to npm**; consumers must build from repository | Low–Medium | Documented | Publish package/versioning once audit and API stability done |
 | 10 | **No Mainnet deployment**; Mainnet opt-in guard remains | Scope decision | Testnet only | Complete audit, governance, oracle independence and operational rehearsals first |
 | 11 | **Rust host-only dependency advisories** documented in `SECURITY_REVIEW.md`; no formal fuzzing/threat-model workshop beyond property tests | Low–Medium | Documented | Revisit dependencies and add fuzzing before production |
 
-Resolved or addressed in this pass (for traceability): TTL renewal now uses real
-signed transactions; backend reports `issuer_suspended` instead of `valid`;
-event lookback default/cap corrected and documented; ESLint 10 flat configs
-added for app/web and wired into CI; SDK/UI dual-auth recovery implemented and
-Testnet-rehearsed (real-extension UI E2E remains in item 5); selective
-disclosure implemented with explicit non-ZK limitations; external lending
-CLI/web integration built and verified; required documentation created;
-contracts verified 123 tests with WASM manifest match.
+Resolved or addressed in this pass (for traceability): TTL renewal now uses
+direct `extendFootprintTtl` transactions with a sequential keeper and was
+live-rehearsed on Deployment 4 (11/11 SUCCESS; scheduling/archival drill remains
+in item 8); backend reports `issuer_suspended` instead of `valid`; event
+lookback default/cap corrected and documented; ESLint 10 flat configs added for
+app/web and wired into CI; SDK/UI dual-auth recovery implemented and
+Testnet-rehearsed (real-extension UI E2E remains in item 5); app dispute UI
+implemented and unit tested; selective disclosure implemented with explicit
+non-ZK limitations; external lending CLI/web integration built and verified;
+required documentation created; contracts verified 123 tests with WASM manifest
+match.
 
 ## 7. Reproduction
 

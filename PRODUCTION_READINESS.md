@@ -115,10 +115,11 @@ preserved as deployed.
    commitment. See [`docs/privacy-threat-model.md`](docs/privacy-threat-model.md).
 7. **TTL extension is short.** 100,000 ledgers (~5.8 days) can archive idle
    credentials/tokens; `credential_count` does not refresh each key it reads.
-   A read-based keeper is implemented (`backend/src/ttl-keeper.js`, `npm run
-   keeper`) and unit tested, but it has not been run against a live network and
-   still needs a maintained subject/credential index and a scheduled job. Design
-   notes and the manual restore procedure are in
+   A TTL keeper is implemented (`backend/src/ttl-keeper.js`, `npm run keeper`)
+   using sequential signed `extendFootprintTtl` transactions, unit tested and
+   live-rehearsed on Deployment 4 (11/11 SUCCESS); it still needs a maintained
+   subject/credential index, a scheduled job and an archival/restore drill.
+   Design notes and the manual restore procedure are in
    [`docs/ttl-keeper.md`](docs/ttl-keeper.md).
 
 ### P1 — required for a production service

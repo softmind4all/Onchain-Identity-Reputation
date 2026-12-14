@@ -139,8 +139,13 @@ Admin roles are enforced by contracts, not by UI visibility.
 - Structured JSON audit lines emit no secret material; `/metrics` has bounded
   labels and no addresses/keys/bodies. No metrics alerting integration beyond
   optional webhook hooks.
-- TTL keeper submits real signed transactions (a simulated read cannot extend
-  TTL); keeper tests pass, but live archival/restore has not been rehearsed.
+- TTL keeper simulates each read to get its ledger-key footprint and submits a
+  signed `extendFootprintTtl` transaction (`TTL_KEEPER_EXTEND_TO`, default
+  100,000 ledgers), sequentially with one signer. A simulated read cannot
+  extend TTL. Live Deployment 4 rehearsal: 11/11 probes SUCCESS, 15 existing
+  entries extended by +5,019 to +10,165 ledgers
+  (`docs/evidence/deployment4-ttl-keeper-rehearsal.{json,txt}`). Keeper
+  scheduling and live archival/restore are not rehearsed.
 - Hosted backend remains read-only (`ADMIN_SECRET`/`ORACLE_SECRET` unset on
   Render) and serves Deployment 3.
 
@@ -186,7 +191,8 @@ Admin roles are enforced by contracts, not by UI visibility.
 
 | Finding | Severity | Fix | Verification |
 |---|---|---|---|
-| TTL renewal previously used a simulated read (committed nothing) | High | Keeper and SDK `extendTtl` now submit real signed transactions | Unit tests; documented; live keeper not run |
+| TTL renewal previously used a simulated read (committed nothing) | High | SDK `extendTtl` simulates the read footprint and submits signed `extendFootprintTtl`; keeper runs probes sequentially with configurable `extendTo` | Unit tests (incl. sequential peak 1); live Deployment 4 rehearsal 11/11 SUCCESS, 15 entries +5,019 to +10,165 ledgers; no archival/restore drill |
+| Reputation dispute controls were SDK/script-only in the reference app | Medium (UX/functional) | `DisputePanel` and dashboard handlers for `challenge`, `resolveDispute`, `resolveDisputeWithCorrection`; validation matching contract bounds | App helper/component tests; 9 suites/53 tests, lint/build and 4 Playwright smoke tests pass; real-extension dispute flow not automated |
 | Backend reported suspended issuer credentials as `valid` | Medium | `issuer_suspended` status added and tested | Backend tests + SDK status reads |
 | Event history lookback was too large / misleading relative to observed RPC window | Medium | Default 10,000 ledgers, cap 100,000, documented limitation | SDK tests + testnet discovery |
 | SDK/UI recovery `beginRecovery` could not satisfy contract dual auth | High (UX/functional) | SDK signs new-owner auth entries (`Signer.signAuthEntry`; `beginRecovery` dual-signer; `prepareBeginRecovery`/`signBeginRecoveryAuth`/`submitBeginRecovery`); app `FreighterSigner.signAuthEntry` and three-step UI controls | SDK auth-entry tests + app adapter tests + real D4 all-in-one and handoff transactions (all SUCCESS, state restored); real-extension UI E2E still open |
@@ -200,8 +206,8 @@ Admin roles are enforced by contracts, not by UI visibility.
 3. Deployment 4 single-admin; Deployment 3 signer custody is co-located in this
    workspace despite 2-of-3 thresholds. Timelock delay 24 h on D3.
 4. SDK/UI dual-auth recovery is implemented and exercised on Testnet at the SDK
-   API level (all-in-one and handoff); the app UI handoff is Freighter-adapter
-   unit tested but not automated with the real browser extension, and on
+   API level (all-in-one and handoff); the app UI handoff and dispute controls
+   are unit tested but not automated with the real browser extension, and on
    Deployment 3 the admin is the timelock contract so admin calls must be
    scheduled through the timelock.
 5. Selective disclosure is custom, hash-based, not ZK; in-memory challenge store;
@@ -209,7 +215,8 @@ Admin roles are enforced by contracts, not by UI visibility.
 6. No Mainnet deployment; Testnet only.
 7. Event scanning window limitation affects history/discovery; on-chain
    `credential_types` getter required for complete current type list.
-8. TTL keeper not run in live archival/restore scenario.
+8. TTL keeper extension was live-rehearsed on Deployment 4; keeper is not
+   scheduled and a live archival/restore scenario has not been run.
 9. Freighter real-extension automated E2E not rerun this pass (mocked bridge
    used for lending integration evidence).
 10. Hosted Vercel/Render services serve Deployment 3, not Deployment 4; no

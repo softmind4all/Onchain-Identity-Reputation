@@ -54,6 +54,9 @@ separate from the live Deployment 3 hosted services.
 | [`deployment4-npm-verification.txt`](deployment4-npm-verification.txt) | Earlier clean SDK/backend/app/examples/lending-web lint, build, test and `npm audit` transcript (all suites passing; see also `deployment4-examples-verification.txt` and post-change `dual-auth-verification.txt`) |
 | [`deployment4-examples-verification.txt`](deployment4-examples-verification.txt) | Standalone re-run of dao-governance (15) and identity-verifier (10) |
 | [`dual-auth-verification.txt`](dual-auth-verification.txt) | Post-change SDK lint/build/tests (8 suites, 63 passed, 1 skipped), app lint/tests (40 passed)/build/Playwright (4 passed) transcript |
+| [`deployment4-ttl-keeper-rehearsal.json`](deployment4-ttl-keeper-rehearsal.json) | Deployment 4 TTL keeper rehearsal: 11/11 probes SUCCESS, 21 ledger keys measured before/after, 15 existing entries extended (+5,019 to +10,165 ledgers) |
+| [`deployment4-ttl-keeper-rehearsal.txt`](deployment4-ttl-keeper-rehearsal.txt) | Captured log of the TTL keeper rehearsal, including the earlier concurrent-run sequence failures, the sequential fix and verification details |
+| [`ttl-dispute-verification-2026-12-14.txt`](ttl-dispute-verification-2026-12-14.txt) | Post-change SDK lint/build/tests (8 suites, 63 passed), backend 133 tests (14 suites), app lint/53 tests (9 suites)/build/4 Playwright tests |
 | [`deployment-readonly-recheck-2026-12-14.txt`](deployment-readonly-recheck-2026-12-14.txt) | Read-only recheck: Deployment 3 contract/WASM evidence and 2-of-3 admin posture, SDK reads on Deployment 3 and Deployment 4, 34/34 Deployment 4 transaction statuses (including recovery completion) and 16/16 lifecycle transactions re-verified via RPC, final recovery ownership reads, hosted frontend/backend health and served Deployment 3 IDs |
 
 Screenshots: [`../screenshots/deployment4-lending-eligible.png`](../screenshots/deployment4-lending-eligible.png)
@@ -73,6 +76,8 @@ Chromium from the official 5.54.0 release.
 ## Not captured
 
 Still missing: changing the active account in the extension and confirming the
-app follows it (needs a second account), and the dispute workflow in the UI.
-These are the wallet items left in
+app follows it (needs a second account), and real-extension/browser evidence
+of the reputation dispute workflow in the UI (the controls and tests exist and
+Playwright smoke passes, but the dispute flow itself was not driven through
+Freighter). These are the wallet items left in
 [`REMAINING_BLOCKERS.md`](../../REMAINING_BLOCKERS.md) (B-05, B-10).

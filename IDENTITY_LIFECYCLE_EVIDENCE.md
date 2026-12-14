@@ -223,17 +223,18 @@ From [`deployment4-lifecycle-evidence.json`](docs/evidence/deployment4-lifecycle
   generic auth-entry signing, and the `prepareBeginRecovery` /
   `signBeginRecoveryAuth` / `submitBeginRecovery` handoff. Unit tests: 8 suites,
   63 passed, 1 skipped (opt-in Testnet suite). See
-  [`docs/evidence/dual-auth-verification.txt`](docs/evidence/dual-auth-verification.txt).
+  [`docs/evidence/ttl-dispute-verification-2026-12-14.txt`](docs/evidence/ttl-dispute-verification-2026-12-14.txt).
 - **Backend:** read-only `/v1` protocol API and tested evidence/canonical JSON
   helpers; 14 suites, 133 tests pass. Hosted Render service still serves
   Deployment 3 and remains read-only (write secrets unset).
-- **Main app (`app/`):** Next.js 16.5 production build, 40 unit tests pass,
-  lint passes, 4 Playwright browser tests pass (no-wallet dashboard, verify-page
-  input validation, malformed profile reject, navigation). UI includes connect/
-  disconnect, mint, issue/verify/revoke, renewal, suspend/resume, three-step
-  recovery begin (prepare admin XDR, sign as new owner via
-  `FreighterSigner.signAuthEntry`, submit with admin), cancel/complete controls
-  and local transaction history/status checks.
+- **Main app (`app/`):** Next.js 16.5 production build, 9 suites / 53 unit
+  tests pass, lint passes, 4 Playwright browser tests pass (no-wallet dashboard,
+  verify-page input validation, malformed profile reject, navigation). UI
+  includes connect/disconnect, mint, issue/verify/revoke, renewal,
+  suspend/resume, three-step recovery begin (prepare admin XDR, sign as new
+  owner via `FreighterSigner.signAuthEntry`, submit with admin),
+  cancel/complete controls, dispute challenge/resolve/resolve-with-correction
+  controls and local transaction history/status checks.
 - **External lending integration (`examples/lending-credit/`):** CLI and web UI
   (`examples/lending-credit/web/`) consume only the SDK. Web Playwright test
   uses a mocked Freighter postMessage bridge to exercise connect → SEP-53

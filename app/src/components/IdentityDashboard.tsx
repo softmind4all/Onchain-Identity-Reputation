@@ -29,6 +29,7 @@ import {
 } from "@/lib/format";
 import { IdentityCard } from "./IdentityCard";
 import { CredentialTable } from "./CredentialTable";
+import { DisputePanel } from "./DisputePanel";
 import { ReputationPanel } from "./ReputationPanel";
 import { WalletConnect } from "./WalletConnect";
 import {
@@ -449,6 +450,42 @@ export function IdentityDashboard() {
     );
   }
 
+  async function handleChallengeDispute(target: string) {
+    if (!clients || !wallet) return;
+    await run("Open reputation dispute", () =>
+      clients.reputation.challenge(clients.signer, wallet.address, target)
+    );
+  }
+
+  async function handleResolveDispute(target: string, clearSignals: boolean) {
+    if (!clients || !wallet) return;
+    await run("Resolve reputation dispute", () =>
+      clients.reputation.resolveDispute(
+        clients.signer,
+        target,
+        clearSignals
+      )
+    );
+  }
+
+  async function handleResolveDisputeWithCorrection(
+    target: string,
+    clearSignals: boolean,
+    reason: string,
+    evidenceHash: Uint8Array
+  ) {
+    if (!clients || !wallet) return;
+    await run("Resolve dispute with correction", () =>
+      clients.reputation.resolveDisputeWithCorrection(
+        clients.signer,
+        target,
+        clearSignals,
+        reason,
+        evidenceHash
+      )
+    );
+  }
+
   async function handleCheckTx(hash: string) {
     try {
       const status = await checkTransactionStatus(hash);
@@ -558,6 +595,21 @@ export function IdentityDashboard() {
             <ReputationPanel
               reputation={snapshot.reputation}
               capabilities={snapshot.capabilities}
+            />
+          )}
+
+          {snapshot && (
+            <DisputePanel
+              available={snapshot.capabilities.dispute}
+              disputed={snapshot.reputation.disputed}
+              defaultSubject={wallet.address}
+              disabled={tx.status === "pending"}
+              onChallenge={handleChallengeDispute}
+              onResolve={handleResolveDispute}
+              onResolveWithCorrection={handleResolveDisputeWithCorrection}
+              onError={(label, message) =>
+                setTx({ status: "error", label, error: message })
+              }
             />
           )}
 

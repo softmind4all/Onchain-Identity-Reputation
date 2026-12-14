@@ -1,16 +1,16 @@
 /**
  * Soroban TTL keeper.
  *
- * Every contract in this protocol bumps the instance TTL and the TTL of the
- * persistent entries it touches on access. The keeper therefore keeps state
- * alive by sending a real transaction for every subject and credential listed
- * in an operator-maintained index.
+ * Every contract in this protocol bumps its own keys only when remaining TTL
+ * falls below a low threshold, so replaying a view method is not a reliable
+ * way to keep entries alive. The keeper instead simulates each indexed read to
+ * discover its ledger footprint, then submits a direct `extendFootprintTtl`
+ * transaction for those keys through the SDK `extendTtl` methods. That
+ * extends contract instance/code, persistent state and cross-contract reads
+ * regardless of the contract's own threshold.
  *
- * A read is not enough. Soroban RPC simulation does not commit state, so a
- * simulated `score()` or `get()` extends nothing on chain. Each probe calls an
- * `extendTtl` method in the SDK that submits a transaction: the contract runs
- * the read internally, its TTL extension is part of the committed ledger diff,
- * and the returned value is discarded.
+ * A simulation alone is not enough: Soroban RPC simulation does not commit
+ * state. Each probe submits a signed transaction and returns its hash.
  *
  * The index exists because there is no on-chain enumeration of credential keys
  * or subject records. Operators derive it from the backend database or from
@@ -93,32 +93,9 @@ function uniqueBy(values, keyOf) {
   });
 }
 
-/**
- * Run `fn` over `items` with at most `limit` calls in flight, preserving
- * input order in the result. `fn` is expected to handle its own errors.
- */
-export async function mapLimit(items, limit, fn) {
-  if (!Number.isInteger(limit) || limit < 1) {
-    throw new Error("concurrency must be a positive integer");
-  }
-  const results = new Array(items.length);
-  let next = 0;
+export const DEFAULT_TTL_EXTEND_TO = 100_000;
 
-  const worker = async () => {
-    while (true) {
-      const index = next++;
-      if (index >= items.length) return;
-      results[index] = await fn(items[index], index);
-    }
-  };
-
-  await Promise.all(
-    Array.from({ length: Math.min(limit, items.length) }, () => worker())
-  );
-  return results;
-}
-
-function buildProbes(index, clients, signer) {
+function buildProbes(index, clients, signer, extendTo) {
   const probes = [];
 
   for (const subject of index.subjects) {
@@ -127,7 +104,7 @@ function buildProbes(index, clients, signer) {
         contract: "reputationScore",
         probe: "score",
         subject,
-        run: () => clients.reputation.extendTtl(signer, subject),
+        run: () => clients.reputation.extendTtl(signer, subject, extendTo),
       });
     }
     if (clients.credentials) {
@@ -135,7 +112,8 @@ function buildProbes(index, clients, signer) {
         contract: "credentialRegistry",
         probe: "credentialCount",
         subject,
-        run: () => clients.credentials.extendTtl(signer, subject),
+        run: () =>
+          clients.credentials.extendTtl(signer, subject, undefined, extendTo),
       });
     }
     if (clients.token) {
@@ -143,7 +121,7 @@ function buildProbes(index, clients, signer) {
         contract: "soulboundToken",
         probe: "has",
         subject,
-        run: () => clients.token.extendTtl(signer, subject),
+        run: () => clients.token.extendTtl(signer, subject, extendTo),
       });
     }
     if (clients.aggregator) {
@@ -151,7 +129,7 @@ function buildProbes(index, clients, signer) {
         contract: "identityAggregator",
         probe: "hasToken",
         subject,
-        run: () => clients.aggregator.extendTtl(signer, subject),
+        run: () => clients.aggregator.extendTtl(signer, subject, extendTo),
       });
     }
   }
@@ -164,7 +142,12 @@ function buildProbes(index, clients, signer) {
       subject,
       credentialType,
       run: () =>
-        clients.credentials.extendTtl(signer, subject, credentialType),
+        clients.credentials.extendTtl(
+          signer,
+          subject,
+          credentialType,
+          extendTo
+        ),
     });
   }
 
@@ -183,7 +166,7 @@ export async function runKeeper({
   index,
   clients = {},
   signer,
-  concurrency = 4,
+  extendTo = DEFAULT_TTL_EXTEND_TO,
   log = () => {},
 }) {
   const configured = ["reputation", "credentials", "token", "aggregator"].some(
@@ -197,30 +180,51 @@ export async function runKeeper({
   if (!signer || typeof signer.publicKey !== "function") {
     throw new Error("a signer is required to submit TTL extension transactions");
   }
+  if (!Number.isInteger(extendTo) || extendTo <= 0) {
+    throw new Error("extendTo must be a positive integer");
+  }
 
-  const probes = buildProbes(index, clients, signer);
+  const probes = buildProbes(index, clients, signer, extendTo);
   if (probes.length === 0) {
     throw new Error("TTL keeper index contains no subjects or credentials");
   }
 
-  const results = await mapLimit(probes, concurrency, async (probe) => {
-    const base = { contract: probe.contract, probe: probe.probe, subject: probe.subject };
+  // Probes run sequentially because every transaction is sourced from the
+  // same keeper account. Concurrent probes would fetch the same sequence
+  // number and all but one would fail with tx_bad_seq or be dropped.
+  const results = [];
+  for (const probe of probes) {
+    const base = {
+      contract: probe.contract,
+      probe: probe.probe,
+      subject: probe.subject,
+    };
     try {
       const result = await probe.run();
-      return { ...base, ok: true, transactionHash: result?.hash ?? null };
+      results.push({ ...base, ok: true, transactionHash: result?.hash ?? null });
     } catch (error) {
-      return { ...base, ok: false, error: error?.message ?? String(error) };
+      results.push({
+        ...base,
+        ok: false,
+        error: error?.message ?? String(error),
+      });
     }
-  });
+  }
 
   const failures = results.filter((result) => !result.ok);
   log(
     `ttl-keeper: touched ${results.length} entries, ${failures.length} failed`
   );
-  for (const failure of failures) {
-    log(
-      `ttl-keeper: FAILED ${failure.contract}.${failure.probe} ${failure.subject}: ${failure.error}`
-    );
+  for (const result of results) {
+    if (result.ok) {
+      log(
+        `ttl-keeper: OK ${result.contract}.${result.probe} ${result.subject} tx=${result.transactionHash}`
+      );
+    } else {
+      log(
+        `ttl-keeper: FAILED ${result.contract}.${result.probe} ${result.subject}: ${result.error}`
+      );
+    }
   }
 
   return { checked: results.length, results, failures };

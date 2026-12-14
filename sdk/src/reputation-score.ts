@@ -1,4 +1,7 @@
-import { SorobanContractClient } from "./client";
+import {
+  DEFAULT_TTL_EXTEND_TO,
+  SorobanContractClient,
+} from "./client";
 import {
   toCorrection,
   toDispute,
@@ -306,19 +309,21 @@ export class ReputationScoreClient extends SorobanContractClient {
   }
 
   /**
-   * Extend the stored TTL of a subject's reputation entry with a real
-   * transaction.
-   *
-   * `score()` is a read and only simulates, so it never changes ledger state.
-   * A keeper must submit a transaction that executes the contract call, which
-   * is what this method does. Requires a funded signer; the return value is
-   * discarded but the TTL extension is committed.
+   * Extend the stored TTL of a subject's reputation entries with a real
+   * `extendFootprintTtl` transaction over the footprint of `score(subject)`.
+   * Requires a funded signer.
    */
   async extendTtl(
     signer: SignerLike,
-    subject: string
+    subject: string,
+    extendTo = DEFAULT_TTL_EXTEND_TO
   ): Promise<TransactionResult> {
-    return this.submit("score", [this.addressArg(subject)], signer);
+    return this.extendFootprintTtl(
+      signer,
+      "score",
+      [this.addressArg(subject)],
+      extendTo
+    );
   }
 
   /** Returns the reputation score [0, 1000] for `subject`. */

@@ -282,8 +282,11 @@ Captured as files:
 
 Captured on 2026-12-14: a connected Freighter wallet, the two-account switch, a
 confirmed credential issue and a rejected signature
-(`docs/screenshots/freighter-*.png`). Still missing: the dispute workflow in the
-UI.
+(`docs/screenshots/freighter-*.png`). The reputation dispute workflow is now
+implemented in the main app (`DisputePanel` + dashboard handlers for
+`challenge`, `resolveDispute`, `resolveDisputeWithCorrection`) with unit tests,
+lint and Playwright smoke passing. Still missing: screenshots/real-extension
+evidence of the dispute workflow in the UI.
 
 ---
 
@@ -324,15 +327,23 @@ routine deploy.
 
 ## B-12 — TTL keeper and credential status (fixed in source 2026-12-14)
 
-**Status:** fixed and tested; not deployed.
+**Status:** fixed, tested and TTL keeper live-rehearsed; not deployed to hosted
+services and not scheduled.
 
-- The TTL keeper used simulated reads, which commit nothing. It now submits one
-  signed transaction per probe through new SDK `extendTtl` methods, requires a
-  signer, and reports each transaction hash. It still needs a funded account and
-  a scheduled run against Testnet.
+- The TTL keeper used simulated reads, which commit nothing. The SDK
+  `extendTtl` methods now simulate the read footprint and submit a signed
+  `extendFootprintTtl` transaction (configurable `TTL_KEEPER_EXTEND_TO`,
+  default 100,000 ledgers). Probes run sequentially because concurrent
+  submission with one signer reused the account sequence. On Deployment 4 on
+  2026-12-14, 11/11 probes succeeded at ledgers 6249313–6249323 and 15 existing
+  entries gained +5,019 to +10,165 ledgers of TTL. Evidence:
+  `docs/evidence/deployment4-ttl-keeper-rehearsal.{json,txt}`. Still open:
+  scheduling the keeper, and an archival/restore drill.
 - `/v1/credentials/:address/:type` reported `valid` when the issuer was
   suspended. It now returns `issuer_suspended`, and `issuerSuspended: null`
-  when the deployed ABI cannot answer. See `docs/api.md`.
+  when the deployed ABI cannot answer. See `docs/api.md`. This backend change
+  is in source with tests; hosted Render still runs the deployed read-only
+  build.
 - `sdk/README.md` added; `npm pack` now includes it. Publishing still needs an
   npm token.
 

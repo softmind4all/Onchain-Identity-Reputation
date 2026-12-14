@@ -1,0 +1,473 @@
+# TTL keeper + dispute UI verification (2026-12-14)
+
+## SDK
+
+> @stellar-identity/sdk@0.1.0 lint
+> eslint src --ext .ts
+
+
+> @stellar-identity/sdk@0.1.0 build
+> tsc
+
+PASS src/__tests__/disclosure.test.ts
+PASS src/__tests__/browser-entry.test.ts
+PASS src/__tests__/signer.test.ts
+PASS src/__tests__/auth-entry.test.ts
+PASS src/__tests__/events.test.ts
+PASS src/__tests__/commitment.test.ts
+PASS src/__tests__/convert.test.ts
+PASS src/__tests__/types.test.ts
+
+Test Suites: 8 passed, 8 total
+Tests:       63 passed, 63 total
+Snapshots:   0 total
+Time:        6.452 s, estimated 15 s
+Ran all test suites.
+
+## Backend
+
+> @stellar-identity/oracle@0.1.0 test
+> node --experimental-vm-modules node_modules/.bin/jest --forceExit --runInBand
+
+(node:115700) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS tests/protocol-api.test.js
+  ● Console
+
+    console.error
+      Error: address history adapter is unavailable
+          at /workspaces/Onchain-Identity-Reputation/backend/src/protocol-api.js:318:15
+          at handle (/workspaces/Onchain-Identity-Reputation/backend/src/protocol-api.js:144:29)
+          at /workspaces/Onchain-Identity-Reputation/backend/src/protocol-api.js:316:12
+          at Layer.handle [as handle_request] (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/layer.js:95:5)
+          at next (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/route.js:149:13)
+          at Route.dispatch (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/route.js:119:3)
+          at Layer.handle [as handle_request] (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/layer.js:95:5)
+          at /workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:284:15
+          at param (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:365:14)
+          at param (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:376:14)
+          at router.process_params (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:421:3)
+          at next (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:280:10)
+          at record (/workspaces/Onchain-Identity-Reputation/backend/src/protocol-api.js:125:5)
+          at Layer.handle [as handle_request] (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/layer.js:95:5)
+          at trim_prefix (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:328:13)
+          at /workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:286:9
+          at router.process_params (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:346:12)
+          at next (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:280:10)
+          at router.handle (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:175:3)
+          at router (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:47:12)
+          at Layer.handle [as handle_request] (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/layer.js:95:5)
+          at trim_prefix (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:328:13)
+          at /workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:286:9
+          at router.process_params (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:346:12)
+          at next (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:280:10)
+          at expressInit (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/middleware/init.js:40:5)
+          at Layer.handle [as handle_request] (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/layer.js:95:5)
+          at trim_prefix (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:328:13)
+          at /workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:286:9
+          at router.process_params (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:346:12)
+          at next (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:280:10)
+          at query (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/middleware/query.js:45:5)
+          at Layer.handle [as handle_request] (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/layer.js:95:5)
+          at trim_prefix (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:328:13)
+          at /workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:286:9
+          at router.process_params (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:346:12)
+          at next (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:280:10)
+          at router.handle (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:175:3)
+          at app.handle (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/application.js:181:10)
+          at Server.app (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/express.js:39:9)
+          at Server.emit (node:events:514:28)
+          at parserOnIncoming (node:_http_server:1293:12)
+          at HTTPParser.parserOnHeadersComplete (node:_http_common:125:17)
+
+      145 |     } catch (error) {
+      146 |       const mapped = mapError(error);
+    > 147 |       if (mapped.status >= 500) console.error(error);
+          |                                         ^
+      148 |       return res.status(mapped.status).json(mapped.body);
+      149 |     }
+      150 |   }
+
+      at handle (src/protocol-api.js:147:41)
+
+    console.error
+      ContractNotConfiguredError: credentialRegistry contract is not configured
+          at Object.isIssuer (/workspaces/Onchain-Identity-Reputation/backend/tests/protocol-api.test.js:415:15)
+          at /workspaces/Onchain-Identity-Reputation/backend/src/protocol-api.js:234:30
+          at handle (/workspaces/Onchain-Identity-Reputation/backend/src/protocol-api.js:144:29)
+          at /workspaces/Onchain-Identity-Reputation/backend/src/protocol-api.js:232:12
+          at Layer.handle [as handle_request] (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/layer.js:95:5)
+          at next (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/route.js:149:13)
+          at Route.dispatch (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/route.js:119:3)
+          at Layer.handle [as handle_request] (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/layer.js:95:5)
+          at /workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:284:15
+          at param (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:365:14)
+          at param (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:376:14)
+          at router.process_params (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:421:3)
+          at next (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:280:10)
+          at record (/workspaces/Onchain-Identity-Reputation/backend/src/protocol-api.js:125:5)
+          at Layer.handle [as handle_request] (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/layer.js:95:5)
+          at trim_prefix (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:328:13)
+          at /workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:286:9
+          at router.process_params (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:346:12)
+          at next (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:280:10)
+          at router.handle (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:175:3)
+          at router (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:47:12)
+          at Layer.handle [as handle_request] (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/layer.js:95:5)
+          at trim_prefix (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:328:13)
+          at /workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:286:9
+          at router.process_params (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:346:12)
+          at next (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:280:10)
+          at expressInit (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/middleware/init.js:40:5)
+          at Layer.handle [as handle_request] (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/layer.js:95:5)
+          at trim_prefix (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:328:13)
+          at /workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:286:9
+          at router.process_params (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:346:12)
+          at next (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:280:10)
+          at query (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/middleware/query.js:45:5)
+          at Layer.handle [as handle_request] (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/layer.js:95:5)
+          at trim_prefix (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:328:13)
+          at /workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:286:9
+          at router.process_params (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:346:12)
+          at next (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:280:10)
+          at router.handle (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:175:3)
+          at app.handle (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/application.js:181:10)
+          at Server.app (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/express.js:39:9)
+          at Server.emit (node:events:514:28)
+          at parserOnIncoming (node:_http_server:1293:12)
+          at HTTPParser.parserOnHeadersComplete (node:_http_common:125:17) {
+        contract: 'credentialRegistry',
+        code: 'CONTRACT_NOT_CONFIGURED'
+      }
+
+      145 |     } catch (error) {
+      146 |       const mapped = mapError(error);
+    > 147 |       if (mapped.status >= 500) console.error(error);
+          |                                         ^
+      148 |       return res.status(mapped.status).json(mapped.body);
+      149 |     }
+      150 |   }
+
+      at handle (src/protocol-api.js:147:41)
+
+    console.error
+      Error: simulation requires archived ledger entries to be restored; restore the contract state and retry
+          at Object.reputation (/workspaces/Onchain-Identity-Reputation/backend/tests/protocol-api.test.js:426:15)
+          at /workspaces/Onchain-Identity-Reputation/backend/src/protocol-api.js:266:35
+          at handle (/workspaces/Onchain-Identity-Reputation/backend/src/protocol-api.js:144:29)
+          at /workspaces/Onchain-Identity-Reputation/backend/src/protocol-api.js:265:12
+          at Layer.handle [as handle_request] (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/layer.js:95:5)
+          at next (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/route.js:149:13)
+          at Route.dispatch (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/route.js:119:3)
+          at Layer.handle [as handle_request] (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/layer.js:95:5)
+          at /workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:284:15
+          at param (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:365:14)
+          at param (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:376:14)
+          at router.process_params (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:421:3)
+          at next (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:280:10)
+          at record (/workspaces/Onchain-Identity-Reputation/backend/src/protocol-api.js:125:5)
+          at Layer.handle [as handle_request] (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/layer.js:95:5)
+          at trim_prefix (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:328:13)
+          at /workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:286:9
+          at router.process_params (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:346:12)
+          at next (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:280:10)
+          at router.handle (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:175:3)
+          at router (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:47:12)
+          at Layer.handle [as handle_request] (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/layer.js:95:5)
+          at trim_prefix (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:328:13)
+          at /workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:286:9
+          at router.process_params (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:346:12)
+          at next (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:280:10)
+          at expressInit (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/middleware/init.js:40:5)
+          at Layer.handle [as handle_request] (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/layer.js:95:5)
+          at trim_prefix (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:328:13)
+          at /workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:286:9
+          at router.process_params (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:346:12)
+          at next (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:280:10)
+          at query (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/middleware/query.js:45:5)
+          at Layer.handle [as handle_request] (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/layer.js:95:5)
+          at trim_prefix (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:328:13)
+          at /workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:286:9
+          at router.process_params (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:346:12)
+          at next (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:280:10)
+          at router.handle (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:175:3)
+          at app.handle (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/application.js:181:10)
+          at Server.app (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/express.js:39:9)
+          at Server.emit (node:events:514:28)
+          at parserOnIncoming (node:_http_server:1293:12)
+          at HTTPParser.parserOnHeadersComplete (node:_http_common:125:17)
+
+      145 |     } catch (error) {
+      146 |       const mapped = mapError(error);
+    > 147 |       if (mapped.status >= 500) console.error(error);
+          |                                         ^
+      148 |       return res.status(mapped.status).json(mapped.body);
+      149 |     }
+      150 |   }
+
+      at handle (src/protocol-api.js:147:41)
+
+    console.error
+      Error: rpc unavailable
+          at Object.credentialCount (/workspaces/Onchain-Identity-Reputation/backend/tests/protocol-api.test.js:450:15)
+          at /workspaces/Onchain-Identity-Reputation/backend/src/protocol-api.js:171:14
+          at handle (/workspaces/Onchain-Identity-Reputation/backend/src/protocol-api.js:144:29)
+          at /workspaces/Onchain-Identity-Reputation/backend/src/protocol-api.js:169:12
+          at Layer.handle [as handle_request] (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/layer.js:95:5)
+          at next (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/route.js:149:13)
+          at Route.dispatch (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/route.js:119:3)
+          at Layer.handle [as handle_request] (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/layer.js:95:5)
+          at /workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:284:15
+          at param (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:365:14)
+          at param (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:376:14)
+          at router.process_params (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:421:3)
+          at next (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:280:10)
+          at record (/workspaces/Onchain-Identity-Reputation/backend/src/protocol-api.js:125:5)
+          at Layer.handle [as handle_request] (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/layer.js:95:5)
+          at trim_prefix (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:328:13)
+          at /workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:286:9
+          at router.process_params (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:346:12)
+          at next (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:280:10)
+          at router.handle (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:175:3)
+          at router (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:47:12)
+          at Layer.handle [as handle_request] (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/layer.js:95:5)
+          at trim_prefix (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:328:13)
+          at /workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:286:9
+          at router.process_params (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:346:12)
+          at next (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:280:10)
+          at expressInit (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/middleware/init.js:40:5)
+          at Layer.handle [as handle_request] (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/layer.js:95:5)
+          at trim_prefix (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:328:13)
+          at /workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:286:9
+          at router.process_params (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:346:12)
+          at next (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:280:10)
+          at query (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/middleware/query.js:45:5)
+          at Layer.handle [as handle_request] (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/layer.js:95:5)
+          at trim_prefix (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:328:13)
+          at /workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:286:9
+          at router.process_params (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:346:12)
+          at next (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:280:10)
+          at router.handle (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/router/index.js:175:3)
+          at app.handle (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/application.js:181:10)
+          at Server.app (/workspaces/Onchain-Identity-Reputation/backend/node_modules/express/lib/express.js:39:9)
+          at Server.emit (node:events:514:28)
+          at parserOnIncoming (node:_http_server:1293:12)
+          at HTTPParser.parserOnHeadersComplete (node:_http_common:125:17)
+
+      145 |     } catch (error) {
+      146 |       const mapped = mapError(error);
+    > 147 |       if (mapped.status >= 500) console.error(error);
+          |                                         ^
+      148 |       return res.status(mapped.status).json(mapped.body);
+      149 |     }
+      150 |   }
+
+      at handle (src/protocol-api.js:147:41)
+
+PASS tests/app.test.js
+  ● Console
+
+    console.error
+      Error: rpc unavailable
+          at Object.<anonymous> (/workspaces/Onchain-Identity-Reputation/backend/tests/app.test.js:161:7)
+          at Promise.then.completed (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/utils.js:298:28)
+          at new Promise (<anonymous>)
+          at callAsyncCircusFn (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/utils.js:231:10)
+          at _callCircusTest (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/run.js:316:40)
+          at processTicksAndRejections (node:internal/process/task_queues:104:5)
+          at _runTest (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/run.js:252:3)
+          at _runTestsForDescribeBlock (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/run.js:126:9)
+          at _runTestsForDescribeBlock (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/run.js:121:9)
+          at run (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/run.js:71:3)
+          at runAndTransformResultsToJestFormat (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/legacy-code-todo-rewrite/jestAdapterInit.js:122:21)
+          at jestAdapter (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/legacy-code-todo-rewrite/jestAdapter.js:79:19)
+          at runTestInternal (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-runner/build/runTest.js:367:16)
+          at runTest (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-runner/build/runTest.js:444:34)
+
+      246 |       });
+      247 |     } catch (err) {
+    > 248 |       console.error(err);
+          |               ^
+      249 |       void alert("signal_pipeline_error", {
+      250 |         severity: "warning",
+      251 |         message: "signal pipeline failed",
+
+      at src/app.js:248:15
+
+    console.error
+      Error: tx failed
+          at Object.<anonymous> (/workspaces/Onchain-Identity-Reputation/backend/tests/app.test.js:229:45)
+          at Promise.then.completed (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/utils.js:298:28)
+          at new Promise (<anonymous>)
+          at callAsyncCircusFn (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/utils.js:231:10)
+          at _callCircusTest (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/run.js:316:40)
+          at processTicksAndRejections (node:internal/process/task_queues:104:5)
+          at _runTest (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/run.js:252:3)
+          at _runTestsForDescribeBlock (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/run.js:126:9)
+          at _runTestsForDescribeBlock (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/run.js:121:9)
+          at run (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/run.js:71:3)
+          at runAndTransformResultsToJestFormat (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/legacy-code-todo-rewrite/jestAdapterInit.js:122:21)
+          at jestAdapter (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/legacy-code-todo-rewrite/jestAdapter.js:79:19)
+          at runTestInternal (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-runner/build/runTest.js:367:16)
+          at runTest (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-runner/build/runTest.js:444:34)
+
+      344 |           fields: { requestId, address, error: message },
+      345 |         });
+    > 346 |         console.error(err);
+          |                 ^
+      347 |         return { status: 502, body: { error: message } };
+      348 |       }
+      349 |     });
+
+      at src/app.js:346:17
+      at run (src/idempotency.js:136:22)
+      at src/app.js:279:5
+
+PASS tests/horizon.test.js
+PASS tests/idempotency.test.js
+  ● Console
+
+    console.error
+      Error: rpc unavailable
+          at Object.<anonymous> (/workspaces/Onchain-Identity-Reputation/backend/tests/idempotency.test.js:95:30)
+          at Promise.then.completed (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/utils.js:298:28)
+          at new Promise (<anonymous>)
+          at callAsyncCircusFn (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/utils.js:231:10)
+          at _callCircusTest (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/run.js:316:40)
+          at processTicksAndRejections (node:internal/process/task_queues:104:5)
+          at _runTest (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/run.js:252:3)
+          at _runTestsForDescribeBlock (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/run.js:126:9)
+          at _runTestsForDescribeBlock (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/run.js:121:9)
+          at run (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/run.js:71:3)
+          at runAndTransformResultsToJestFormat (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/legacy-code-todo-rewrite/jestAdapterInit.js:122:21)
+          at jestAdapter (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/legacy-code-todo-rewrite/jestAdapter.js:79:19)
+          at runTestInternal (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-runner/build/runTest.js:367:16)
+          at runTest (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-runner/build/runTest.js:444:34)
+
+      344 |           fields: { requestId, address, error: message },
+      345 |         });
+    > 346 |         console.error(err);
+          |                 ^
+      347 |         return { status: 502, body: { error: message } };
+      348 |       }
+      349 |     });
+
+      at src/app.js:346:17
+      at run (src/idempotency.js:189:22)
+      at src/app.js:279:5
+
+PASS tests/rate-limit.test.js
+PASS tests/metrics.test.js
+PASS tests/audit-log.test.js
+  ● Console
+
+    console.error
+      Error: tx failed
+          at Object.<anonymous> (/workspaces/Onchain-Identity-Reputation/backend/tests/audit-log.test.js:103:45)
+          at Promise.then.completed (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/utils.js:298:28)
+          at new Promise (<anonymous>)
+          at callAsyncCircusFn (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/utils.js:231:10)
+          at _callCircusTest (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/run.js:316:40)
+          at processTicksAndRejections (node:internal/process/task_queues:104:5)
+          at _runTest (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/run.js:252:3)
+          at _runTestsForDescribeBlock (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/run.js:126:9)
+          at _runTestsForDescribeBlock (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/run.js:121:9)
+          at run (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/run.js:71:3)
+          at runAndTransformResultsToJestFormat (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/legacy-code-todo-rewrite/jestAdapterInit.js:122:21)
+          at jestAdapter (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-circus/build/legacy-code-todo-rewrite/jestAdapter.js:79:19)
+          at runTestInternal (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-runner/build/runTest.js:367:16)
+          at runTest (/workspaces/Onchain-Identity-Reputation/backend/node_modules/jest-runner/build/runTest.js:444:34)
+
+      344 |           fields: { requestId, address, error: message },
+      345 |         });
+    > 346 |         console.error(err);
+          |                 ^
+      347 |         return { status: 502, body: { error: message } };
+      348 |       }
+      349 |     });
+
+      at src/app.js:346:17
+      at run (src/idempotency.js:136:22)
+      at src/app.js:279:5
+
+PASS tests/signals.test.js
+PASS tests/protocol-reader.test.js
+PASS tests/ttl-keeper.test.js
+PASS tests/rate-limit-store.test.js
+PASS tests/evidence.test.js
+PASS tests/alerting.test.js
+PASS tests/redis-idempotency-store.test.js
+
+Test Suites: 14 passed, 14 total
+Tests:       133 passed, 133 total
+Snapshots:   0 total
+Time:        5.912 s
+Ran all test suites.
+Force exiting Jest: Have you considered using `--detectOpenHandles` to detect async operations that kept running after all tests finished?
+
+## Main app
+
+> stellar-identity-app@0.1.0 lint
+> eslint src e2e
+
+
+> stellar-identity-app@0.1.0 test
+> jest --runInBand
+
+PASS __tests__/DisputePanel.test.tsx
+PASS __tests__/freighter.test.ts
+PASS __tests__/IdentityCard.test.tsx
+PASS __tests__/csp.test.ts
+PASS __tests__/reputation.test.ts
+PASS __tests__/network.test.ts
+PASS __tests__/commitment.test.ts
+PASS __tests__/format.test.ts
+PASS __tests__/dispute.test.ts
+
+Test Suites: 9 passed, 9 total
+Tests:       53 passed, 53 total
+Snapshots:   0 total
+Time:        2.086 s
+Ran all test suites.
+
+> stellar-identity-app@0.1.0 build
+> next build
+
+▲ Next.js 16.5.0 (Turbopack)
+✓ Running next.config.js took 20ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 3.4s
+  Running TypeScript ...
+  Finished TypeScript in 5.0s ...
+  Collecting page data using 1 worker ...
+  Generating static pages using 1 worker (0/1) ...
+✓ Generating static pages using 1 worker (1/1) in 140ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ƒ /
+├ ƒ /_not-found
+├ ƒ /profile/[address]
+└ ƒ /verify
+
+
+ƒ Proxy (Middleware)
+
+ƒ  (Dynamic)  server-rendered on demand
+
+
+> stellar-identity-app@0.1.0 test:e2e
+> playwright test
+
+
+Running 4 tests using 1 worker
+
+  ✓  1 [chromium] › e2e/ui.spec.ts:9:1 › dashboard renders with a CSP nonce and a safe no-wallet path (767ms)
+  ✓  2 [chromium] › e2e/ui.spec.ts:31:1 › public verification page validates input before any network call (724ms)
+  ✓  3 [chromium] › e2e/ui.spec.ts:47:1 › public profile rejects a malformed address (440ms)
+  ✓  4 [chromium] › e2e/ui.spec.ts:55:1 › navigation reaches the verification page from the home page (623ms)
+
+  4 passed (14.8s)
+
+All commands exited successfully.

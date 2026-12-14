@@ -2,7 +2,9 @@ import {
   Account,
   BASE_FEE,
   Contract,
+  Operation,
   rpc,
+  SorobanDataBuilder,
   Transaction,
   TransactionBuilder,
   nativeToScVal,
@@ -18,6 +20,9 @@ import type {
 } from "./types";
 
 const POLL_INTERVAL_MS = 1_000;
+
+/** Default minimum TTL, in ledgers, requested by SDK TTL extension helpers. */
+export const DEFAULT_TTL_EXTEND_TO = 100_000;
 
 /**
  * Shared plumbing for all typed contract clients.
@@ -218,5 +223,77 @@ export abstract class SorobanContractClient {
     const prepared = await this.prepareCall(method, args, signer.publicKey());
     const authorized = await this.signAuthEntries(prepared, authSigners);
     return this.submitPrepared<T>(authorized, signer);
+  }
+
+  /**
+   * Extend the TTL of all ledger entries touched by a simulated contract call.
+   *
+   * Contracts only bump their own keys when remaining TTL falls below their
+   * threshold, so replaying a read method is not a reliable keeper mechanism.
+   * This simulates the call to discover its exact footprint (contract
+   * instance/code, persistent data and cross-contract reads), then submits a
+   * direct `extendFootprintTtl` transaction for those keys.
+   */
+  protected async extendFootprintTtl<T>(
+    signerLike: SignerLike,
+    method: string,
+    args: xdr.ScVal[],
+    extendTo = DEFAULT_TTL_EXTEND_TO
+  ): Promise<TransactionResult<T>> {
+    if (!Number.isInteger(extendTo) || extendTo <= 0) {
+      throw new Error(`invalid extendTo value: ${extendTo}`);
+    }
+    const signer = coerceSigner(signerLike);
+    const source = signer.publicKey();
+
+    const simulationTx = new TransactionBuilder(new Account(source, "0"), {
+      fee: this.config.fee ?? BASE_FEE,
+      networkPassphrase: this.config.networkPassphrase,
+    })
+      .addOperation(this.contract.call(method, ...args))
+      .setTimeout(this.config.timeoutSeconds ?? 30)
+      .build();
+
+    const simulation =
+      await this.server.simulateTransaction(simulationTx);
+    if (rpc.Api.isSimulationError(simulation)) {
+      throw new Error(`simulation failed: ${simulation.error}`);
+    }
+    if (rpc.Api.isSimulationRestore(simulation)) {
+      throw new Error(
+        "simulation requires archived ledger entries to be restored; " +
+          "restore the contract state and retry"
+      );
+    }
+
+    const footprint = (
+      simulation as rpc.Api.SimulateTransactionSuccessResponse
+    ).transactionData.getFootprint();
+    const seen = new Set<string>();
+    const keys = [...footprint.readOnly, ...footprint.readWrite].filter(
+      (key) => {
+        const encoded = key.toXDR("base64");
+        if (seen.has(encoded)) return false;
+        seen.add(encoded);
+        return true;
+      }
+    );
+    if (keys.length === 0) {
+      throw new Error("simulation returned an empty footprint");
+    }
+
+    const account = await this.server.getAccount(source);
+    const ttlTx = new TransactionBuilder(account, {
+      fee: this.config.fee ?? BASE_FEE,
+      networkPassphrase: this.config.networkPassphrase,
+    })
+      .addOperation(Operation.extendFootprintTtl({ extendTo }))
+      .setSorobanData(
+        new SorobanDataBuilder().setFootprint(keys, []).build()
+      )
+      .setTimeout(this.config.timeoutSeconds ?? 30)
+      .build();
+    const prepared = await this.server.prepareTransaction(ttlTx);
+    return this.submitPrepared<T>(prepared, signer);
   }
 }

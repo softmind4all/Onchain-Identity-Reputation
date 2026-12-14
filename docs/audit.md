@@ -84,8 +84,10 @@ Severity uses Critical / High / Medium / Low / Informational.
 - **Status:** Fixed.
 - **Residual:** the policy is fixed in code; there is no admin-tunable TTL or
   automated keeper. An idle contract can still archive if nobody touches it.
-  A read-based keeper (`backend/src/ttl-keeper.js`) now exists and is unit
-  tested, but it needs a maintained index and a scheduled production run.
+  A TTL keeper (`backend/src/ttl-keeper.js`) now submits sequential signed
+  `extendFootprintTtl` transactions; it is unit tested and live-rehearsed on
+  Deployment 4 (11/11 SUCCESS), but still needs a maintained index, a scheduled
+  production run and an archival/restore drill.
 
 ### H-2 — Any whitelisted issuer could overwrite another issuer's credential
 

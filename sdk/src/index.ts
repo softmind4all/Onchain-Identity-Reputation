@@ -1,3 +1,4 @@
+export { DEFAULT_TTL_EXTEND_TO } from "./client";
 export { SoulboundTokenClient } from "./soulbound-token";
 export { CredentialRegistryClient } from "./credential-registry";
 export { ReputationScoreClient } from "./reputation-score";

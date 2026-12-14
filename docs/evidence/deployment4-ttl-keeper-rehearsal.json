@@ -1,0 +1,336 @@
+{
+  "generatedAt": "2026-12-14T17:44:47.654Z",
+  "network": "testnet",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "extendTo": 130000,
+  "admin": "GA6IVKFZXRQ4AH4GSE6J5ERC66BAXHH4T7MQO65EP43ULBGMFFQCKXYX",
+  "contracts": {
+    "soulboundToken": "CAOZYKXTWKFPDFZOFVWYLSKO6AVKEDFAAYXUIXBV7H6DYREEMN5UMW5S",
+    "credentialRegistry": "CC4A4QLHYIMD2RHL3I6QSEE7EPG2MX3554A5CGJMNUTBBCO3H7SDNEHI",
+    "reputationScore": "CBAFL2URTHJFHDBZMN5VVDGE75BXVTNRMVIJSUQB2AAQLGPKSUJII2TL",
+    "identityAggregator": "CAPMPQMGE5XVZW22PUXKA6ON7NSYV6ZJLOQPD7OZW4QYQTRUAC5SJBPC"
+  },
+  "before": {
+    "capturedAt": "2026-12-14T17:43:30.137Z",
+    "latestLedger": 6249311,
+    "totalKeys": 21
+  },
+  "after": {
+    "capturedAt": "2026-12-14T17:44:46.374Z",
+    "latestLedger": 6249326,
+    "totalKeys": 21
+  },
+  "keeperLog": [
+    "ttl-keeper: touched 11 entries, 0 failed",
+    "ttl-keeper: OK reputationScore.score GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP tx=5f4c2a3016b5ff7b6c5f58830b4b80ef1b858e8b0a5b800351fb0bf38cfb27dc",
+    "ttl-keeper: OK credentialRegistry.credentialCount GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP tx=181d71b9d5baaface424c38476e1448a1e01c1163b642141cbffa8b11a915d3b",
+    "ttl-keeper: OK soulboundToken.has GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP tx=422aac91ebc2475550fa8dd7472723a7d694cbc60e09cee992e5d9be55a4d4b5",
+    "ttl-keeper: OK identityAggregator.hasToken GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP tx=75515d30cbfdeafa44daea3544e7987bb15f0c942f4f8d0e4c2de9b70e367655",
+    "ttl-keeper: OK reputationScore.score GDYDMC5TSALMH6WDBZOB4YCEH3AJIKAZ3A776UQBFSPDPUC5DZHCW2TR tx=83171549b546efb00b7805fdd6c9e99cd0ba8c093aed8a2f05bc1434ff797b37",
+    "ttl-keeper: OK credentialRegistry.credentialCount GDYDMC5TSALMH6WDBZOB4YCEH3AJIKAZ3A776UQBFSPDPUC5DZHCW2TR tx=dc7e3197d4b357a450f0a74c4f079d47ae1b01ff689fe9b57220e0e52a0408ed",
+    "ttl-keeper: OK soulboundToken.has GDYDMC5TSALMH6WDBZOB4YCEH3AJIKAZ3A776UQBFSPDPUC5DZHCW2TR tx=e1791d82941b8b804265f736a5c30d48ac209163536364164bd33762e8bd0c74",
+    "ttl-keeper: OK identityAggregator.hasToken GDYDMC5TSALMH6WDBZOB4YCEH3AJIKAZ3A776UQBFSPDPUC5DZHCW2TR tx=addb45d76d0119e96fe4f106c3f81143747e3ec6cdbe445df67ada5055b8f847",
+    "ttl-keeper: OK credentialRegistry.get:KYC GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP tx=c63028907e6fb477f71a417dae2081af8dd89dda1f9bf010661fe880c3021360",
+    "ttl-keeper: OK credentialRegistry.get:RESIDENCY GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP tx=e28ded54bb83ad5e0c4a94a662d0bf4103ebbcf6c87feaf68b428ec1646e7480",
+    "ttl-keeper: OK credentialRegistry.get:TEMP GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP tx=6c238e933bd908a4715c9315b9a21d7c6e390a2631ba95d3ce148eb9dd60b34d"
+  ],
+  "transactions": [
+    {
+      "probe": "reputationScore.score",
+      "subject": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+      "hash": "5f4c2a3016b5ff7b6c5f58830b4b80ef1b858e8b0a5b800351fb0bf38cfb27dc",
+      "status": "SUCCESS",
+      "ledger": 6249313
+    },
+    {
+      "probe": "credentialRegistry.credentialCount",
+      "subject": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+      "hash": "181d71b9d5baaface424c38476e1448a1e01c1163b642141cbffa8b11a915d3b",
+      "status": "SUCCESS",
+      "ledger": 6249314
+    },
+    {
+      "probe": "soulboundToken.has",
+      "subject": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+      "hash": "422aac91ebc2475550fa8dd7472723a7d694cbc60e09cee992e5d9be55a4d4b5",
+      "status": "SUCCESS",
+      "ledger": 6249315
+    },
+    {
+      "probe": "identityAggregator.hasToken",
+      "subject": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+      "hash": "75515d30cbfdeafa44daea3544e7987bb15f0c942f4f8d0e4c2de9b70e367655",
+      "status": "SUCCESS",
+      "ledger": 6249316
+    },
+    {
+      "probe": "reputationScore.score",
+      "subject": "GDYDMC5TSALMH6WDBZOB4YCEH3AJIKAZ3A776UQBFSPDPUC5DZHCW2TR",
+      "hash": "83171549b546efb00b7805fdd6c9e99cd0ba8c093aed8a2f05bc1434ff797b37",
+      "status": "SUCCESS",
+      "ledger": 6249317
+    },
+    {
+      "probe": "credentialRegistry.credentialCount",
+      "subject": "GDYDMC5TSALMH6WDBZOB4YCEH3AJIKAZ3A776UQBFSPDPUC5DZHCW2TR",
+      "hash": "dc7e3197d4b357a450f0a74c4f079d47ae1b01ff689fe9b57220e0e52a0408ed",
+      "status": "SUCCESS",
+      "ledger": 6249318
+    },
+    {
+      "probe": "soulboundToken.has",
+      "subject": "GDYDMC5TSALMH6WDBZOB4YCEH3AJIKAZ3A776UQBFSPDPUC5DZHCW2TR",
+      "hash": "e1791d82941b8b804265f736a5c30d48ac209163536364164bd33762e8bd0c74",
+      "status": "SUCCESS",
+      "ledger": 6249319
+    },
+    {
+      "probe": "identityAggregator.hasToken",
+      "subject": "GDYDMC5TSALMH6WDBZOB4YCEH3AJIKAZ3A776UQBFSPDPUC5DZHCW2TR",
+      "hash": "addb45d76d0119e96fe4f106c3f81143747e3ec6cdbe445df67ada5055b8f847",
+      "status": "SUCCESS",
+      "ledger": 6249320
+    },
+    {
+      "probe": "credentialRegistry.get:KYC",
+      "subject": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+      "hash": "c63028907e6fb477f71a417dae2081af8dd89dda1f9bf010661fe880c3021360",
+      "status": "SUCCESS",
+      "ledger": 6249321
+    },
+    {
+      "probe": "credentialRegistry.get:RESIDENCY",
+      "subject": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+      "hash": "e28ded54bb83ad5e0c4a94a662d0bf4103ebbcf6c87feaf68b428ec1646e7480",
+      "status": "SUCCESS",
+      "ledger": 6249322
+    },
+    {
+      "probe": "credentialRegistry.get:TEMP",
+      "subject": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+      "hash": "6c238e933bd908a4715c9315b9a21d7c6e390a2631ba95d3ce148eb9dd60b34d",
+      "status": "SUCCESS",
+      "ledger": 6249323
+    }
+  ],
+  "entries": [
+    {
+      "key": "AAAABgAAAAFAVeqRmdJTjDlje1qMxP9Des2xZVCZUgHQAQWZ6pUShAAAABAAAAABAAAAAgAAAA8AAAAHRGlzcHV0ZQAAAAASAAAAAAAAAABBowFonJ0oH3NW60MfAxF/OwgOxLnSSJRePph3HpIegwAAAAE=",
+      "contractType": "contractData",
+      "liveUntilLedgerSeq": null,
+      "liveUntilBefore": null,
+      "liveUntilAfter": null,
+      "deltaLedgers": null,
+      "ledgerAtLastModifiedBefore": null,
+      "ledgerAtLastModifiedAfter": null
+    },
+    {
+      "key": "AAAABgAAAAFAVeqRmdJTjDlje1qMxP9Des2xZVCZUgHQAQWZ6pUShAAAABAAAAABAAAAAwAAAA8AAAANT3JhY2xlU2lnbmFscwAAAAAAABIAAAAAAAAAAEGjAWicnSgfc1brQx8DEX87CA7EudJIlF4+mHcekh6DAAAAEgAAAAAAAAAAjo2H40ypEBvTX0Sc7vslvgVY7xcpSjtF+nCYZZMxahwAAAAB",
+      "contractType": "contractData",
+      "liveUntilLedgerSeq": 6379313,
+      "liveUntilBefore": 6369248,
+      "liveUntilAfter": 6379313,
+      "deltaLedgers": 10065,
+      "ledgerAtLastModifiedBefore": null,
+      "ledgerAtLastModifiedAfter": null
+    },
+    {
+      "key": "AAAABgAAAAFAVeqRmdJTjDlje1qMxP9Des2xZVCZUgHQAQWZ6pUShAAAABAAAAABAAAAAwAAAA8AAAANT3JhY2xlU2lnbmFscwAAAAAAABIAAAAAAAAAAEGjAWicnSgfc1brQx8DEX87CA7EudJIlF4+mHcekh6DAAAAEgAAAAAAAAAArkfDzz0dzWS9D0dpDx7GAqtPI2v1Ucyf+COXhtgcfmEAAAAB",
+      "contractType": "contractData",
+      "liveUntilLedgerSeq": 6379313,
+      "liveUntilBefore": 6369242,
+      "liveUntilAfter": 6379313,
+      "deltaLedgers": 10071,
+      "ledgerAtLastModifiedBefore": null,
+      "ledgerAtLastModifiedAfter": null
+    },
+    {
+      "key": "AAAABgAAAAFAVeqRmdJTjDlje1qMxP9Des2xZVCZUgHQAQWZ6pUShAAAABQAAAAB",
+      "contractType": "contractData",
+      "liveUntilLedgerSeq": 6379317,
+      "liveUntilBefore": 6369154,
+      "liveUntilAfter": 6379317,
+      "deltaLedgers": 10163,
+      "ledgerAtLastModifiedBefore": null,
+      "ledgerAtLastModifiedAfter": null
+    },
+    {
+      "key": "AAAABgAAAAG4DkFnwhg9ROvaPQkQnyPNpl997wHRGSxtJhCJ2z/kNgAAABAAAAABAAAAAwAAAA8AAAAKQ3JlZGVudGlhbAAAAAAAEgAAAAAAAAAAQaMBaJydKB9zVutDHwMRfzsIDsS50kiUXj6Ydx6SHoMAAAAOAAAAA0tZQwAAAAAB",
+      "contractType": "contractData",
+      "liveUntilLedgerSeq": 6379321,
+      "liveUntilBefore": 6374301,
+      "liveUntilAfter": 6379321,
+      "deltaLedgers": 5020,
+      "ledgerAtLastModifiedBefore": null,
+      "ledgerAtLastModifiedAfter": null
+    },
+    {
+      "key": "AAAABgAAAAG4DkFnwhg9ROvaPQkQnyPNpl997wHRGSxtJhCJ2z/kNgAAABAAAAABAAAAAwAAAA8AAAAKQ3JlZGVudGlhbAAAAAAAEgAAAAAAAAAAQaMBaJydKB9zVutDHwMRfzsIDsS50kiUXj6Ydx6SHoMAAAAOAAAACVJFU0lERU5DWQAAAAAAAAE=",
+      "contractType": "contractData",
+      "liveUntilLedgerSeq": 6379322,
+      "liveUntilBefore": 6374302,
+      "liveUntilAfter": 6379322,
+      "deltaLedgers": 5020,
+      "ledgerAtLastModifiedBefore": null,
+      "ledgerAtLastModifiedAfter": null
+    },
+    {
+      "key": "AAAABgAAAAG4DkFnwhg9ROvaPQkQnyPNpl997wHRGSxtJhCJ2z/kNgAAABAAAAABAAAAAwAAAA8AAAAKQ3JlZGVudGlhbAAAAAAAEgAAAAAAAAAAQaMBaJydKB9zVutDHwMRfzsIDsS50kiUXj6Ydx6SHoMAAAAOAAAABFRFTVAAAAAB",
+      "contractType": "contractData",
+      "liveUntilLedgerSeq": 6379323,
+      "liveUntilBefore": 6374303,
+      "liveUntilAfter": 6379323,
+      "deltaLedgers": 5020,
+      "ledgerAtLastModifiedBefore": null,
+      "ledgerAtLastModifiedAfter": null
+    },
+    {
+      "key": "AAAABgAAAAG4DkFnwhg9ROvaPQkQnyPNpl997wHRGSxtJhCJ2z/kNgAAABAAAAABAAAAAgAAAA8AAAAMU3ViamVjdFR5cGVzAAAAEgAAAAAAAAAAQaMBaJydKB9zVutDHwMRfzsIDsS50kiUXj6Ydx6SHoMAAAAB",
+      "contractType": "contractData",
+      "liveUntilLedgerSeq": 6379313,
+      "liveUntilBefore": 6369236,
+      "liveUntilAfter": 6379313,
+      "deltaLedgers": 10077,
+      "ledgerAtLastModifiedBefore": null,
+      "ledgerAtLastModifiedAfter": null
+    },
+    {
+      "key": "AAAABgAAAAG4DkFnwhg9ROvaPQkQnyPNpl997wHRGSxtJhCJ2z/kNgAAABQAAAAB",
+      "contractType": "contractData",
+      "liveUntilLedgerSeq": 6379323,
+      "liveUntilBefore": 6374303,
+      "liveUntilAfter": 6379323,
+      "deltaLedgers": 5020,
+      "ledgerAtLastModifiedBefore": null,
+      "ledgerAtLastModifiedAfter": null
+    },
+    {
+      "key": "AAAAB1aU2ycpLEuS2wu5YomZ3l3SdM/jSsI9FfnXGfbfKh44",
+      "contractType": "contractCode",
+      "liveUntilLedgerSeq": 6379323,
+      "liveUntilBefore": 6374303,
+      "liveUntilAfter": 6379323,
+      "deltaLedgers": 5020,
+      "ledgerAtLastModifiedBefore": null,
+      "ledgerAtLastModifiedAfter": null
+    },
+    {
+      "key": "AAAAB5X2ibbGOIOI/s1npPn5JnkfWu+pBZfvt9kSHnhtzRCB",
+      "contractType": "contractCode",
+      "liveUntilLedgerSeq": 6379317,
+      "liveUntilBefore": 6369153,
+      "liveUntilAfter": 6379317,
+      "deltaLedgers": 10164,
+      "ledgerAtLastModifiedBefore": null,
+      "ledgerAtLastModifiedAfter": null
+    },
+    {
+      "key": "AAAABgAAAAFAVeqRmdJTjDlje1qMxP9Des2xZVCZUgHQAQWZ6pUShAAAABAAAAABAAAAAgAAAA8AAAAHRGlzcHV0ZQAAAAASAAAAAAAAAADwNguzkBbD+sMOXB5gRD7AlCgZ2D//UgEsnjfQXR5OKwAAAAE=",
+      "contractType": "contractData",
+      "liveUntilLedgerSeq": null,
+      "liveUntilBefore": null,
+      "liveUntilAfter": null,
+      "deltaLedgers": null,
+      "ledgerAtLastModifiedBefore": null,
+      "ledgerAtLastModifiedAfter": null
+    },
+    {
+      "key": "AAAABgAAAAFAVeqRmdJTjDlje1qMxP9Des2xZVCZUgHQAQWZ6pUShAAAABAAAAABAAAAAwAAAA8AAAANT3JhY2xlU2lnbmFscwAAAAAAABIAAAAAAAAAAPA2C7OQFsP6ww5cHmBEPsCUKBnYP/9SASyeN9BdHk4rAAAAEgAAAAAAAAAAjo2H40ypEBvTX0Sc7vslvgVY7xcpSjtF+nCYZZMxahwAAAAB",
+      "contractType": "contractData",
+      "liveUntilLedgerSeq": null,
+      "liveUntilBefore": null,
+      "liveUntilAfter": null,
+      "deltaLedgers": null,
+      "ledgerAtLastModifiedBefore": null,
+      "ledgerAtLastModifiedAfter": null
+    },
+    {
+      "key": "AAAABgAAAAFAVeqRmdJTjDlje1qMxP9Des2xZVCZUgHQAQWZ6pUShAAAABAAAAABAAAAAwAAAA8AAAANT3JhY2xlU2lnbmFscwAAAAAAABIAAAAAAAAAAPA2C7OQFsP6ww5cHmBEPsCUKBnYP/9SASyeN9BdHk4rAAAAEgAAAAAAAAAArkfDzz0dzWS9D0dpDx7GAqtPI2v1Ucyf+COXhtgcfmEAAAAB",
+      "contractType": "contractData",
+      "liveUntilLedgerSeq": null,
+      "liveUntilBefore": null,
+      "liveUntilAfter": null,
+      "deltaLedgers": null,
+      "ledgerAtLastModifiedBefore": null,
+      "ledgerAtLastModifiedAfter": null
+    },
+    {
+      "key": "AAAABgAAAAG4DkFnwhg9ROvaPQkQnyPNpl997wHRGSxtJhCJ2z/kNgAAABAAAAABAAAAAgAAAA8AAAAMU3ViamVjdFR5cGVzAAAAEgAAAAAAAAAA8DYLs5AWw/rDDlweYEQ+wJQoGdg//1IBLJ430F0eTisAAAAB",
+      "contractType": "contractData",
+      "liveUntilLedgerSeq": null,
+      "liveUntilBefore": null,
+      "liveUntilAfter": null,
+      "deltaLedgers": null,
+      "ledgerAtLastModifiedBefore": null,
+      "ledgerAtLastModifiedAfter": null
+    },
+    {
+      "key": "AAAABgAAAAEdnCrzsorxly4tbYXJTvAqogygBi9EXDX5/DxEhGN7RgAAABAAAAABAAAAAgAAAA8AAAAFVG9rZW4AAAAAAAASAAAAAAAAAABBowFonJ0oH3NW60MfAxF/OwgOxLnSSJRePph3HpIegwAAAAE=",
+      "contractType": "contractData",
+      "liveUntilLedgerSeq": null,
+      "liveUntilBefore": null,
+      "liveUntilAfter": null,
+      "deltaLedgers": null,
+      "ledgerAtLastModifiedBefore": null,
+      "ledgerAtLastModifiedAfter": null
+    },
+    {
+      "key": "AAAABgAAAAEdnCrzsorxly4tbYXJTvAqogygBi9EXDX5/DxEhGN7RgAAABQAAAAB",
+      "contractType": "contractData",
+      "liveUntilLedgerSeq": 6379319,
+      "liveUntilBefore": 6374299,
+      "liveUntilAfter": 6379319,
+      "deltaLedgers": 5020,
+      "ledgerAtLastModifiedBefore": null,
+      "ledgerAtLastModifiedAfter": null
+    },
+    {
+      "key": "AAAAB90So9cyqxyRhWN+kX9zVoXRDsDsFjzRNCg+nQ5JfRqi",
+      "contractType": "contractCode",
+      "liveUntilLedgerSeq": 6379319,
+      "liveUntilBefore": 6374299,
+      "liveUntilAfter": 6379319,
+      "deltaLedgers": 5020,
+      "ledgerAtLastModifiedBefore": null,
+      "ledgerAtLastModifiedAfter": null
+    },
+    {
+      "key": "AAAABgAAAAEdnCrzsorxly4tbYXJTvAqogygBi9EXDX5/DxEhGN7RgAAABAAAAABAAAAAgAAAA8AAAAFVG9rZW4AAAAAAAASAAAAAAAAAADwNguzkBbD+sMOXB5gRD7AlCgZ2D//UgEsnjfQXR5OKwAAAAE=",
+      "contractType": "contractData",
+      "liveUntilLedgerSeq": 6379319,
+      "liveUntilBefore": 6374300,
+      "liveUntilAfter": 6379319,
+      "deltaLedgers": 5019,
+      "ledgerAtLastModifiedBefore": null,
+      "ledgerAtLastModifiedAfter": null
+    },
+    {
+      "key": "AAAABgAAAAEex8GGJ29c21p9LqB5zftlivspW6Dx/dm3IYhONAC7JAAAABQAAAAB",
+      "contractType": "contractData",
+      "liveUntilLedgerSeq": 6379320,
+      "liveUntilBefore": 6369156,
+      "liveUntilAfter": 6379320,
+      "deltaLedgers": 10164,
+      "ledgerAtLastModifiedBefore": null,
+      "ledgerAtLastModifiedAfter": null
+    },
+    {
+      "key": "AAAABwPmuMs0MsnjaZAg9ylpkRk1nH4UBmVb25LDk3cZ6dvw",
+      "contractType": "contractCode",
+      "liveUntilLedgerSeq": 6379320,
+      "liveUntilBefore": 6369155,
+      "liveUntilAfter": 6379320,
+      "deltaLedgers": 10165,
+      "ledgerAtLastModifiedBefore": null,
+      "ledgerAtLastModifiedAfter": null
+    }
+  ],
+  "summary": {
+    "transactions": 11,
+    "successTransactions": 11,
+    "entriesMeasured": 21,
+    "entriesWithDelta": 15,
+    "minDeltaLedgers": 5019,
+    "maxDeltaLedgers": 10165
+  }
+}
