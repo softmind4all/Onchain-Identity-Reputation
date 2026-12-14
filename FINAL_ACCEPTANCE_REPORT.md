@@ -1,39 +1,30 @@
-# Final Acceptance Report — 2026-12-13
+# Final Acceptance Report — 2026-12-14
 
-**Scope:** the Stellar Testnet Onchain Identity & Reputation repository.
+**Baseline:** `main` at `85431d2ec16d24f740d9d5433e8766b1f5d6d708` (107 commits).
+This report and the related documents are one commit on top of that baseline;
+the code baseline stays `85431d2`.
 **Network:** Stellar Testnet only. Nothing was deployed to Mainnet.
-**Branch:** `main`, at merge commit `20a0e6b`.
-**Status of this report:** self-assessment with captured evidence. It is **not**
-an independent audit and does not claim to be one.
-
-Every claim below has a file, a command or a transaction behind it. Where a
-check could not run, the item says so and gives the exact blocking step.
-
----
-
-## 1. What this pass changed
-
-| # | Change | Where |
-|---|---|---|
-| 1 | Contracts built with the pinned toolchain and deployed a second time with ABI v3 | `TESTNET_DEPLOYMENT_EVIDENCE.md`, "Deployment 2" |
-| 2 | Every configured contract ID points at Deployment 2 | `.env.example`, `app/.env.example`, `render.yaml`, `sdk/scripts/verify-testnet-reads.mjs`, `DEPLOYMENT_GUIDE.md`, `README.md`, `VERCEL_DEPLOYMENT.md`, `examples/README.md` |
-| 3 | Evidence verifier now checks Deployment 2 | `scripts/verify-testnet-evidence.sh` |
-| 4 | Optional oracle API read in the profile page | `app/src/lib/api.ts`, `app/src/app/profile/[address]/page.tsx` |
-| 5 | Narrow CORS allowlist for browser reads | `backend/src/app.js`, `backend/tests/app.test.js`, `docs/api.md` |
-| 6 | API origin added to the CSP `connect-src` | `app/src/proxy.ts` |
-| 7 | Reference-app and API transcripts captured | `docs/evidence/` |
-| 8 | UI check against both read paths | `app/scripts/check-deployment2.mjs`, `docs/screenshots/live-profile-deployment2*.png` |
-| 9 | Public backend created on Render, with a Key Value store | `docs/evidence/render-deployment2.txt` |
-| 10 | Vercel production env set to Deployment 2, then to the public API | `VERCEL_DEPLOYMENT.md`, `docs/screenshots/vercel-deployment2-profile*.png` |
+**Audit status:** **not audited.** No independent audit has been performed.
+**How to read this report:** PASS means observed here with output, a live read or
+a real transaction. PARTIAL means implemented and tested but a stated part is
+missing. FAIL means observed to be wrong. BLOCKED means it needs an account, a
+secret, a key, a third party or owner approval.
 
 ---
 
-## 2. The authoritative deployment
+## 1. Public deployment (verified)
 
-Deployment 2 is the only one built from the current source. Deployment 1
-(2026-12-03) is kept in the evidence file as history and still holds its data.
+| Item | Value |
+|---|---|
+| Site | <https://onchain-identity-app.vercel.app> |
+| Latest production deployment | `onchain-identity-obgthloog-w3-c7-g-five.vercel.app` (aliased, READY) |
+| HTTP status | 200 over HTTPS |
+| Contract IDs on `/` and `/verify` | the four Deployment 2 IDs below |
+| Client bundle | contains the 120 s approval timeout |
 
-| Contract | Contract ID |
+Deployment 2 contract IDs, read from the served HTML and from the API:
+
+| Contract | ID |
 |---|---|
 | soulbound-token | `CC2BB7Y2YDPR7JWM3XRNU53VV6RAW77WW47Y3YGSHIBWLYO5M2YV2YP5` |
 | credential-registry | `CAWAODWSDSIIT33RX3GL3EFY6O4LFXSKESWN5GZKI3KT6EXN2A5LX3TH` |
@@ -41,241 +32,212 @@ Deployment 2 is the only one built from the current source. Deployment 1
 | identity-aggregator | `CBZCIOGSJ4NPHZJ37TKB6EROJAEFQ6YP362BRHVPS2UI4EW64M257YME` |
 | timelock-controller | not deployed |
 
-Admin: `GBWBTIESY4AWQMQOCZDN2SRQ3NSW3NXUPRWEFXSBGRU4DUPSDGAMI3HQ` (single key).
-Oracles: `GBWBTI…I3HQ` and `GDBHXG…2I4F`, both operated by this project,
-`min_oracles` = 2, provenance recorded for both.
+**On the reported Deployment 1 mismatch:** the live site was checked in the
+served HTML on both pages and serves Deployment 2, not Deployment 1. The
+frontend build was redeployed on 2026-12-14 to remove doubt. No cause for a
+Deployment 1 page was found in the current production deployment.
+
+The public API is read-only and healthy:
+
+- `GET /health` -> `{"status":"ok",...,"rateLimitStore":"redis","idempotencyStore":"redis","oracleSubmission":false}`
+- `GET /v1/contracts` -> the four Deployment 2 IDs.
 
 ---
 
-## 3. Evidence
+## 2. What this pass changed
 
-### 3.1 Contracts build and deploy
+| # | Change | Evidence |
+|---|---|---|
+| 1 | Checked and redeployed the live frontend against Deployment 2 | live HTML, deployment URL above |
+| 2 | Verified the 120 s Freighter approval timeout on the live site | 10 s approval succeeded |
+| 3 | Completed the two-account switch test | Account 2 `GCLF2K4P…UGZB`, Account 1 `GBWBTI…I3HQ` |
+| 4 | Signed, confirmed and rejected transactions on the live site | tx `0a2d09cd…5052d0`; rejection message |
+| 5 | Removed a duplicate commit from history (tree unchanged) | 108 -> 107 commits, same tree hash |
+| 6 | Verified backend test count and corrected README | 122 tests |
+| 7 | Prepared the SDK package and external install | 27-file tarball, three entry points load |
+| 8 | Prepared the security-audit package | `docs/security-audit-package.md` |
+
+---
+
+## 3. Contract checks (run on this commit)
 
 | Check | Command | Observed |
 |---|---|---|
-| Format | `cargo fmt --all -- --check` | pass, no output |
+| Format | `cargo fmt --all -- --check` | pass |
 | Lint | `cargo clippy --workspace --all-targets -- -D warnings` | pass |
-| Unit tests | `cargo test --workspace` | 14 passed, 0 failed |
-| Reproducible build | `./scripts/build-wasm.sh --check` | all 5 artifacts match `contracts/wasm-manifest.json` |
-| On-chain evidence | `./scripts/verify-testnet-evidence.sh` | `all 4 contracts match the recorded Testnet evidence` |
-
-The verifier reads the public Stellar Expert index and confirms, for each
-contract, the address, the creator prefix, the installed wasm hash and zero
-recorded errors.
-
-### 3.2 Write path on Deployment 2
-
-All of these are real Testnet transactions; the hashes are in
-`TESTNET_DEPLOYMENT_EVIDENCE.md` and the raw output is in `docs/evidence/`.
-
-| Step | Result |
-|---|---|
-| Two oracle `submit_signals` calls | success, quorum 2 |
-| `score` / `signals` | 570; signals 75/85/15/45/25 |
-| `mint` soulbound token | success, `has` = true |
-| `issue` KYC credential, then `verify` | success, `verify` = true |
-| Aggregator `profile` | `has_token:true`, score 570, 1 credential |
-| `challenge`, `score`, `resolve_dispute`, `score` | 570 → 0 → 570 |
-| `submit_signals` from a non-oracle | rejected (simulation failed) |
-
-### 3.3 API against Deployment 2
-
-The backend ran locally on `:3100` with the Deployment 2 IDs. Full transcript:
-`docs/evidence/api-deployment2.txt`.
-
-| Endpoint | HTTP | Key content |
-|---|---|---|
-| `/health` | 200 | `status: ok` |
-| `/v1/contracts` | 200 | the four Deployment 2 IDs, `scoreVersion: 3` |
-| `/v1/identity/:address` | 200 | `hasSoulbound:true`, score 570, 1 credential |
-| `/v1/credentials/:address` | 200 | `activeCount: 1` |
-| `/v1/credentials/:address/KYC` | 200 | `status: valid`, issuer = admin |
-| `/v1/issuers/:address` | 200 | `authorized: false` |
-| `/v1/disputes/:address` | 200 | `disputeStatus: clear` |
-| `/v1/reputation/:address` | 200 | score 570, quorum 2/2, `maxSignalAgeSeconds: 604800` |
-| `/v1/oracles` | 200 | 2 oracles with provenance, `contractVersion: 3` |
-| `/v1/identity/not-an-address` | 400 | `INVALID_ADDRESS` |
-| `POST /signals/:address` with no key | 503 | `ORACLE_API_KEY is not configured` (read-only mode) |
-| `OPTIONS /v1/...` from an allowed origin | 204 | CORS headers, `GET, HEAD, OPTIONS` |
-| GET from a non-allowed origin | 200 | no `Access-Control-Allow-Origin` |
-
-The 503 on `POST /signals` is correct here: this instance has no oracle key, so
-it refuses the write instead of accepting it.
-
-### 3.4 Frontend against Deployment 2
-
-`app/scripts/check-deployment2.mjs` opens the profile page in headless Chromium
-against the local production build and the local API. Observed:
-
-```
-page: http://localhost:3200/profile/GDNZ3X5NT3ZNT6FQHDMWXEO2DTHUVUFLDW7TCB25YR47R5HCXRIT52U3
-oracle api section rendered: true
-api line: Score 570, 2 of 2 oracles, dispute clear
-api and contract agree: true
-api and contract disagree: false
-PASS
-```
-
-Screenshots: `docs/screenshots/live-profile-deployment2.png` and
-`docs/screenshots/live-profile-deployment2-mobile.png`. The page shows the
-identity token, the score 570 with its signal table, "No open dispute", and the
-"Oracle API view" box that confirms both read paths agree.
-
-### 3.5 Hosted Vercel frontend (first pass, before the API was public)
-
-The Vercel project `onchain-identity-app` now holds the four Deployment 2
-contract IDs, and a production deployment of this commit is live at
-`https://onchain-identity-app.vercel.app`. Observed in headless Chromium on that
-public URL:
-
-```
-page: https://onchain-identity-app.vercel.app/profile/GDNZ3X5...52U3
-identity: Registered - this address holds a soulbound identity token.
-reputation: 570 / 1000, formula reproduces the score
-oracle submissions: 2 aggregated, quorum 2
-dispute: No open dispute
-network: Stellar Testnet, RPC https://soroban-testnet.stellar.org
-routes: / 200, /verify 200
-```
-
-The served bundle contains the Deployment 2 IDs. Screenshot:
-`docs/screenshots/vercel-deployment2-profile.png`. Transcript:
-`docs/evidence/vercel-deployment2.txt`.
-
-At that moment the hosted page did **not** show the "Oracle API view" box,
-because `NEXT_PUBLIC_API_URL` was still unset. The next section covers the
-backend, and after that deploy the box appears on the public page.
-
-### 3.6 Public backend on Render
-
-A Render workspace was created on 2026-12-13. The service
-`onchain-identity-oracle` runs the Docker image from `backend/Dockerfile` on
-`main`, with the `onchain-identity-redis` Key Value store. All values are
-Deployment 2. Observed over HTTPS:
-
-```
-GET  /health                     200  status ok, redis for rate limit and idempotency
-GET  /v1/contracts               200  Deployment 2 IDs
-GET  /v1/identity/:address       200  hasSoulbound true
-GET  /v1/reputation/:address     200  score 570, disputeStatus clear
-GET  /v1/disputes/:address       200  disputeStatus clear
-GET  /v1/credentials/:address    200  activeCount 1
-GET  /v1/oracles                 200  total 2
-GET  /v1/issuers/:address        200  authorized true
-POST /signals/:address (no key)  503  ORACLE_API_KEY is not configured
-
-CORS  allowed origin echoed; other origins get no allow header; OPTIONS 204
-```
-
-The public URL is `https://onchain-identity-oracle.onrender.com`. The 503 is
-correct: no oracle key is on that instance, so no write can be made through it.
-Transcript: `docs/evidence/render-deployment2.txt`.
-
-### 3.7 Tests
-
-| Layer | Result |
-|---|---|
-| Contracts (`cargo test`) | 14 passed |
-| SDK | 37 passed, 1 skipped by design |
-| Backend | 122 passed (13 suites), including the 2 new CORS tests |
-| Frontend (`jest`) | 38 passed (7 suites) |
-| Frontend type check and build | pass |
-| Examples | 14 + 15 + verifier tests |
-
-### 3.8 CI
-
-All six workflows ran on `main` at merge commit `20a0e6b`:
-
-| Workflow | Run | Result |
-|---|---|---|
-| Contracts (`contracts.yml`) | 49159446807 | success |
-| SDK (`sdk.yml`) | 49159446812 | success |
-| Frontend (`frontend.yml`) | 49159446865 | success |
-| Backend (`backend.yml`) | 49159446825 | success |
-| Examples (`examples.yml`) | 49159446813 | success (3 matrix jobs) |
-| Security audits (`security.yml`) | 49159446746 | success (secret scan, 3 npm audits, cargo audit) |
-
-Pull request #6 (deployment and evidence) and pull request #7 (configuration
-switch, CORS allowlist, frontend API read) were merged into `main` on
-2026-12-13. The branch `acceptance/2026-12-13-run` is kept, not deleted.
+| Unit tests | `cargo test --workspace` | 91 passed, 0 failed |
+| Reproducible build | `./scripts/build-wasm.sh --check` | all 5 artifacts match the manifest |
+| On-chain evidence | `./scripts/verify-testnet-evidence.sh` | all 4 contracts match the recorded Testnet evidence |
 
 ---
 
-## 4. Acceptance table
+## 4. Freighter live run (all on the public site)
 
-**PASS** = observed here with captured output or a real transaction.
-**PARTIAL** = implemented and tested, but a stated part is missing.
-**BLOCKED** = needs an account, a secret, a browser extension or a third party.
+| # | Check | Observed |
+|---|---|---|
+| 1 | Connect | wallet connects; profile renders |
+| 2 | Approval window | an approval delayed by 10 s still connects (the old 4 s limit would abort) |
+| 3 | Wrong network | on Main Net: `Connected: … (PUBLIC)` and "Wrong network. Switch Freighter to Testnet and reconnect."; no dashboard |
+| 4 | Switch back | Test Net connects and loads the profile |
+| 5 | Account switch | Account 2 `GCLF2K4P7WP2L6F2XZWTK3YXNLCN3W6NMCELFVVSME32V7KDACZEUGZB` then Account 1 `GBWBTI…I3HQ`; the app follows the active account on reload and re-approval |
+| 6 | Signed write | credential `FREIGHTER_TEST` for `GDNZ3X…`; tx `0a2d09cdac5f75f05eb3ff430108d58f10418ccc27914bbff1aa67a3505052d0`, ledger 6242519, SUCCESS; API reports `status: valid` |
+| 7 | Rejected signature | cancel shows "Revoke credential: The user rejected this request."; no success |
+| 8 | Earlier signed write | soulbound mint tx `22fe391dc53ef65f11dc2a0f739e9893ac551746138295c71285902a7c4b554b`, ledger 6241581 |
 
-| # | Target | Status | Basis |
+Explorer:
+<https://stellar.expert/explorer/testnet/tx/0a2d09cdac5f75f05eb3ff430108d58f10418ccc27914bbff1aa67a3505052d0>
+
+Screenshots: `docs/screenshots/freighter-*.png`.
+
+Not verified in the UI: the dispute workflow (see item 12).
+
+---
+
+## 5. Test suites (run on this commit)
+
+| Suite | Result |
+|---|---|
+| Contracts | 91 passed |
+| SDK | 37 passed, 1 opt-in Testnet test skipped |
+| Backend | 122 passed |
+| Frontend unit | 38 passed |
+| Frontend browser E2E | 4 passed |
+| Examples | identity-verifier 10, lending-credit 14, dao-governance 15 |
+
+---
+
+## 6. CI workflow results (real)
+
+| Workflow | Last run | Commit | Result |
 |---|---|---|---|
-| 1 | Publicly deployed and healthy backend | **PASS** | Live on Render; `/health` ok, every `/v1` read 200 with Deployment 2 data, CORS exact-origin |
-| 2 | Frontend ↔ backend integration | **PASS** | The public site shows "Oracle API view: Score 570, 2 of 2 oracles" and "The API and the direct contract read agree" |
-| 3 | Source matches deployed contracts | **PASS** | Deployment 2 built from HEAD; `version()` = 3; provenance readable; verifier passes |
-| 4 | Real Freighter connection and signing | **PASS** (2026-12-14) | Headless Chromium with Freighter 5.54.0: connect, wrong-network reject, signed mint `22fe391d…4b554b`, rejected signature surfaced; see `docs/evidence/freighter-run.txt` |
-| 5 | Complete identity lifecycle | **PARTIAL** | Mint, read, revoke exist; no wallet replacement or recovery |
-| 6 | Complete credential lifecycle | **PARTIAL** | Issue, verify, expiry and revoke work; no issuer suspension or renewal event |
-| 7 | Independent oracle quorum | **PARTIAL** | 2-of-2 works on chain and is verified; both oracles are project-run |
-| 8 | Dispute workflow | **PASS** | Open and resolve verified on chain; API reports `clear`/`open`/`unavailable` truthfully |
-| 9 | Multisig and timelock admin | **PARTIAL** | Scripts and contract tested in source; live admin is one key; timelock not deployed |
-| 10 | Two developer reference apps | **PASS** | `lending-credit` and `dao-governance`, live reads captured |
-| 11 | Complete Testnet end-to-end evidence | **PARTIAL** | CLI write path complete; SDK write suite and Freighter steps missing |
-| 12 | Reproducible SDK and contract builds | **PASS** | SDK build reproducible; wasm manifest matches on the same commit |
-| 13 | Green CI/CD | **PASS** | Six workflows green, including Contracts, SDK and Frontend |
-| 14 | Security and privacy documentation | **PASS** | Threat model and gap report; no independent audit claimed |
-| 15 | Consistent acceptance reports | **PASS** | Deployment 1 marked as history; Deployment 2 is named everywhere as current |
+| Security audits | [49239654573](https://github.com/softmind4all/Onchain-Identity-Reputation/actions/runs/49239654573) | `85431d2` (final) | success |
+| Frontend | [49235310673](https://github.com/softmind4all/Onchain-Identity-Reputation/actions/runs/49235310673) | `4d76503` | success |
+| Contracts | [49159446807](https://github.com/softmind4all/Onchain-Identity-Reputation/actions/runs/49159446807) | `20a0e6b` | success |
+| SDK | [49159446812](https://github.com/softmind4all/Onchain-Identity-Reputation/actions/runs/49159446812) | `20a0e6b` | success |
+| Backend | [49159446825](https://github.com/softmind4all/Onchain-Identity-Reputation/actions/runs/49159446825) | `20a0e6b` | success |
+| Examples | [49159446813](https://github.com/softmind4all/Onchain-Identity-Reputation/actions/runs/49159446813) | `20a0e6b` | success |
+
+The four workflows on `20a0e6b` cover the final code: `git diff 20a0e6b..HEAD`
+is empty for `contracts/`, `sdk/`, `backend/` and `examples/`. The app code at
+the final commit differs from `4d76503` only by `.gitignore`.
+
+**Blocker:** a manual `workflow_dispatch` returns HTTP 403
+(`Resource not accessible by integration`) because this token has no
+`actions:write`. Only Security ran on the exact final SHA. The owner can run the
+other five from the Actions tab.
 
 ---
 
-## 5. Not done, and why
+## 7. SDK release readiness (prepared, not published)
 
-1. **Render deployment (item 1).** Done on 2026-12-13: the service and the Key
-   Value store are live, and every read is verified over HTTPS. Still open in
-   this item: no signing secret is set, so the public API cannot write. See 3.6.
-2. **Vercel environment (item 2).** Done on 2026-12-13: the four
-   `NEXT_PUBLIC_*_CONTRACT` values hold the Deployment 2 IDs,
-   `NEXT_PUBLIC_API_URL` points at the public backend, and the live profile page
-   shows both reads and their agreement.
-3. **Freighter (item 4).** Done on 2026-12-14. The official 5.54.0 extension
-   was loaded in headless Chromium with the `newdeployer` wallet. Connect,
-   wrong-network reject, a signed mint and a rejected signature all behaved as
-   specified. Evidence: `docs/evidence/freighter-run.txt`. Only the active
-   account-switch check remains; see `REMAINING_BLOCKERS.md` (B-05).
-4. **Independent oracles and audit.** Both need third parties.
-5. **SDK publish.** Needs an npm token.
-6. **Timelock.** Contract is implemented and tested; deploying and handing over
-   the admin is an irreversible admin action that needs the owner's approval.
+- Package: `@stellar-identity/sdk@0.1.0`.
+- `npm pack` produces `stellar-identity-sdk-0.1.0.tgz` with 27 files
+  (`dist/` and `package.json`).
+- Installed in a clean folder; `@stellar-identity/sdk`, `/browser` and
+  `/commitment` all load and export the expected clients.
+- Not published: no npm token is available. The package has no README; add one
+  before publishing if wanted.
 
 ---
 
-## 6. Reproduce
+## 8. Admin multisig and timelock (prepared, not executed)
+
+The live admin is still one key (`GBWBTI…I3HQ`) with 0/0/0 thresholds. The
+staged scripts and the timelock contract are tested in source. No ownership
+change was made.
+
+Required before execution: three distinct signer public keys, a funded admin
+identity, a tested recovery path, and the owner's explicit approval. Runbook:
+`docs/multisig-admin.md` and `docs/timelock-controller.md`.
+
+---
+
+## 9. Independent oracles (prepared, blocked)
+
+`min_oracles` is 2. The two live oracles are both project-run, so the deployment
+does not meet the independence rule. No operator identity was fabricated and no
+independence is claimed. Onboarding process: `docs/oracle-operators.md`.
+
+Required: three operators with separate keys and real operational control,
+`add_oracle`, provenance records, removal of the admin from the oracle set, and
+a published operator agreement.
+
+---
+
+## 10. Identity recovery and credential renewal (gap, blocked)
+
+Not implemented and not attempted on the live deployment. A correct fix needs
+new contract methods and a redeploy, so it is outside the Deployment 2 bytecode.
+The same applies to credential renewal and issuer suspension. The design gap is
+recorded in `docs/identity-recovery.md` instead of being worked around with an
+operator-trust transfer.
+
+---
+
+## 11. Security audit (package prepared, not commissioned)
+
+`docs/security-audit-package.md` indexes the scope, the baseline commit, the
+deployed contracts, the reproduction commands and the known limitations. No
+audit has been done. Every document must keep saying **not audited** until a
+report exists.
+
+---
+
+## 12. Classification summary
+
+| # | Area | Status | Basis |
+|---|---|---|---|
+| 1 | Live frontend on Deployment 2 | **PASS** | four D2 IDs on `/` and `/verify`; redeployed 2026-12-14 |
+| 2 | Public API | **PASS** | `/health` ok; `/v1/contracts` shows D2 |
+| 3 | Contracts source, tests, build | **PASS** | 91 tests; clippy/fmt; 5/5 wasm manifest; 4/4 evidence |
+| 4 | Freighter connect and network guard | **PASS** | live run, wrong-network reject |
+| 5 | Freighter account switch (two accounts) | **PASS** | Account 1 and Account 2 |
+| 6 | Freighter approve window (120 s) | **PASS** | 10 s approval succeeded |
+| 7 | Signed write, confirm, reject | **PASS** | tx `0a2d09cd…5052d0`; reject message |
+| 8 | Test suites | **PASS** | 91 / 37 / 122 / 38 / 4 / 10+14+15 |
+| 9 | All six workflows on the exact final SHA | **BLOCKED** | dispatch 403; 1 of 6 on final SHA, 4 on identical code |
+| 10 | SDK publish | **PARTIAL** | package and install verified; not published (no token) |
+| 11 | 2-of-3 admin + timelock | **BLOCKED** | needs 3 signer keys and owner approval |
+| 12 | Independent oracle quorum | **BLOCKED** | needs three independent operators |
+| 13 | Dispute workflow in the UI | **PARTIAL** | contract and API verified; UI not run |
+| 14 | Identity recovery, renewal, suspension | **BLOCKED** | needs a new contract and a redeploy |
+| 15 | Independent audit | **BLOCKED** | package prepared; not commissioned |
+| 16 | Documentation reconciliation | **PASS** | README, blockers, live file and this report updated |
+| 17 | Duplicate commit removed | **PASS** | 108 -> 107; tree unchanged |
+
+**FAIL:** no item failed in this run.
+
+---
+
+## 13. Remaining external requirements
+
+1. `actions:write` for this environment, or run the five workflows from the
+   Actions tab on `85431d2`.
+2. An npm token to publish `@stellar-identity/sdk@0.1.0`.
+3. Three signer keys and owner approval for the 2-of-3 migration and timelock.
+4. Three independent oracle operators with separate keys and provenance.
+5. An independent Soroban and backend auditor.
+6. New contract methods and a redeploy for recovery and credential renewal.
+7. A browser run of the dispute workflow for B-10.
+
+---
+
+## 14. Reproduce this report
 
 ```bash
-# 1. Contracts
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ./scripts/build-wasm.sh --check
-./scripts/verify-testnet-evidence.sh        # reads Deployment 2 from chain
+./scripts/verify-testnet-evidence.sh
 
-# 2. Backend against Deployment 2
-cd backend && npm ci
-SOULBOUND_CONTRACT=CC2BB7Y2YDPR7JWM3XRNU53VV6RAW77WW47Y3YGSHIBWLYO5M2YV2YP5 \
-CREDENTIAL_CONTRACT=CAWAODWSDSIIT33RX3GL3EFY6O4LFXSKESWN5GZKI3KT6EXN2A5LX3TH \
-REPUTATION_CONTRACT=CC6WC4KQY5OQSPZPH2XDLA4Q5BOVGKY2W2RFVPNKZVWFX3FEFTPQMPRU \
-AGGREGATOR_CONTRACT=CBZCIOGSJ4NPHZJ37TKB6EROJAEFQ6YP362BRHVPS2UI4EW64M257YME \
-STELLAR_SOURCE_ACCOUNT=GBWBTIESY4AWQMQOCZDN2SRQ3NSW3NXUPRWEFXSBGRU4DUPSDGAMI3HQ \
-CORS_ALLOWED_ORIGINS=http://localhost:3200 PORT=3100 npm start
-
-# 3. Frontend
-cd app && cp .env.example .env.local   # already holds the Deployment 2 IDs
-npm ci && npm run build && npx next start -p 3200
-node scripts/check-deployment2.mjs     # headless Chromium, writes screenshots
-
-# 4. Tests
-(cd backend && npm test)
-(cd app && npx jest && npm run build)
-
-# 5. CI (manual dispatch needs a token with actions:write)
-gh workflow run "Contracts" --ref <branch>
+cd sdk && npm ci && npm test && npm run build && npm pack
+cd ../backend && npm ci && npm test
+cd ../app && npm ci && npm test && npm run build && npm run test:e2e
+cd ../examples/identity-verifier && npm ci && npm test
+cd ../lending-credit && npm ci && npm test
+cd ../dao-governance && npm ci && npm test
 ```
+
+Live checks: open the site, connect Freighter on Testnet, and check `/verify`.
+API: `curl https://onchain-identity-oracle.onrender.com/health`.

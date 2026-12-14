@@ -7,6 +7,11 @@ provenance record, and states the trust boundary that remains after ABI v3.
 The code implements the mechanics described here. The current Testnet
 deployment does **not** yet satisfy the independence requirements.
 
+**Prepared status 2026-12-14:** two oracles are live, both project-run, and
+`min_oracles` is 2. No independent operator has been onboarded. The onboarding
+process is ready; see sections 2 and 5. Do not claim independence without
+separate keys, real operational control and a public provenance record.
+
 ## 1. Roles
 
 | Role | Key holder | Can do | Must not do |

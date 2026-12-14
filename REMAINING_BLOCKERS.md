@@ -1,6 +1,8 @@
 # Remaining Blockers
 
-**Date:** 2026-12-13
+**Date:** 2026-12-13, updated 2026-12-14
+**Baseline:** `main` at `85431d2`. The live site serves Deployment 2 and the
+120 s approval fix. CI dispatch needs `actions:write`; see B-06.
 **Rule:** every item below needs an external account, a secret, a funded key, a
 third party or your explicit authorization.
 
@@ -166,21 +168,21 @@ Do not finalize without a tested recovery path.
 
 ## B-05 — Real Freighter verification (Phase 3)
 
-**Status:** mostly done on 2026-12-14. One step is left.
+**Status:** done on 2026-12-14.
 
 A headless Chromium with the official Freighter / Varial 5.54.0 extension was
-loaded against the live site. Steps 1-4 and 6-9 below were run with the
-`newdeployer` wallet (the Deployment 2 admin): connect, wrong-network reject,
-switch back, read-only profile, a signed mint (`22fe391d…4b554b`, ledger
-6241581), and a cancelled signature that the UI reports as rejected. Evidence:
-`docs/evidence/freighter-run.txt` and `docs/screenshots/freighter-*.png`.
+loaded against the live site. All ten steps were run: connect, wrong-network
+reject, switch back, read-only profile, a signed mint (`22fe391d…4b554b`, ledger
+6241581), a rejected signature, and the account switch. Two accounts were
+used: `GBWBTI…I3HQ` (admin) and `GCLF2K4P…UGZB`. The app follows the active
+account after re-approval. A second signed write was confirmed on the live
+site: credential `FREIGHTER_TEST`, tx `0a2d09cd…5052d0`, ledger 6242519.
+Evidence: `docs/evidence/freighter-run.txt`,
+`docs/screenshots/freighter-*.png`, and `LIVE_TESTNET_VERIFICATION.md`.
 
-What is left: step 5, change the active account in the extension and confirm
-the app updates. That needs a second account in the same wallet.
-
-The run also found that the 4 s bridge timeout covered the user approval. It
-now applies only to the handshake; approval gets 120 s. Source and unit test
-pass, but the live site was not redeployed.
+The run found that the 4 s bridge timeout covered the user approval. It now
+applies only to the handshake; approval gets 120 s. That fix is deployed and a
+10 s approval wait succeeded on the live site.
 
 **Exact manual step (Chrome + Freighter, Testnet):**
 
@@ -200,23 +202,38 @@ pass, but the live site was not redeployed.
 
 ## B-06 — CI green on these commits (Phase 10)
 
-**Status:** done on 2026-12-13.
+**Status:** mostly done. One dispatch blocker remains.
 
-Pull requests #6 and #7 were merged into `main`. All six workflows ran on the
-merge commit `20a0e6b` and passed: Contracts, SDK, Frontend, Backend, Examples
-(3 matrix jobs) and Security (secret scan, 3 npm audits, cargo audit).
+Latest results (2026-12-14):
 
-Every workflow already had `workflow_dispatch` in its `on:` block, so a manual
-run works from the Actions tab once the token has `actions:write`. This
-environment's token does not, which is why the runs were triggered by pushes.
+| Workflow | Last run | Commit | Result |
+|---|---|---|---|
+| Security | 49239654573 | `85431d2` (final) | success |
+| Frontend | 49235310673 | `4d76503` | success |
+| Contracts | 49159446807 | `20a0e6b` | success |
+| SDK | 49159446812 | `20a0e6b` | success |
+| Backend | 49159446825 | `20a0e6b` | success |
+| Examples | 49159446813 | `20a0e6b` | success |
+
+`git diff 20a0e6b..HEAD` is empty for `contracts/`, `sdk/`, `backend/` and
+`examples/`, so those four runs cover the same code as the final commit. The
+app code at the final commit differs from `4d76503` only by `.gitignore`.
+
+**Blocker:** a manual dispatch returns HTTP 403 (`Resource not accessible by
+integration`) because this environment's token has no `actions:write`. The
+owner can run all six from the Actions tab. Only Security ran on the exact
+final SHA.
 
 ---
 
 ## B-07 — SDK release (Phase 7)
 
-**Status:** blocked on registry credentials and a version decision.
+**Status:** package verified on 2026-12-14; publish blocked on npm credentials.
 
-The package builds and its tests pass. It is not published.
+`npm run build` and `npm pack` produce `stellar-identity-sdk-0.1.0.tgz` with 27
+files (`dist/` plus `package.json`). It installs in a clean folder and all three
+entry points load: `@stellar-identity/sdk`, `/browser` and `/commitment`. The
+package has no README; add one before publish if desired. It is not published.
 
 **Exact remaining action:** choose the version (currently `0.1.0`), update
 `CHANGELOG.md`, run `npm run build && npm test`, then
@@ -227,10 +244,12 @@ can keep using `file:../../sdk` until the public package exists.
 
 ## B-08 — Independent security audit (Phase 8)
 
-**Status:** not commissioned. No audit is claimed.
+**Status:** package prepared on 2026-12-14; not commissioned. No audit is claimed.
 
-Use section 5 of `UPDATED_SECURITY_GAP_REPORT.md` as the audit scope. Until an
-auditor delivers a report, every document must say **not audited**.
+[`docs/security-audit-package.md`](docs/security-audit-package.md) now indexes
+the scope, the baseline commit, the deployed contracts, the reproduction
+commands and the known limitations. Until an auditor delivers a report, every
+document must say **not audited**.
 
 ---
 
@@ -254,7 +273,7 @@ Still missing:
 
 ## B-10 — Screenshots and recordings (Phase 11)
 
-**Status:** partly done.
+**Status:** mostly done on 2026-12-14.
 
 Captured as files:
 
@@ -264,9 +283,10 @@ Captured as files:
   (`docs/screenshots/live-profile-deployment2*.png`), with the comment
   "The API and the direct contract read agree".
 
-Still missing: a connected Freighter wallet, a confirmed transaction in the UI,
-and the dispute workflow in the UI. These need the extension and a wallet
-(B-05), not a browser engine.
+Captured on 2026-12-14: a connected Freighter wallet, the two-account switch, a
+confirmed credential issue and a rejected signature
+(`docs/screenshots/freighter-*.png`). Still missing: the dispute workflow in the
+UI.
 
 ---
 

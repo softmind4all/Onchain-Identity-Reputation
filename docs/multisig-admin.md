@@ -5,6 +5,11 @@ multisig at the account layer, so the contracts do **not** need a custom admin
 list: every privileged call does `admin.require_auth()`, and the network requires
 the admin account's medium threshold signatures.
 
+**Prepared status 2026-12-14:** the staged scripts and the timelock contract are
+tested in source. The live admin is still one key with 0/0/0 thresholds. The
+migration is not executed: it needs three signer public keys, a funded admin
+identity and the owner's explicit approval.
+
 ## Recommended production setup: 2-of-3
 
 Use three independent signer keys held by different people or systems. The admin

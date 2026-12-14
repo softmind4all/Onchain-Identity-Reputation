@@ -1,9 +1,10 @@
 # Live Testnet Verification
 
-> **Contract IDs in this file are Deployment 1 (2026-12-03).** The repository now
-> uses Deployment 2 (2026-12-13) for every configured service; see
-> [`TESTNET_DEPLOYMENT_EVIDENCE.md`](TESTNET_DEPLOYMENT_EVIDENCE.md). The checks
-> below are kept as the dated record of what was true on those dates.
+> **Read the date on each section.** The 2026-12-12 and 2026-12-13 checks were
+> run against Deployment 1 (2026-12-03). The repository and the live site now
+> use Deployment 2 (2026-12-13); see
+> [`TESTNET_DEPLOYMENT_EVIDENCE.md`](TESTNET_DEPLOYMENT_EVIDENCE.md). The last
+> section records the 2026-12-14 Deployment 2 live run.
 
 Public website: **https://onchain-identity-app.vercel.app** (deployed 2026-12-12)
 Backend API: **not deployed yet**
@@ -177,6 +178,29 @@ person had to approve the extension prompt within 4 s. `app/src/lib/freighter.ts
 now gives the approval its own 120 s timeout and keeps the 4 s fail-fast only
 for the `isConnected` handshake. Source and unit test pass; the live site was
 not redeployed in this run.
+
+## Live run on the deployed site, 2026-12-14
+
+Site: <https://onchain-identity-app.vercel.app>. Commit `85431d2`. The live
+build serves the four Deployment 2 IDs on `/` and `/verify` (checked in the
+served HTML). The deployed client bundle contains the 120 s approval timeout.
+
+| Check | Observed |
+|---|---|
+| Deployment 2 IDs in the live HTML | pass: `CC2BB7…`, `CAWAOD…`, `CC6WC4…`, `CBZCIO…` on `/` and `/verify` |
+| Connect after a 10 s delay | pass: Account 2 connected after a 10 s wait, so the old 4 s limit no longer aborts the approval |
+| Account switch, two accounts | pass: Account 2 `GCLF2K4P…UGZB` connected, then Account 1 `GBWBTI…I3HQ` connected on reload |
+| Wrong network | pass: on Main Net the app shows `Connected: … (PUBLIC)` and "Wrong network. Switch Freighter to Testnet and reconnect." |
+| Switch back to Test Net | pass: connected, profile loads |
+| Signed write | pass: credential `FREIGHTER_TEST` for `GDNZ3X…`; tx `0a2d09cd…5052d0` SUCCESS at ledger 6242519; API reports `status: valid` |
+| Rejected signature | pass: cancel on a revoke shows "Revoke credential: The user rejected this request." |
+
+Screenshots: `docs/screenshots/freighter-account-switch.png`,
+`freighter-issue-confirmed.png`, `freighter-revoke-rejected.png`,
+`freighter-wrong-network-live.png`, `freighter-testnet-live.png`.
+
+Transaction:
+<https://stellar.expert/explorer/testnet/tx/0a2d09cdac5f75f05eb3ff430108d58f10418ccc27914bbff1aa67a3505052d0>
 
 ### Fixed on 2026-12-13
 

@@ -3,6 +3,10 @@
 A repository release is **not** a contract deployment. Contract bytecode on
 Testnet changes only through an approved, recorded transaction.
 
+**Prepared status 2026-12-14:** SDK `0.1.0` packs to 27 files and installs from
+the tarball; all three entry points load. It is not published: there is no npm
+token in this workspace. See `REMAINING_BLOCKERS.md` B-07.
+
 ## Versioning
 
 - Repository tags use `vMAJOR.MINOR.PATCH`.

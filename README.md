@@ -26,11 +26,11 @@ Stellar application can read through a single aggregator query. It is a
 |---|---|
 | Soroban contracts | Implemented, 91 tests passing, clippy/fmt clean, reproducible WASM manifest (timelock included) |
 | TypeScript SDK | Implemented: simulation, signing, submission, confirmation, typed parsing, salted credential commitments; browser entry point without keypair code; ESLint clean, 37 unit tests (1 opt-in Testnet test skipped) |
-| Oracle backend | Implemented: paginated Horizon pipeline, cost-weighted 5-signal scoring, API-key-gated writes (constant-time compare, rotation window), shared-store rate limiting, idempotent submissions, JSON audit log, Prometheus metrics, alerting hooks; 120 tests |
+| Oracle backend | Implemented: paginated Horizon pipeline, cost-weighted 5-signal scoring, API-key-gated writes (constant-time compare, rotation window), shared-store rate limiting, idempotent submissions, JSON audit log, Prometheus metrics, alerting hooks; 122 tests |
 | Next.js frontend | Next.js 16.5.0 / React 19, production build passes; nonce CSP + network guard; salted-commitment generation; 38 unit tests + Playwright browser smoke test |
 | Developer examples | Three standalone SDK-only examples: identity verifier, lending/credit policy and DAO/governance policy; 10 + 14 + 15 tests |
 | Testnet | Deployed and exercised end to end |
-| Public frontend | Live at <https://onchain-identity-app.vercel.app> (Vercel, Testnet): wallet dashboard at `/`, public verification at `/verify`, public profile at `/profile/<address>` — see [`LIVE_TESTNET_VERIFICATION.md`](LIVE_TESTNET_VERIFICATION.md) |
+| Public frontend | Live at <https://onchain-identity-app.vercel.app> (Vercel, Testnet): wallet dashboard at `/`, public verification at `/verify`, public profile at `/profile/<address>`. Real Freighter connect, two-account switch, a signed write (`0a2d09cd…5052d0`) and a rejected signature were verified on 2026-12-14 — see [`LIVE_TESTNET_VERIFICATION.md`](LIVE_TESTNET_VERIFICATION.md) |
 | Public API | Live at <https://onchain-identity-oracle.onrender.com> (Render, Testnet, read-only): `/health`, `/metrics` and the `/v1` reads — see [`docs/evidence/render-deployment2.txt`](docs/evidence/render-deployment2.txt) |
 | Dependencies | Runtime tree (`npm audit --omit=dev`): **0 vulnerabilities**. Dev-only: moderate `glob` via Jest 29, no non-breaking fix; `--audit-level=high` gate passes. Two documented host-only Rust advisories. |
 | Open-source acceptance | **Conditionally Ready** for review/contribution — [`OPEN_SOURCE_ACCEPTANCE_REPORT.md`](OPEN_SOURCE_ACCEPTANCE_REPORT.md) |
@@ -60,6 +60,7 @@ Stellar application can read through a single aggregator query. It is a
 | [`docs/release-process.md`](docs/release-process.md) | Versioning, tagging and deployment separation |
 | [`docs/benchmarks.md`](docs/benchmarks.md) | Reproducible WASM hashes and gas/HTTP baselines |
 | [`SECURITY.md`](SECURITY.md) | Supported versions, private vulnerability reporting, scope |
+| [`docs/security-audit-package.md`](docs/security-audit-package.md) | Audit scope, baseline, reproduction commands and known limits |
 | [`PRODUCTION_READINESS.md`](PRODUCTION_READINESS.md) | Go/no-go assessment and blocking items |
 | [`docs/audit.md`](docs/audit.md) | Original engineering audit |
 | [`docs/architecture.md`](docs/architecture.md) | Architecture and data flow |

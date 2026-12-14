@@ -3,6 +3,12 @@
 Status: **not implemented**. This document records why, what the current
 behaviour is, and what a contract change would need to fix it.
 
+**Status 2026-12-14:** still not implemented, and not attempted on the live
+deployment. A correct fix needs new contract methods and a redeploy, so it is
+outside the current Deployment 2 bytecode. Credential renewal and issuer
+suspension have the same constraint. The design gap is documented here rather
+than worked around with operator-trust transfers.
+
 ## Current behaviour
 
 - A soulbound token is bound to one address at mint time.
