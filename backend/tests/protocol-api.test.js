@@ -142,6 +142,41 @@ describe("GET /v1", () => {
     expect(res.body.status).toBe("expired");
   });
 
+  test("reports a credential from a suspended issuer as invalid", async () => {
+    const app = build({
+      credential: async () => ({
+        issuer: ORACLE,
+        subject: ADDRESS,
+        credentialType: "KYC",
+        contentHash: "ab".repeat(32),
+        issuedAt: NOW - 1000,
+        expiresAt: NOW + 1000,
+        issuerSuspended: true,
+      }),
+    });
+    const res = await request(app).get(`/v1/credentials/${ADDRESS}/KYC`);
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe("issuer_suspended");
+    expect(res.body.credential.issuerSuspended).toBe(true);
+  });
+
+  test("marks the issuer state unknown when the ABI cannot answer", async () => {
+    const app = build({
+      credential: async () => ({
+        issuer: ORACLE,
+        subject: ADDRESS,
+        credentialType: "KYC",
+        contentHash: "ab".repeat(32),
+        issuedAt: NOW - 1000,
+        expiresAt: NOW + 1000,
+        issuerSuspended: null,
+      }),
+    });
+    const res = await request(app).get(`/v1/credentials/${ADDRESS}/KYC`);
+    expect(res.body.status).toBe("valid");
+    expect(res.body.credential.issuerSuspended).toBeNull();
+  });
+
   test("reports an absent credential without erroring", async () => {
     const res = await request(build()).get(`/v1/credentials/${ADDRESS}/KYC`);
     expect(res.status).toBe(200);

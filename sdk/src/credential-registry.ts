@@ -87,6 +87,35 @@ export class CredentialRegistryClient extends SorobanContractClient {
     );
   }
 
+  /**
+   * Extend the stored TTL of a subject's credential entries with a real
+   * transaction.
+   *
+   * Without `credentialType` this touches the subject index with
+   * `credential_count`. With `credentialType` it touches that credential key
+   * with `get`. Reads only simulate and do not change ledger state, so a
+   * keeper must submit a transaction; this method does. Requires a funded
+   * signer.
+   */
+  async extendTtl(
+    signer: SignerLike,
+    subject: string,
+    credentialType?: string
+  ): Promise<TransactionResult> {
+    if (credentialType === undefined) {
+      return this.submit(
+        "credential_count",
+        [this.addressArg(subject)],
+        signer
+      );
+    }
+    return this.submit(
+      "get",
+      [this.addressArg(subject), this.stringArg(credentialType)],
+      signer
+    );
+  }
+
   /** Returns true if the credential exists and has not expired. */
   async verify(subject: string, credentialType: string): Promise<boolean> {
     return this.simulate<boolean>("verify", [

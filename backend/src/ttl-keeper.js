@@ -3,8 +3,14 @@
  *
  * Every contract in this protocol bumps the instance TTL and the TTL of the
  * persistent entries it touches on access. The keeper therefore keeps state
- * alive by performing harmless authenticated reads for every subject and
- * credential listed in an operator-maintained index.
+ * alive by sending a real transaction for every subject and credential listed
+ * in an operator-maintained index.
+ *
+ * A read is not enough. Soroban RPC simulation does not commit state, so a
+ * simulated `score()` or `get()` extends nothing on chain. Each probe calls an
+ * `extendTtl` method in the SDK that submits a transaction: the contract runs
+ * the read internally, its TTL extension is part of the committed ledger diff,
+ * and the returned value is discarded.
  *
  * The index exists because there is no on-chain enumeration of credential keys
  * or subject records. Operators derive it from the backend database or from
@@ -13,7 +19,8 @@
  *
  * A correctness-first keeper touches every indexed key on every run: extension
  * is idempotent, and "extend everything" is cheaper to reason about than a
- * selective policy that depends on read TTLs.
+ * selective policy that depends on read TTLs. Each probe costs one transaction
+ * fee, so the keeper account must hold XLM.
  *
  * See docs/ttl-keeper.md for the operational procedure.
  */
@@ -111,7 +118,7 @@ export async function mapLimit(items, limit, fn) {
   return results;
 }
 
-function buildProbes(index, clients) {
+function buildProbes(index, clients, signer) {
   const probes = [];
 
   for (const subject of index.subjects) {
@@ -120,7 +127,7 @@ function buildProbes(index, clients) {
         contract: "reputationScore",
         probe: "score",
         subject,
-        run: () => clients.reputation.score(subject),
+        run: () => clients.reputation.extendTtl(signer, subject),
       });
     }
     if (clients.credentials) {
@@ -128,7 +135,7 @@ function buildProbes(index, clients) {
         contract: "credentialRegistry",
         probe: "credentialCount",
         subject,
-        run: () => clients.credentials.credentialCount(subject),
+        run: () => clients.credentials.extendTtl(signer, subject),
       });
     }
     if (clients.token) {
@@ -136,7 +143,7 @@ function buildProbes(index, clients) {
         contract: "soulboundToken",
         probe: "has",
         subject,
-        run: () => clients.token.has(subject),
+        run: () => clients.token.extendTtl(signer, subject),
       });
     }
     if (clients.aggregator) {
@@ -144,7 +151,7 @@ function buildProbes(index, clients) {
         contract: "identityAggregator",
         probe: "hasToken",
         subject,
-        run: () => clients.aggregator.hasToken(subject),
+        run: () => clients.aggregator.extendTtl(signer, subject),
       });
     }
   }
@@ -156,7 +163,8 @@ function buildProbes(index, clients) {
       probe: `get:${credentialType}`,
       subject,
       credentialType,
-      run: () => clients.credentials.get(subject, credentialType),
+      run: () =>
+        clients.credentials.extendTtl(signer, subject, credentialType),
     });
   }
 
@@ -174,6 +182,7 @@ function buildProbes(index, clients) {
 export async function runKeeper({
   index,
   clients = {},
+  signer,
   concurrency = 4,
   log = () => {},
 }) {
@@ -183,8 +192,13 @@ export async function runKeeper({
   if (!configured) {
     throw new Error("no contract clients configured for the TTL keeper");
   }
+  // Every probe sends a transaction, so a signer is mandatory. Without one the
+  // keeper would silently do nothing (the old simulation-only bug).
+  if (!signer || typeof signer.publicKey !== "function") {
+    throw new Error("a signer is required to submit TTL extension transactions");
+  }
 
-  const probes = buildProbes(index, clients);
+  const probes = buildProbes(index, clients, signer);
   if (probes.length === 0) {
     throw new Error("TTL keeper index contains no subjects or credentials");
   }
@@ -192,8 +206,8 @@ export async function runKeeper({
   const results = await mapLimit(probes, concurrency, async (probe) => {
     const base = { contract: probe.contract, probe: probe.probe, subject: probe.subject };
     try {
-      await probe.run();
-      return { ...base, ok: true };
+      const result = await probe.run();
+      return { ...base, ok: true, transactionHash: result?.hash ?? null };
     } catch (error) {
       return { ...base, ok: false, error: error?.message ?? String(error) };
     }

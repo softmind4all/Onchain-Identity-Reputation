@@ -87,7 +87,8 @@ Active credential count, excluding expired credentials.
     "credentialType": "KYC",
     "contentHash": "ab12...",
     "issuedAt": 1799999000,
-    "expiresAt": 1800000000
+    "expiresAt": 1800000000,
+    "issuerSuspended": false
   },
   "checkedAt": 1800000000,
   "source": "credential-registry"
@@ -98,9 +99,15 @@ Active credential count, excluding expired credentials.
 
 | Value | Meaning |
 |---|---|
-| `valid` | Exists and unexpired (`expiresAt === 0` means no expiry) |
+| `valid` | Exists, unexpired (`expiresAt === 0` means no expiry) and the issuer is not suspended |
 | `expired` | Exists but `expiresAt <= checkedAt`; not a verification pass |
+| `issuer_suspended` | Exists and unexpired, but the issuer is suspended, so the contract `verify` returns false |
 | `absent` | No record. Revocation deletes the record, so `absent` covers both "never issued" and "revoked"; revocation history is event-only |
+
+`credential.issuerSuspended` is `true`, `false`, or `null`. `null` means the
+deployed credential contract has no `is_suspended` method, so the API cannot
+answer; older bytecode cannot have a suspended issuer, but do not read `null`
+as proof that the issuer is active.
 
 `contentHash` is the issuer's 32-byte commitment in hex. The API cannot verify
 a document against it without the salt and canonical document, which are

@@ -198,6 +198,22 @@ export class ReputationScoreClient extends SorobanContractClient {
     ]);
   }
 
+  /**
+   * Extend the stored TTL of a subject's reputation entry with a real
+   * transaction.
+   *
+   * `score()` is a read and only simulates, so it never changes ledger state.
+   * A keeper must submit a transaction that executes the contract call, which
+   * is what this method does. Requires a funded signer; the return value is
+   * discarded but the TTL extension is committed.
+   */
+  async extendTtl(
+    signer: SignerLike,
+    subject: string
+  ): Promise<TransactionResult> {
+    return this.submit("score", [this.addressArg(subject)], signer);
+  }
+
   /** Returns the reputation score [0, 1000] for `subject`. */
   async score(subject: string): Promise<number> {
     return this.simulate<number>("score", [this.addressArg(subject)]);

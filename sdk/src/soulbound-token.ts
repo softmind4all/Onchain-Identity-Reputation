@@ -43,6 +43,18 @@ export class SoulboundTokenClient extends SorobanContractClient {
     return this.simulate<boolean>("has", [this.addressArg(owner)]);
   }
 
+  /**
+   * Extend the stored TTL of an owner's token with a real transaction.
+   * `has()` only simulates, so a keeper must submit a transaction to commit
+   * the TTL extension. Requires a funded signer.
+   */
+  async extendTtl(
+    signer: SignerLike,
+    owner: string
+  ): Promise<TransactionResult> {
+    return this.submit("has", [this.addressArg(owner)], signer);
+  }
+
   /** Returns true — soulbound tokens are always locked. */
   async locked(): Promise<boolean> {
     return this.simulate<boolean>("locked");

@@ -13,6 +13,12 @@ automated keeper is implemented at `backend/src/ttl-keeper.js` with a CLI at
 tested but has **not** been run against a live network from this environment;
 see §2.1 before relying on it.
 
+**Correction (2026-12-14):** earlier versions of this document and the keeper
+claimed that a read extends the entry. That is false. A Soroban RPC read is a
+simulation and changes no ledger state, so the old keeper extended nothing. The
+keeper now sends one signed transaction per probe through the SDK
+`extendTtl` methods, and it fails fast when no signer is configured.
+
 ## 1. Why a keeper is needed
 
 A credential, token, oracle submission, or per-subject count that nobody reads
@@ -37,8 +43,9 @@ A keeper is an off-chain job with a funded Stellar account. It must:
 2. For each live contract and key, read the entry's `liveUntilLedger` from
    Soroban RPC (`getLedgerEntries`).
 3. If `liveUntilLedger - currentLedger < THRESHOLD` (use 10,000 ledgers for
-   operational margin), submit an `extendFootprintTtl` operation or a
-   harmless read/write through the contract.
+   operational margin), submit an `extendFootprintTtl` operation or a real
+   transaction that calls a function which extends the entry's TTL. A read via
+   simulation is not enough.
 4. Alert on any entry that cannot be extended (insufficient balance, RPC
    error, missing footprint).
 5. Run at least daily, and always after a long period of inactivity.
@@ -50,9 +57,13 @@ extension.
 ### 2.1 Implementation
 
 The keeper takes the correctness-first route: instead of reading
-`liveUntilLedger` and deciding selectively, it performs a harmless read for
-every indexed key. The contracts bump instance and persistent TTL on access, so
-the read itself extends the entry.
+`liveUntilLedger` and deciding selectively, it sends one transaction for every
+indexed key. The contracts bump instance and persistent TTL on access, and a
+committed transaction makes that extension durable. The SDK exposes this as
+`extendTtl(signer, subject[, credentialType])` on each client; each call
+submits the corresponding view function (`score`, `credential_count`, `get`,
+`has`, `has_token`) and discards the return value. The source account pays one
+fee per probe, so keep it funded.
 
 It does not build ledger keys or enumerate state. The operator supplies an
 index derived from the backend database or contract events:
@@ -64,32 +75,32 @@ index derived from the backend database or contract events:
 }
 ```
 
-Indexed subjects are read through every configured client: `score`,
+Indexed subjects are extended through every configured client: `score`,
 `credentialCount`, `has` and `hasToken` (reputation, credential registry,
-soulbound token, aggregator). Indexed credentials are read with `get`, which
-touches the credential key that `credentialCount` does not. Duplicates are
-removed, addresses are validated, and each read is bounded by a concurrency
-limit.
+soulbound token, aggregator). Indexed credentials use `get`, which touches the
+credential key that `credentialCount` does not. Duplicates are removed,
+addresses are validated, and each probe is bounded by a concurrency limit.
 
 Configuration:
 
 | Variable | Required | Meaning |
 |---|---|---|
 | `TTL_KEEPER_INDEX` | yes | Path to the index JSON described above |
-| `KEEPER_SECRET` (or `ORACLE_SECRET`) | yes | Source account keypair; reads only |
+| `KEEPER_SECRET` (or `ORACLE_SECRET`) | yes | Funded source account keypair; pays one fee per probe |
 | `SOULBOUND_CONTRACT`, `CREDENTIAL_CONTRACT`, `REPUTATION_CONTRACT`, `AGGREGATOR_CONTRACT` | at least one | Contracts to touch; unset contracts are skipped |
 | `SOROBAN_RPC_URL` | no | Defaults to Testnet RPC |
 | `NETWORK_PASSPHRASE` | no | Defaults to Testnet passphrase |
-| `TTL_KEEPER_CONCURRENCY` | no | Parallel reads, default 4 |
+| `TTL_KEEPER_CONCURRENCY` | no | Parallel transactions, default 4 |
 
 ```bash
 cd backend
 TTL_KEEPER_INDEX=./ttl-index.json npm run keeper
 ```
 
-Exit code 0 means every indexed entry was read; 1 means at least one failed
+Exit code 0 means every indexed entry was extended; 1 means at least one failed
 (archived entry, insufficient funds, RPC error) and an operator must
-investigate; 2 is a configuration error. Schedule it at least daily and after
+investigate; 2 is a configuration error. The summary lists each transaction
+hash so an operator can check the ledger. Schedule it at least daily and after
 any long period of inactivity. The keeper does not restore archived entries —
 that remains the manual procedure in §3.
 
@@ -114,7 +125,9 @@ When a read reports that entries must be restored:
 - Contract tests read state after long timestamp jumps.
 - The keeper is unit tested (`backend/tests/ttl-keeper.test.js`): index
   validation and de-duplication, bounded concurrency, every configured probe,
-  skipping unconfigured contracts, failure collection and empty-input errors.
+  skipping unconfigured contracts, failure collection, the mandatory signer
+  and empty-input errors. The tests assert that every probe calls an
+  `extendTtl` method with the signer not a read method.
 - There is no test that forces a real Soroban archival/restore cycle, and the
   keeper has not been executed against a live network; that requires a funded
   account, a deployed ABI and `stellar` CLI, none available here.

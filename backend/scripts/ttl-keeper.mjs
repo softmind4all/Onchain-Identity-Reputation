@@ -9,9 +9,10 @@
  *   CREDENTIAL_CONTRACT=C... REPUTATION_CONTRACT=C... \
  *   node scripts/ttl-keeper.mjs
  *
- * The source account only needs to exist and hold enough XLM for read
- * simulations; no state is modified. Exit code 1 means at least one entry
- * could not be extended and an operator should investigate.
+ * The source account must hold enough XLM for one transaction per probe: the
+ * keeper commits a TTL extension on chain, and a simulation alone would not.
+ * Exit code 1 means at least one entry could not be extended and an operator
+ * should investigate.
  */
 
 import { readFile } from "node:fs/promises";
@@ -19,6 +20,7 @@ import { Keypair } from "@stellar/stellar-sdk";
 import {
   CredentialRegistryClient,
   IdentityAggregatorClient,
+  KeypairSigner,
   ReputationScoreClient,
   SoulboundTokenClient,
 } from "@stellar-identity/sdk";
@@ -36,7 +38,8 @@ function readConfig() {
   const secret = process.env.KEEPER_SECRET ?? process.env.ORACLE_SECRET;
   if (!secret) fail("KEEPER_SECRET or ORACLE_SECRET is required");
 
-  const sourceAccount = Keypair.fromSecret(secret).publicKey();
+  const keypair = Keypair.fromSecret(secret);
+  const sourceAccount = keypair.publicKey();
   const contracts = {
     soulboundToken: process.env.SOULBOUND_CONTRACT ?? "",
     credentialRegistry: process.env.CREDENTIAL_CONTRACT ?? "",
@@ -57,6 +60,7 @@ function readConfig() {
   return {
     indexPath,
     sourceAccount,
+    signer: new KeypairSigner(keypair),
     concurrency,
     config: {
       rpcUrl:
@@ -88,7 +92,7 @@ function buildClients(config) {
 }
 
 async function main() {
-  const { indexPath, concurrency, config } = readConfig();
+  const { indexPath, concurrency, signer, config } = readConfig();
 
   let raw;
   try {
@@ -108,6 +112,7 @@ async function main() {
   const summary = await runKeeper({
     index,
     clients,
+    signer,
     concurrency,
     log: (line) => console.log(line),
   });

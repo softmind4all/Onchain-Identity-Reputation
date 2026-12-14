@@ -1,0 +1,136 @@
+Acceptance upgrade transcript — 2026-12-14
+=========================================
+
+Environment
+-----------
+Linux x86_64, Node 24.22.2, npm 11, Rust 1.100.1, stellar CLI 30.0.1.
+Network access: Stellar Testnet Horizon and Soroban RPC reachable (HTTP 200).
+
+Contract checks (source)
+------------------------
+$ cargo fmt --all -- --check
+pass
+
+$ cargo clippy --workspace --all-targets -- -D warnings
+pass
+
+$ cargo test --workspace
+20 passed (credential-registry)
+ 9 passed (identity-aggregator)
+45 passed (reputation-score)
+18 passed (soulbound-token)
+14 passed (timelock-controller)
+--
+106 passed, 0 failed. 3 ignored gas benchmarks.
+
+$ ./scripts/build-wasm.sh --check
+ok soulbound-token: eea33cbaddea5a00…
+ok credential-registry: d23714fd9cc78723…
+ok reputation-score: d76c094031c78fb8…
+ok identity-aggregator: 03e6b8cb3432c9e3…
+ok timelock-controller: ec60ce28e70ddb8f…
+all 5 wasm artifacts match contracts/wasm-manifest.json
+
+SDK
+---
+$ cd sdk && npm run lint && npm run build && npm test
+lint: pass
+build (tsc): pass
+Tests: 39 passed, 1 skipped (opt-in Testnet suite)
+6 suites passed, 1 skipped
+
+$ npm pack --dry-run
+28 files, includes README.md and dist/ (main, /browser, /commitment).
+Not published: no npm token in this environment.
+
+Backend
+-------
+$ cd backend && npm test
+13 suites passed, 125 tests passed, 0 failed.
+
+New coverage for this pass:
+- TTL keeper submits one signed transaction per probe and rejects a missing
+  signer (backend/tests/ttl-keeper.test.js).
+- Credentials API reports issuer_suspended separately from expired/valid
+  (backend/tests/protocol-api.test.js).
+
+$ node bench/load.mjs --requests 2000 --concurrency 50
+{"requests":2000,"concurrency":50,"elapsedMs":463.6,
+ "requestsPerSecond":4313.8,
+ "latencyMs":{"p50":9.43,"p95":23.67,"p99":38.89,"max":39.16}}
+This measures /health only, not Horizon or Soroban latency.
+
+Frontend
+--------
+$ cd app && npm test
+7 suites passed, 38 tests passed.
+
+$ cd app && npx playwright install chromium && npm run test:e2e
+4 passed (29.2s): no-wallet path, CSP nonce, verify-page validation,
+malformed profile address. A real Freighter extension was not driven in this
+pass; see docs/screenshots/freighter-*.png for the earlier extension run.
+
+Live Testnet state (read-only, verified this pass)
+-------------------------------------------------
+$ ./scripts/verify-testnet-evidence.sh
+ok soulbound-token: wasm=0559b26ba5bef5db… invocations=3
+ok credential-registry: wasm=a42a4f93ade4349e… invocations=4
+ok reputation-score-v3: wasm=3ad5fb4c4e93e753… invocations=12
+ok identity-aggregator: wasm=8ef723918b8bcd61… invocations=1
+all 4 contracts match the recorded Testnet evidence
+
+$ ./scripts/check-admin-posture.sh
+admin:      GB3OAGVM32K675MRT2VIUDJ2C7WNRG7ITW3V7WBXIT5L5UIUSWMQINDY
+signers:    1 (the admin key, weight=1)
+thresholds: low=0 med=0 high=0
+result: informational
+=> the live admin is still a single key. The 2-of-3 migration is NOT executed.
+
+$ ADMIN_ADDRESS=GB5RBM45NQXJYACF53EGQVHRDS2WVLNRKYUGYM3ZYL7P2ZZW64RKMJEP \
+    ./scripts/check-admin-posture.sh --require 2
+signers: 4 (three weight-1 signers, master weight 0)
+thresholds: low=2 med=2 high=2
+result: PASS
+=> the separate throwaway 2-of-3 verification account recorded in
+   docs/multisig-admin.md exists and meets the threshold. Its signer secrets are
+   not in this workspace, so no live contract is migrated by this pass.
+
+$ cd sdk && node scripts/verify-testnet-reads.mjs
+11/11 read calls succeeded against Deployment 2, including:
+reputation.version() = 3
+reputation.minOracles() = 2
+reputation.maxSignalAge() = 604800
+reputation.disputeWindow() = 3600
+reputation.oracles() = [GBWBTI…I3HQ, GDBHXG…42I4F]
+
+$ curl https://onchain-identity-oracle.onrender.com/health
+{"status":"ok","oracleSubmission":false,"issuerManagement":false,
+ "rateLimitStore":"redis","idempotencyStore":"redis"}
+
+$ curl https://onchain-identity-app.vercel.app/
+HTTP 200
+
+ABI drift (confirmed, not fixed by this pass)
+---------------------------------------------
+The live Testnet contracts predate the recovery, credential-renewal and
+issuer-suspension methods in the current source. Read-only simulation against
+Deployment 2:
+
+  credentialRegistry.is_suspended -> simulation failed: HostError: Error(WasmVm, MissingValue)
+  soulboundToken.recovery         -> simulation failed: HostError: Error(WasmVm, MissingValue)
+  credentialRegistry.verify       -> false (the existing method works)
+
+This is the deploy gap in REMAINING_BLOCKERS.md B-11. Redeploying needs the
+current admin key (GBWBTI…I3HQ) and owner approval; neither is available here.
+No deployment, hash, or transaction was fabricated.
+
+Defects fixed in this pass
+--------------------------
+1. TTL keeper was simulation-only, so it extended nothing on chain. It now
+   sends one signed transaction per probe through new SDK extendTtl methods,
+   and requires a signer.
+2. /v1/credentials reported "valid" for a credential whose issuer is
+   suspended. It now reports issuer_suspended when the ABI can answer, and
+   exposes null (unknown) when the deployed bytecode has no is_suspended.
+3. sdk/README.md was missing from the package; added and confirmed in the
+   pack file list.

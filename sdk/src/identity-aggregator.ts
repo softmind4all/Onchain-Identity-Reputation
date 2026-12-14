@@ -49,6 +49,18 @@ export class IdentityAggregatorClient extends SorobanContractClient {
     );
   }
 
+  /**
+   * Extend the aggregator's instance TTL with a real transaction.
+   * `hasToken()` only simulates, so a keeper must submit a transaction to
+   * commit the TTL extension. Requires a funded signer.
+   */
+  async extendTtl(
+    signer: SignerLike,
+    subject: string
+  ): Promise<TransactionResult> {
+    return this.submit("has_token", [this.addressArg(subject)], signer);
+  }
+
   /** Quick check: does this address hold a soulbound token? */
   async hasToken(subject: string): Promise<boolean> {
     return this.simulate<boolean>("has_token", [this.addressArg(subject)]);

@@ -151,6 +151,14 @@ export function createProtocolReader(env = process.env) {
       const client = await credentialClient();
       if (!(await client.has(subject, credentialType))) return null;
       const credential = await client.get(subject, credentialType);
+      // A credential from a suspended issuer verifies as invalid on chain even
+      // when it has not expired. Older deployed bytecode has no
+      // `is_suspended`, so `null` means "cannot answer" and must be reported
+      // as unknown, never as active.
+      const suspended = await optionalAbiRead(
+        client.isSuspended(credential.issuer),
+        null
+      );
       return {
         issuer: credential.issuer,
         subject: credential.subject,
@@ -158,6 +166,7 @@ export function createProtocolReader(env = process.env) {
         contentHash: hex(credential.contentHash),
         issuedAt: Number(credential.issuedAt),
         expiresAt: Number(credential.expiresAt),
+        issuerSuspended: suspended,
       };
     },
 

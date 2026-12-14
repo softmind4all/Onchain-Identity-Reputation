@@ -1,8 +1,8 @@
 # Testing Guide
 
 This document describes how to reproduce the local verification suite and
-records the results from the latest acceptance run on **2026-12-07**
-(commit `fb1341f`).
+records the results from the latest acceptance run on **2026-12-14**
+(commit on `main`; see `docs/evidence/upgrade-2026-12-14.txt`).
 
 All commands are run from the repository root unless noted.
 
@@ -66,10 +66,10 @@ Test breakdown:
 
 | Crate | Tests |
 |---|---|
-| `credential-registry` | 12 |
+| `credential-registry` | 20 |
 | `identity-aggregator` | 9 |
-| `reputation-score` | 27 |
-| `soulbound-token` | 11 |
+| `reputation-score` | 45 |
+| `soulbound-token` | 18 |
 | `timelock-controller` | 14 |
 
 ---
@@ -88,7 +88,7 @@ npm test
 |---|---|
 | `npm run lint` | Pass (ESLint 10 flat config, 0 errors) |
 | `npm run build` | Pass (`tsc`) |
-| `npm test` | **33 passed**, 1 skipped (Testnet E2E) |
+| `npm test` | **39 passed**, 1 skipped (Testnet E2E) |
 
 The SDK Jest config transpiles `@stellar/stellar-sdk`'s ESM-only dependencies
 with Babel so the real packages are exercised rather than mocked.
@@ -125,7 +125,7 @@ npm ci
 npm test
 ```
 
-Latest result: **117 passed**, 0 failed, across 13 suites:
+Latest result: **125 passed**, 0 failed, across 13 suites:
 
 | Suite | Coverage |
 |---|---|
@@ -139,7 +139,7 @@ Latest result: **117 passed**, 0 failed, across 13 suites:
 | `tests/redis-idempotency-store.test.js` | Atomic claim, result storage, TTL, corrupt entries, startup validation |
 | `tests/alerting.test.js` | Alert payloads, de-duplication, webhook delivery, failure isolation |
 | `tests/audit-log.test.js` | JSON record shape, sink failures, accepted/failed/rejected/replayed events |
-| `tests/ttl-keeper.test.js` | Keeper index validation/de-duplication, bounded concurrency, per-contract probes, unconfigured-contract skipping, failure collection |
+| `tests/ttl-keeper.test.js` | Keeper index validation/de-duplication, bounded concurrency, per-contract probes, mandatory signer, transaction submission, unconfigured-contract skipping, failure collection |
 | `tests/protocol-api.test.js` | `/v1` contract metadata, identity, credential valid/expired/absent, issuer, reputation explanation, disputes, oracle pagination, error-code mapping |
 | `tests/protocol-reader.test.js` | Reader metadata, missing-contract errors before SDK import, source-account requirement |
 
@@ -182,7 +182,7 @@ npm run build
 
 | Check | Result |
 |---|---|
-| `npm test` | **31 passed**, 6 suites |
+| `npm test` | **38 passed**, 7 suites |
 | `npm run build` | Pass (Next.js 16.5.0, Turbopack) |
 
 The suite covers the shared components plus the network guard
@@ -310,3 +310,17 @@ the published client surface. No network or funded account is needed.
 
 See [`OPEN_SOURCE_ACCEPTANCE_REPORT.md`](OPEN_SOURCE_ACCEPTANCE_REPORT.md) for
 the full gap audit and feature-to-evidence matrix.
+
+## 14. Acceptance run (2026-12-14)
+
+| Layer | Result |
+|---|---|
+| Contracts | 106 tests, 0 failed (20 credential, 9 aggregator, 45 reputation, 18 soulbound, 14 timelock); fmt, clippy and 5/5 wasm manifest pass |
+| SDK | build, lint and 39 tests pass; 1 opt-in Testnet test skipped; `npm pack` lists 28 files including README |
+| Backend | 125 tests pass across 13 suites; TTL keeper now submits signed transactions and requires a signer |
+| Frontend | 38 unit tests pass; 4 Playwright E2E tests pass against a production build |
+| Live reads | 11/11 SDK Testnet reads pass; evidence script confirms all 4 wasm hashes; admin posture shows one signer |
+| Load | `/health` only: 4314 req/s, p50 9.4 ms, p99 38.9 ms at 50 concurrent clients |
+| Known gap | Live bytecode lacks `is_suspended` and `recovery`; redeploy needs the admin key and approval |
+
+Raw output: [`docs/evidence/upgrade-2026-12-14.txt`](docs/evidence/upgrade-2026-12-14.txt).

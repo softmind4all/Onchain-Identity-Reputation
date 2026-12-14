@@ -1,5 +1,10 @@
 # Final Acceptance Report — 2026-12-14
 
+> **Later pass:** see [`ACCEPTANCE_UPGRADE_REPORT.md`](ACCEPTANCE_UPGRADE_REPORT.md)
+> for the changes and verification after this report. It fixes a TTL-keeper
+> defect, corrects the suspended-issuer API status, and adds the SDK README. The
+> deployment and governance status below is unchanged.
+
 **Baseline:** live checks ran at `main` `85431d2ec16d24f740d9d5433e8766b1f5d6d708`.
 This commit adds source-only contract methods for recovery, credential renewal
 and issuer suspension, plus documentation. Those methods are **not deployed**;

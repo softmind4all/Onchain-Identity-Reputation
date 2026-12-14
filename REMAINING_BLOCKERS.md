@@ -289,6 +289,11 @@ UI.
 
 **Status:** source done on 2026-12-14; deploy blocked on owner approval.
 
+**Drift confirmed on 2026-12-14:** read-only simulation against Deployment 2
+returns `HostError: Error(WasmVm, MissingValue)` for
+`credentialRegistry.is_suspended` and `soulboundToken.recovery`, while
+`verify` still works. Transcript: `docs/evidence/upgrade-2026-12-14.txt`.
+
 `contracts/soulbound-token` now has a delayed recovery flow and
 `contracts/credential-registry` now has credential renewal and issuer
 suspension. Tests pass and the WASM manifest is refreshed. Deployment 2 still
@@ -305,6 +310,20 @@ runs the old bytecode, so the live site cannot use these methods.
 
 Redeploying changes the contract IDs and the wasm hashes. Do not treat it as a
 routine deploy.
+
+## B-12 — TTL keeper and credential status (fixed in source 2026-12-14)
+
+**Status:** fixed and tested; not deployed.
+
+- The TTL keeper used simulated reads, which commit nothing. It now submits one
+  signed transaction per probe through new SDK `extendTtl` methods, requires a
+  signer, and reports each transaction hash. It still needs a funded account and
+  a scheduled run against Testnet.
+- `/v1/credentials/:address/:type` reported `valid` when the issuer was
+  suspended. It now returns `issuer_suspended`, and `issuerSuspended: null`
+  when the deployed ABI cannot answer. See `docs/api.md`.
+- `sdk/README.md` added; `npm pack` now includes it. Publishing still needs an
+  npm token.
 
 ## Safe order of work
 

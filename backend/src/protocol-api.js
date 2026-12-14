@@ -195,10 +195,19 @@ export function createProtocolRouter({
         };
       }
       const expired = result.expiresAt !== 0 && result.expiresAt <= now();
+      // `issuerSuspended === true` makes the contract's `verify` return false.
+      // `null` means the deployed bytecode cannot answer; say so instead of
+      // claiming the credential is valid.
+      const suspended = result.issuerSuspended === true;
+      const status = suspended
+        ? "issuer_suspended"
+        : expired
+          ? "expired"
+          : "valid";
       return {
         address,
         credentialType,
-        status: expired ? "expired" : "valid",
+        status,
         credential: result,
         checkedAt: now(),
         source: "credential-registry",

@@ -64,51 +64,60 @@ describe("mapLimit", () => {
   });
 });
 
+const SIGNER = { publicKey: () => ALICE, signTransaction: async (xdr) => xdr };
+
 function recordingClients(overrides = {}) {
   const calls = [];
   const record = (name) => async (...args) => {
     calls.push([name, ...args]);
-    return null;
+    return { hash: `tx-${calls.length}`, ledger: 1 };
   };
   const clients = {
-    reputation: { score: record("score") },
-    credentials: {
-      credentialCount: record("credentialCount"),
-      get: record("get"),
-    },
-    token: { has: record("has") },
-    aggregator: { hasToken: record("hasToken") },
+    reputation: { extendTtl: record("reputation.extendTtl") },
+    credentials: { extendTtl: record("credentials.extendTtl") },
+    token: { extendTtl: record("token.extendTtl") },
+    aggregator: { extendTtl: record("aggregator.extendTtl") },
     ...overrides,
   };
   return { calls, clients };
 }
 
 describe("runKeeper", () => {
-  test("touches every configured contract for every subject", async () => {
+  test("submits a TTL extension for every configured contract and subject", async () => {
     const { calls, clients } = recordingClients();
     const index = parseIndex({ subjects: [ALICE] });
 
-    const summary = await runKeeper({ index, clients });
+    const summary = await runKeeper({ index, clients, signer: SIGNER });
 
     expect(summary.checked).toBe(4);
     expect(summary.failures).toEqual([]);
-    expect(calls.map(([name]) => name).sort()).toEqual([
-      "credentialCount",
-      "has",
-      "hasToken",
-      "score",
+    expect(summary.results.map((result) => result.transactionHash)).toEqual([
+      "tx-1",
+      "tx-2",
+      "tx-3",
+      "tx-4",
     ]);
+    expect(calls.map(([name]) => name).sort()).toEqual([
+      "aggregator.extendTtl",
+      "credentials.extendTtl",
+      "reputation.extendTtl",
+      "token.extendTtl",
+    ]);
+    for (const call of calls) {
+      expect(call[1]).toBe(SIGNER);
+      expect(call[2]).toBe(ALICE);
+    }
   });
 
-  test("reads each indexed credential so its key TTL is bumped", async () => {
+  test("submits one transaction per indexed credential key", async () => {
     const { calls, clients } = recordingClients();
     const index = parseIndex({
       credentials: [{ subject: ALICE, type: "kyc" }],
     });
 
-    await runKeeper({ index, clients });
+    await runKeeper({ index, clients, signer: SIGNER });
 
-    expect(calls).toEqual([["get", ALICE, "kyc"]]);
+    expect(calls).toEqual([["credentials.extendTtl", SIGNER, ALICE, "kyc"]]);
   });
 
   test("skips contracts that are not configured", async () => {
@@ -118,15 +127,16 @@ describe("runKeeper", () => {
     await runKeeper({
       index,
       clients: { credentials: clients.credentials },
+      signer: SIGNER,
     });
 
-    expect(calls).toEqual([["credentialCount", ALICE]]);
+    expect(calls).toEqual([["credentials.extendTtl", SIGNER, ALICE]]);
   });
 
   test("collects failures instead of aborting the run", async () => {
     const { calls, clients } = recordingClients({
       reputation: {
-        score: async () => {
+        extendTtl: async () => {
           throw new Error("entry archived, restore required");
         },
       },
@@ -137,6 +147,7 @@ describe("runKeeper", () => {
     const summary = await runKeeper({
       index,
       clients,
+      signer: SIGNER,
       log: (line) => logs.push(line),
     });
 
@@ -154,17 +165,25 @@ describe("runKeeper", () => {
     expect(logs[1]).toMatch(/FAILED reputationScore\.score/);
   });
 
+  test("requires a signer so it cannot fall back to simulation", async () => {
+    const { clients } = recordingClients();
+    const index = parseIndex({ subjects: [ALICE] });
+    await expect(runKeeper({ index, clients })).rejects.toThrow(
+      /signer is required/
+    );
+  });
+
   test("rejects a run with no configured clients", async () => {
     const index = parseIndex({ subjects: [ALICE] });
-    await expect(runKeeper({ index, clients: {} })).rejects.toThrow(
-      /no contract clients configured/
-    );
+    await expect(
+      runKeeper({ index, clients: {}, signer: SIGNER })
+    ).rejects.toThrow(/no contract clients configured/);
   });
 
   test("rejects a run with an empty index", async () => {
     const { clients } = recordingClients();
-    await expect(runKeeper({ index: parseIndex({}), clients })).rejects.toThrow(
-      /contains no subjects or credentials/
-    );
+    await expect(
+      runKeeper({ index: parseIndex({}), clients, signer: SIGNER })
+    ).rejects.toThrow(/contains no subjects or credentials/);
   });
 });
