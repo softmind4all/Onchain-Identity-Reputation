@@ -113,8 +113,16 @@ describeE2E("Stellar Testnet identity workflow", () => {
       defiInteractions: 25,
     };
     evidence.minOracles = minOracles;
+    const evidenceHash = (tag: number) => {
+      const bytes = new Uint8Array(32);
+      bytes[0] = tag;
+      return bytes;
+    };
     evidence.submitSignals = (
-      await reputation.submitSignals(signer, adminAddress, user, signals)
+      await reputation.submitSignals(signer, adminAddress, user, signals, {
+        evidenceHash: evidenceHash(1),
+        evidenceUri: "urn:sha256:test-oracle-1",
+      })
     ).hash;
     if (minOracles > 1) {
       const second = new KeypairSigner(
@@ -122,7 +130,16 @@ describeE2E("Stellar Testnet identity workflow", () => {
       );
       await reputation.addOracle(signer, second.publicKey());
       evidence.submitSecondOracle = (
-        await reputation.submitSignals(second, second.publicKey(), user, signals)
+        await reputation.submitSignals(
+          second,
+          second.publicKey(),
+          user,
+          signals,
+          {
+            evidenceHash: evidenceHash(2),
+            evidenceUri: "urn:sha256:test-oracle-2",
+          }
+        )
       ).hash;
     }
     expect(await reputation.submissionCount(user)).toBeGreaterThanOrEqual(

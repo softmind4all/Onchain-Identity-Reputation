@@ -75,6 +75,38 @@ test("rejects a revoked or absent credential", () => {
   assert.equal(result.checks.find((c) => c.id === "credential:KYC").ok, false);
 });
 
+test("rejects a credential whose issuer is suspended", () => {
+  const result = evaluateLending(
+    goodInput({
+      credentials: [
+        {
+          type: "KYC",
+          status: "issuer_suspended",
+          issuerSuspended: true,
+          expiresAt: NOW + 86_400,
+        },
+      ],
+    })
+  );
+  assert.equal(result.eligible, false);
+  const check = result.checks.find((c) => c.id === "credential:KYC");
+  assert.equal(check.ok, false);
+  assert.match(check.detail, /issuer suspended/);
+});
+
+test("rejects an unrecognized credential status instead of assuming valid", () => {
+  const result = evaluateLending(
+    goodInput({
+      credentials: [{ type: "KYC", status: "unknown", expiresAt: 0 }],
+    })
+  );
+  assert.equal(result.eligible, false);
+  assert.match(
+    result.checks.find((c) => c.id === "credential:KYC").detail,
+    /unrecognized status/
+  );
+});
+
 test("rejects a score below the policy threshold", () => {
   const result = evaluateLending(
     goodInput({

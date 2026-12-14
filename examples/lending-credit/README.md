@@ -65,14 +65,43 @@ An unreadable dispute status is **not** treated as "not disputed". The default
 policy blocks until the contract can answer. Set
 `requireKnownDisputeStatus: false` only with a written compensating control.
 
-## Observed live state (2026-12-13)
+## Browser gateway (`web/`)
 
-- The deployed reputation bytecode predates ABI v3. `dispute()` and
-  `max_signal_age()` fail with `Error(WasmVm, MissingValue)`.
-- The documented subject's last submission is from 2026-12-03, so the freshness
-  check rejects it as stale.
-- For that subject the app prints `eligible: false` with the exact failed
-  checks. That is the policy working, not a broken read.
+`web/` is a Next.js lending gateway using the same policy and SDK reads:
+
+- Freighter connect/restore/disconnect and SEP-53 sign-in against the connected
+  Stellar account.
+- Reads identity, credentials and reputation directly from Testnet through the
+  SDK, displays per-check eligibility detail and score factors.
+- Selective-disclosure panel: paste an off-chain credential pack (synthetic in
+  tests), request claims (for example `kycLevel, country`), issue a verifier
+  challenge, sign/build the presentation with Freighter, and verify it with the
+  SDK `PresentationVerifier` plus live on-chain credential resolver.
+
+```bash
+cd ../.. && cd sdk && npm ci && npm run build
+cd ../examples/lending-credit/web && npm ci
+npm run dev           # http://localhost:3200
+npm run lint && npm run typecheck && npm test && npm run build
+npx playwright test   # builds production app; mocked Freighter bridge
+```
+
+See the repository [`EXTERNAL_ECOSYSTEM_INTEGRATION.md`](../../EXTERNAL_ECOSYSTEM_INTEGRATION.md)
+for Deployment 4 live evidence, screenshots, env variables and the honest note
+that the Playwright run uses a mocked Freighter `postMessage` bridge rather than
+the real extension.
+
+## Observed live state (2026-12-14, Deployment 4 validation)
+
+- Deployment 4 buyer `GBA2GAL…GDNP` is eligible: soulbound token present, KYC
+  valid, score 727 (minimum 500), signals fresh, quorum 2/2, no dispute.
+- Credential status distinguishes valid KYC/RESIDENCY, expired TEMP, and
+  suspended issuer states; a missing/expired/revoked required credential makes
+  the policy return `eligible: false` (exit 3).
+- Output captured in
+  [`docs/evidence/deployment4-lending-cli.json`](../../docs/evidence/deployment4-lending-cli.json).
+- The current live hosted services remain on Deployment 3; Deployment 4 is the
+  single-admin validation deployment used for this evidence.
 
 ## Tests
 
@@ -88,6 +117,10 @@ a funded account.
 ## What is deliberately not here
 
 - No loan offer, pricing, repayment or risk model. Those belong to the lender.
-- No wallet signing. Reading identity and reputation needs no signature.
-- No selective disclosure or zero-knowledge proof.
+- The CLI does no wallet signing; reading identity and reputation needs no
+  signature. The browser gateway does SEP-53 login signing and presentation
+  signing via Freighter.
+- No zero-knowledge proof. The browser gateway's selective disclosure is the
+  hash-based `oir.sd.v1` scheme (reveals selected claim values and credential
+  metadata); see `SELECTIVE_DISCLOSURE_EVIDENCE.md`.
 - No claim that a score proves creditworthiness.

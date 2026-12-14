@@ -26,18 +26,34 @@
 //! - `set_min_oracles`             → admin sets the quorum size
 //! - `set_max_signal_age`          → admin sets how long a submission counts
 //! - `submit_signals`              → one oracle pushes raw signals for a subject
+//!   with a strictly increasing nonce and an evidence commitment
 //! - `score`                       → read the quorum-median score
 //! - `signals`                     → read the quorum-median signal breakdown
 //! - `submission_count`            → number of fresh oracles in the median
-//! - `version`                     → contract ABI version (3)
+//! - `oracle_submission` / `oracle_nonce` → per-oracle evidence and replay state
+//! - `score_history`               → bounded history of aggregate score updates
+//! - `version`                     → contract ABI version (4)
+//! - `weights` / `score_weights`   → published scoring methodology
 //! - `transfer_admin`              → rotate admin (e.g. to a multisig account)
 //! - `set_oracle_provenance` / `oracle_provenance` → operator identity record
-//! - `challenge` / `resolve_dispute` / `is_disputed` → disputed submissions
+//! - `challenge` / `resolve_dispute` / `resolve_dispute_with_correction`
+//!   → disputed submissions and correction records
 //! - `set_dispute_window` / `dispute_window` → time to challenge a submission
+//! - `set_credential_registry` / `credential_registry` → optional live
+//!   credential-registry binding used to cap the credential signal to the
+//!   subject's currently active credential count (revocation, expiry and issuer
+//!   suspension therefore lower the score immediately, without waiting for a
+//!   new oracle submission)
 //!
 //! A dispute does not prove fraud. It freezes the subject's score at 0 until
 //! the admin resolves it, and blocks new submissions meanwhile. The window
 //! bounds when a challenge can be filed relative to the newest submission.
+//!
+//! Replay and duplicate protection: each oracle has a monotonically increasing
+//! global nonce. A submission is accepted only when `nonce > last_nonce` and
+//! its `evidence_hash` differs from that oracle's previous evidence for the
+//! same subject. Evidence is stored as a 32-byte hash plus a bounded URI
+//! reference, so the evidence bundle itself stays off chain.
 
 #![no_std]
 // The signal vector is part of the public contract ABI; keeping it flat is
@@ -49,7 +65,15 @@
 #[cfg(not(target_family = "wasm"))]
 extern crate std;
 
-use soroban_sdk::{contract, contractimpl, contracttype, symbol_short, Address, Env, String, Vec};
+use soroban_sdk::{
+    contract, contractclient, contractimpl, contracttype, symbol_short, Address, Bytes, Env,
+    String, Vec,
+};
+
+#[contractclient(name = "CredentialRegistryClient")]
+pub trait CredentialRegistryInterface {
+    fn credential_count(env: Env, subject: Address) -> u32;
+}
 
 // ── TTL policy ───────────────────────────────────────────────────────────────
 const TTL_THRESHOLD: u32 = 100;
@@ -75,6 +99,14 @@ pub const DEFAULT_MAX_SIGNAL_AGE: u64 = 7 * 24 * 60 * 60;
 /// for an automated watcher to react without leaving scores frozen for long.
 pub const DEFAULT_DISPUTE_WINDOW: u64 = 60 * 60;
 
+/// Bounded on-chain histories. Old entries roll off so storage stays bounded.
+pub const MAX_SCORE_HISTORY: u32 = 32;
+pub const MAX_CORRECTIONS: u32 = 32;
+pub const MAX_EVIDENCE_URI_LEN: u32 = 256;
+pub const MAX_PROVENANCE_NAME_LEN: u32 = 128;
+pub const MAX_PROVENANCE_URL_LEN: u32 = 256;
+pub const MAX_CORRECTION_REASON_LEN: u32 = 256;
+
 // ── Storage keys ─────────────────────────────────────────────────────────────
 
 #[contracttype]
@@ -89,6 +121,10 @@ pub enum DataKey {
     OracleProvenance(Address),
     DisputeWindow,
     Dispute(Address),
+    OracleNonce(Address),
+    ScoreHistory(Address),
+    Corrections(Address),
+    CredentialRegistry,
 }
 
 // ── Data types ────────────────────────────────────────────────────────────────
@@ -111,6 +147,49 @@ pub struct Signals {
     pub updated_at: u64,
     /// Number of oracle submissions represented by this aggregate
     pub oracle_count: u32,
+}
+
+/// One oracle's stored submission for one subject.
+///
+/// `evidence_hash` is SHA-256 of the canonical evidence bundle and
+/// `evidence_uri` is a bounded reference (for example a content-addressed URL
+/// or `urn:sha256:<hex>`). The bundle itself is never stored on chain.
+#[contracttype]
+#[derive(Clone)]
+pub struct Submission {
+    pub tx_volume: u32,
+    pub credential_count: u32,
+    pub governance_votes: u32,
+    pub account_age_days: u32,
+    pub defi_interactions: u32,
+    pub updated_at: u64,
+    pub nonce: u64,
+    pub evidence_hash: Bytes,
+    pub evidence_uri: String,
+}
+
+/// One aggregate score movement recorded in a subject's bounded history.
+#[contracttype]
+#[derive(Clone)]
+pub struct ScoreUpdate {
+    pub oracle: Address,
+    pub nonce: u64,
+    pub submitted_score: u32,
+    pub aggregate_score: u32,
+    pub updated_at: u64,
+}
+
+/// A dispute resolution with an auditable reason and evidence commitment.
+#[contracttype]
+#[derive(Clone)]
+pub struct Correction {
+    pub resolver: Address,
+    pub reason: String,
+    pub evidence_hash: Bytes,
+    pub clear_signals: bool,
+    pub resolved_at: u64,
+    pub prior_score: u32,
+    pub new_score: u32,
 }
 
 /// Operator identity attached to an oracle by the admin.
@@ -284,15 +363,61 @@ impl ReputationScore {
         read_max_signal_age(&env)
     }
 
-    /// Contract ABI version. `3` adds oracle provenance, disputes and the
-    /// dispute window on top of v2 signal-age expiry.
-    ///
-    /// This is an ABI version, not a deployment label. The live Testnet
-    /// contract is recorded as "v3" in the deployment evidence because it was
-    /// built before this getter existed; always identify deployed bytecode by
-    /// its wasm hash, not by a marketing version number.
+    /// Contract ABI version. `4` adds per-oracle nonce replay protection,
+    /// per-submission evidence commitments, bounded score history, correction
+    /// records and the optional credential-registry binding.
     pub fn version(_env: Env) -> u32 {
-        3
+        4
+    }
+
+    /// Published scoring weights in basis points, in the order
+    /// `[tx_volume, credential_count, governance_votes, account_age_days,
+    /// defi_interactions]`. They sum to 1000 and the score is
+    /// `min(1000, floor(weighted_sum / 100))`.
+    pub fn weights(env: Env) -> Vec<u32> {
+        let mut out = Vec::new(&env);
+        out.push_back(W_TX_VOLUME);
+        out.push_back(W_CREDENTIALS);
+        out.push_back(W_GOV_VOTES);
+        out.push_back(W_ACCOUNT_AGE);
+        out.push_back(W_DEFI);
+        out
+    }
+
+    /// Bind a credential-registry contract used to cap the credential signal
+    /// at the subject's current active credential count. Admin only.
+    pub fn set_credential_registry(env: Env, registry: Address) {
+        let admin = read_admin(&env);
+        admin.require_auth();
+        env.storage()
+            .instance()
+            .set(&DataKey::CredentialRegistry, &registry);
+        bump_instance(&env);
+        env.events()
+            .publish((symbol_short!("setcreg"),), (registry,));
+    }
+
+    /// Remove the credential-registry binding. Admin only.
+    pub fn clear_credential_registry(env: Env) {
+        let admin = read_admin(&env);
+        admin.require_auth();
+        env.storage()
+            .instance()
+            .remove(&DataKey::CredentialRegistry);
+        bump_instance(&env);
+        env.events().publish((symbol_short!("clrcreg"),), ());
+    }
+
+    /// The configured credential-registry contract, if any.
+    pub fn credential_registry(env: Env) -> Option<Address> {
+        let registry = env
+            .storage()
+            .instance()
+            .get::<DataKey, Address>(&DataKey::CredentialRegistry);
+        if registry.is_some() {
+            bump_instance(&env);
+        }
+        registry
     }
 
     /// Rotate the admin address. The current admin must authorize.
@@ -323,6 +448,9 @@ impl ReputationScore {
         }
         if name.is_empty() || url.is_empty() {
             panic!("name and url are required");
+        }
+        if name.len() > MAX_PROVENANCE_NAME_LEN || url.len() > MAX_PROVENANCE_URL_LEN {
+            panic!("provenance field too long");
         }
 
         let record = OracleProvenance {
@@ -432,6 +560,85 @@ impl ReputationScore {
             .publish((symbol_short!("resolved"),), (subject, clear_signals));
     }
 
+    /// Resolve an open dispute and record a bounded correction entry with a
+    /// human-readable reason and 32-byte evidence hash (admin only).
+    ///
+    /// Emits `resolved` and `corrected`. The reason is public on chain; do not
+    /// put personal data in it.
+    pub fn resolve_dispute_with_correction(
+        env: Env,
+        subject: Address,
+        clear_signals: bool,
+        reason: String,
+        evidence_hash: Bytes,
+    ) {
+        let admin = read_admin(&env);
+        admin.require_auth();
+
+        let key = DataKey::Dispute(subject.clone());
+        if !env.storage().persistent().has(&key) {
+            panic!("no open dispute");
+        }
+        if reason.is_empty() || reason.len() > MAX_CORRECTION_REASON_LEN {
+            panic!("invalid correction reason");
+        }
+        if evidence_hash.len() != 32 {
+            panic!("evidence hash must be 32 bytes");
+        }
+
+        let prior_score = aggregate_score(&env, &subject);
+        if clear_signals {
+            clear_subject_signals(&env, &subject);
+        }
+        env.storage().persistent().remove(&key);
+        bump_instance(&env);
+        let new_score = aggregate_score(&env, &subject);
+
+        let correction = Correction {
+            resolver: admin,
+            reason,
+            evidence_hash,
+            clear_signals,
+            resolved_at: env.ledger().timestamp(),
+            prior_score,
+            new_score,
+        };
+        let history_key = DataKey::Corrections(subject.clone());
+        let mut records: Vec<Correction> = env
+            .storage()
+            .persistent()
+            .get(&history_key)
+            .unwrap_or(Vec::new(&env));
+        if records.len() >= MAX_CORRECTIONS {
+            records.remove(0);
+        }
+        records.push_back(correction);
+        env.storage().persistent().set(&history_key, &records);
+        bump_persistent(&env, &history_key);
+
+        env.events().publish(
+            (symbol_short!("resolved"),),
+            (subject.clone(), clear_signals),
+        );
+        env.events().publish(
+            (symbol_short!("corrected"),),
+            (subject, clear_signals, new_score),
+        );
+    }
+
+    /// Bounded history of correction records for a subject, oldest first.
+    pub fn corrections(env: Env, subject: Address) -> Vec<Correction> {
+        let key = DataKey::Corrections(subject);
+        let records: Vec<Correction> = match env.storage().persistent().get(&key) {
+            Some(records) => {
+                bump_persistent(&env, &key);
+                records
+            }
+            None => Vec::new(&env),
+        };
+        records
+    }
+
     /// True while a subject's score is frozen by an open dispute.
     pub fn is_disputed(env: Env, subject: Address) -> bool {
         env.storage().persistent().has(&DataKey::Dispute(subject))
@@ -449,9 +656,15 @@ impl ReputationScore {
 
     /// Oracle submits updated signals for a subject address.
     ///
-    /// Each input is clamped to [0, 100] before storage. The oracle must be
+    /// Each signal is clamped to [0, 100] before storage. The oracle must be
     /// whitelisted and must authorize the call. Each oracle's latest
     /// submission is stored separately; the aggregate is the median per signal.
+    ///
+    /// `nonce` must be strictly greater than the oracle's previous nonce across
+    /// all subjects, which rejects replays and out-of-order resubmissions.
+    /// `evidence_hash` must be 32 bytes and must differ from the oracle's
+    /// previous evidence for the same subject (duplicate rejection).
+    /// `evidence_uri` must be non-empty and at most 256 bytes.
     pub fn submit_signals(
         env: Env,
         oracle: Address,
@@ -461,6 +674,9 @@ impl ReputationScore {
         governance_votes: u32,
         account_age_days: u32,
         defi_interactions: u32,
+        nonce: u64,
+        evidence_hash: Bytes,
+        evidence_uri: String,
     ) {
         oracle.require_auth();
         let trusted: bool = env
@@ -478,27 +694,98 @@ impl ReputationScore {
         {
             panic!("subject disputed");
         }
+        if evidence_hash.len() != 32 {
+            panic!("evidence hash must be 32 bytes");
+        }
+        if evidence_uri.is_empty() || evidence_uri.len() > MAX_EVIDENCE_URI_LEN {
+            panic!("invalid evidence uri");
+        }
 
-        let signals = Signals {
+        let nonce_key = DataKey::OracleNonce(oracle.clone());
+        let last_nonce: u64 = env.storage().persistent().get(&nonce_key).unwrap_or(0);
+        if nonce <= last_nonce {
+            panic!("nonce must increase");
+        }
+
+        let key = DataKey::OracleSignals(subject.clone(), oracle.clone());
+        if let Some(previous) = env.storage().persistent().get::<DataKey, Submission>(&key) {
+            if previous.evidence_hash == evidence_hash {
+                panic!("duplicate evidence");
+            }
+        }
+
+        let updated_at = env.ledger().timestamp();
+        let submission = Submission {
             tx_volume: tx_volume.min(SIGNAL_MAX),
             credential_count: credential_count.min(SIGNAL_MAX),
             governance_votes: governance_votes.min(SIGNAL_MAX),
             account_age_days: account_age_days.min(SIGNAL_MAX),
             defi_interactions: defi_interactions.min(SIGNAL_MAX),
-            updated_at: env.ledger().timestamp(),
-            oracle_count: 1,
+            updated_at,
+            nonce,
+            evidence_hash,
+            evidence_uri,
         };
 
-        let key = DataKey::OracleSignals(subject.clone(), oracle.clone());
-        env.storage().persistent().set(&key, &signals);
+        env.storage().persistent().set(&key, &submission);
         bump_persistent(&env, &key);
+        env.storage().persistent().set(&nonce_key, &nonce);
+        bump_persistent(&env, &nonce_key);
 
         add_oracle_subject(&env, &oracle, &subject);
 
+        let submitted_signals = submission_as_signals(&submission);
+        let submitted_score = Self::compute(&submitted_signals);
+        let aggregate_score = aggregate_score(&env, &subject);
+        record_score_update(
+            &env,
+            &subject,
+            &oracle,
+            nonce,
+            submitted_score,
+            aggregate_score,
+            updated_at,
+        );
+
         env.events().publish(
             (symbol_short!("update"),),
-            (subject, oracle, Self::compute(&signals)),
+            (subject, oracle, submitted_score, aggregate_score, nonce),
         );
+    }
+
+    /// Stored submission from `oracle` for `subject`, including its nonce and
+    /// evidence commitment, or `None` if the oracle has not submitted.
+    pub fn oracle_submission(env: Env, oracle: Address, subject: Address) -> Option<Submission> {
+        let key = DataKey::OracleSignals(subject, oracle);
+        let submission = env.storage().persistent().get::<DataKey, Submission>(&key);
+        if submission.is_some() {
+            bump_persistent(&env, &key);
+        }
+        submission
+    }
+
+    /// Last accepted submission nonce for an oracle (0 if none). The next
+    /// submission must use a strictly greater nonce.
+    pub fn oracle_nonce(env: Env, oracle: Address) -> u64 {
+        let key = DataKey::OracleNonce(oracle);
+        let nonce: u64 = env.storage().persistent().get(&key).unwrap_or(0);
+        if nonce > 0 {
+            bump_persistent(&env, &key);
+        }
+        nonce
+    }
+
+    /// Bounded history of aggregate score updates for a subject, oldest first.
+    pub fn score_history(env: Env, subject: Address) -> Vec<ScoreUpdate> {
+        let key = DataKey::ScoreHistory(subject);
+        let history: Vec<ScoreUpdate> = match env.storage().persistent().get(&key) {
+            Some(history) => {
+                bump_persistent(&env, &key);
+                history
+            }
+            None => Vec::new(&env),
+        };
+        history
     }
 
     /// Returns the quorum-median reputation score [0, 1000].
@@ -561,9 +848,9 @@ fn aggregate(env: &Env, subject: &Address) -> (Signals, u32) {
     for i in 0..oracles.len() {
         let oracle = oracles.get(i).unwrap();
         let key = DataKey::OracleSignals(subject.clone(), oracle);
-        if let Some(s) = env.storage().persistent().get::<DataKey, Signals>(&key) {
+        if let Some(s) = env.storage().persistent().get::<DataKey, Submission>(&key) {
             bump_persistent(env, &key);
-            if !is_fresh(&s, now, max_age) {
+            if !is_fresh_at(s.updated_at, now, max_age) {
                 continue;
             }
             tx_values.push_back(s.tx_volume);
@@ -593,10 +880,26 @@ fn aggregate(env: &Env, subject: &Address) -> (Signals, u32) {
         );
     }
 
+    let mut credential_signal = median(env, &cred_values);
+    // Cap the credential contribution at the subject's currently active
+    // credentials. Revocation, expiry and issuer suspension therefore reduce
+    // the score immediately; the cap never raises a signal above the median.
+    if let Some(registry) = env
+        .storage()
+        .instance()
+        .get::<DataKey, Address>(&DataKey::CredentialRegistry)
+    {
+        let active = CredentialRegistryClient::new(env, &registry).credential_count(subject);
+        let cap = normalized_credential_signal(active);
+        if credential_signal > cap {
+            credential_signal = cap;
+        }
+    }
+
     (
         Signals {
             tx_volume: median(env, &tx_values),
-            credential_count: median(env, &cred_values),
+            credential_count: credential_signal,
             governance_votes: median(env, &gov_values),
             account_age_days: median(env, &age_values),
             defi_interactions: median(env, &defi_values),
@@ -605,6 +908,65 @@ fn aggregate(env: &Env, subject: &Address) -> (Signals, u32) {
         },
         submissions,
     )
+}
+
+/// Normalize an active credential count with the same saturating curve as the
+/// backend (`100 * count / (count + 20)`), truncated to an integer.
+fn normalized_credential_signal(active: u32) -> u32 {
+    let count = active as u64;
+    ((100u64 * count) / (count + 20u64)) as u32
+}
+
+/// Aggregate score ignoring the open-dispute freeze, used for correction
+/// records so `prior_score` and `new_score` are meaningful before/after.
+fn aggregate_score(env: &Env, subject: &Address) -> u32 {
+    let (signals, submissions) = aggregate(env, subject);
+    if submissions < read_min_oracles(env) {
+        SCORE_MIN
+    } else {
+        ReputationScore::compute(&signals).min(SCORE_MAX)
+    }
+}
+
+fn submission_as_signals(submission: &Submission) -> Signals {
+    Signals {
+        tx_volume: submission.tx_volume,
+        credential_count: submission.credential_count,
+        governance_votes: submission.governance_votes,
+        account_age_days: submission.account_age_days,
+        defi_interactions: submission.defi_interactions,
+        updated_at: submission.updated_at,
+        oracle_count: 1,
+    }
+}
+
+fn record_score_update(
+    env: &Env,
+    subject: &Address,
+    oracle: &Address,
+    nonce: u64,
+    submitted_score: u32,
+    aggregate_score: u32,
+    updated_at: u64,
+) {
+    let key = DataKey::ScoreHistory(subject.clone());
+    let mut history: Vec<ScoreUpdate> = env
+        .storage()
+        .persistent()
+        .get(&key)
+        .unwrap_or(Vec::new(env));
+    if history.len() >= MAX_SCORE_HISTORY {
+        history.remove(0);
+    }
+    history.push_back(ScoreUpdate {
+        oracle: oracle.clone(),
+        nonce,
+        submitted_score,
+        aggregate_score,
+        updated_at,
+    });
+    env.storage().persistent().set(&key, &history);
+    bump_persistent(env, &key);
 }
 
 /// Median of up to a small number of u32 signal values.
@@ -692,7 +1054,7 @@ fn latest_submission_at(env: &Env, subject: &Address) -> Option<u64> {
     for i in 0..oracles.len() {
         let oracle = oracles.get(i).unwrap();
         let key = DataKey::OracleSignals(subject.clone(), oracle);
-        if let Some(s) = env.storage().persistent().get::<DataKey, Signals>(&key) {
+        if let Some(s) = env.storage().persistent().get::<DataKey, Submission>(&key) {
             latest = Some(match latest {
                 Some(previous) => previous.max(s.updated_at),
                 None => s.updated_at,
@@ -737,8 +1099,8 @@ fn clear_subject_signals(env: &Env, subject: &Address) {
 /// A submission counts while `now <= updated_at + max_age`. `max_age == 0`
 /// disables expiry. `saturating_add` treats a timestamp near `u64::MAX` as
 /// fresh rather than overflowing into an accidental expiry.
-fn is_fresh(signals: &Signals, now: u64, max_age: u64) -> bool {
-    max_age == 0 || now <= signals.updated_at.saturating_add(max_age)
+fn is_fresh_at(updated_at: u64, now: u64, max_age: u64) -> bool {
+    max_age == 0 || now <= updated_at.saturating_add(max_age)
 }
 
 // ── Internal helpers ─────────────────────────────────────────────────────────
@@ -784,6 +1146,43 @@ mod tests {
         (env, admin, oracle, client)
     }
 
+    fn evidence_hash(env: &Env, tag: u64) -> Bytes {
+        let mut bytes = [0u8; 32];
+        bytes[0..8].copy_from_slice(&tag.to_be_bytes());
+        Bytes::from_array(env, &bytes)
+    }
+
+    fn evidence_uri(env: &Env) -> String {
+        String::from_str(env, "urn:sha256:test")
+    }
+
+    fn submit(
+        env: &Env,
+        client: &ReputationScoreClient,
+        oracle: &Address,
+        subject: &Address,
+        tx: &u32,
+        cred: &u32,
+        gov: &u32,
+        age: &u32,
+        defi: &u32,
+    ) -> u64 {
+        let nonce = client.oracle_nonce(oracle) + 1;
+        client.submit_signals(
+            oracle,
+            subject,
+            tx,
+            cred,
+            gov,
+            age,
+            defi,
+            &nonce,
+            &evidence_hash(env, nonce),
+            &evidence_uri(env),
+        );
+        nonce
+    }
+
     #[test]
     fn default_score_is_zero() {
         let (env, _admin, _oracle, client) = setup();
@@ -795,7 +1194,8 @@ mod tests {
     fn perfect_signals_give_max_score() {
         let (env, _admin, oracle, client) = setup();
         let user = Address::generate(&env);
-        client.submit_signals(&oracle, &user, &100, &100, &100, &100, &100);
+        submit(&env, &client, &oracle, &user, &100, &100, &100, &100, &100);
+        assert_eq!(client.signals(&user).credential_count, 100);
         assert_eq!(client.score(&user), 1000);
     }
 
@@ -804,7 +1204,7 @@ mod tests {
         let (env, _admin, oracle, client) = setup();
         let user = Address::generate(&env);
         // Only credentials filled (100) → 300/1000
-        client.submit_signals(&oracle, &user, &0, &100, &0, &0, &0);
+        submit(&env, &client, &oracle, &user, &0, &100, &0, &0, &0);
         assert_eq!(client.score(&user), 300);
     }
 
@@ -812,7 +1212,9 @@ mod tests {
     fn out_of_range_signals_are_clamped() {
         let (env, _admin, oracle, client) = setup();
         let user = Address::generate(&env);
-        client.submit_signals(&oracle, &user, &10_000, &10_000, &10_000, &10_000, &10_000);
+        submit(
+            &env, &client, &oracle, &user, &10_000, &10_000, &10_000, &10_000, &10_000,
+        );
         let signals = client.signals(&user);
         assert_eq!(signals.tx_volume, 100);
         assert_eq!(signals.credential_count, 100);
@@ -844,14 +1246,18 @@ mod tests {
             let age = next_signal(&mut state);
             let defi = next_signal(&mut state);
 
-            client.submit_signals(&oracle, &subject, &tx, &cred, &gov, &age, &defi);
+            submit(
+                &env, &client, &oracle, &subject, &tx, &cred, &gov, &age, &defi,
+            );
             let score = client.score(&subject);
             assert!(score <= SCORE_MAX, "score {score} exceeded {SCORE_MAX}");
 
             // Raising a single signal can never lower the score (before the
             // per-signal clamp at 100).
             let bumped = (tx + 1).min(100);
-            client.submit_signals(&oracle, &subject, &bumped, &cred, &gov, &age, &defi);
+            submit(
+                &env, &client, &oracle, &subject, &bumped, &cred, &gov, &age, &defi,
+            );
             assert!(
                 client.score(&subject) >= score,
                 "raising tx_volume lowered the score"
@@ -876,7 +1282,9 @@ mod tests {
 
             for i in 0..3 {
                 let oracle = oracles.get(i).unwrap();
-                client.submit_signals(
+                submit(
+                    &env,
+                    &client,
                     &oracle,
                     &subject,
                     &next_signal(&mut state),
@@ -911,7 +1319,7 @@ mod tests {
         let (env, _admin, _oracle, client) = setup();
         let rogue = Address::generate(&env);
         let user = Address::generate(&env);
-        client.submit_signals(&rogue, &user, &50, &50, &50, &50, &50);
+        submit(&env, &client, &rogue, &user, &50, &50, &50, &50, &50);
     }
 
     #[test]
@@ -921,7 +1329,18 @@ mod tests {
         assert!(!client.is_oracle(&oracle));
         let user = Address::generate(&env);
         assert!(client
-            .try_submit_signals(&oracle, &user, &1, &1, &1, &1, &1)
+            .try_submit_signals(
+                &oracle,
+                &user,
+                &1,
+                &1,
+                &1,
+                &1,
+                &1,
+                &1,
+                &evidence_hash(&env, 1),
+                &evidence_uri(&env),
+            )
             .is_err());
     }
 
@@ -940,11 +1359,11 @@ mod tests {
         client.set_min_oracles(&2);
         let user = Address::generate(&env);
 
-        client.submit_signals(&first, &user, &100, &100, &100, &100, &100);
+        submit(&env, &client, &first, &user, &100, &100, &100, &100, &100);
         assert_eq!(client.submission_count(&user), 1);
         assert_eq!(client.score(&user), 0);
 
-        client.submit_signals(&second, &user, &100, &100, &100, &100, &100);
+        submit(&env, &client, &second, &user, &100, &100, &100, &100, &100);
         assert_eq!(client.submission_count(&user), 2);
         assert_eq!(client.score(&user), 1000);
     }
@@ -960,9 +1379,9 @@ mod tests {
         let user = Address::generate(&env);
 
         // A compromised high oracle cannot drag the median with an outlier.
-        client.submit_signals(&first, &user, &100, &0, &0, &0, &0);
-        client.submit_signals(&second, &user, &0, &0, &0, &0, &0);
-        client.submit_signals(&third, &user, &0, &0, &0, &0, &0);
+        submit(&env, &client, &first, &user, &100, &0, &0, &0, &0);
+        submit(&env, &client, &second, &user, &0, &0, &0, &0, &0);
+        submit(&env, &client, &third, &user, &0, &0, &0, &0, &0);
 
         let signals = client.signals(&user);
         assert_eq!(signals.tx_volume, 0);
@@ -978,8 +1397,8 @@ mod tests {
         client.set_min_oracles(&2);
         let user = Address::generate(&env);
 
-        client.submit_signals(&first, &user, &40, &0, &0, &0, &0);
-        client.submit_signals(&second, &user, &60, &0, &0, &0, &0);
+        submit(&env, &client, &first, &user, &40, &0, &0, &0, &0);
+        submit(&env, &client, &second, &user, &60, &0, &0, &0, &0);
 
         let signals = client.signals(&user);
         assert_eq!(signals.tx_volume, 50);
@@ -995,8 +1414,8 @@ mod tests {
         client.set_min_oracles(&2);
         let user = Address::generate(&env);
 
-        client.submit_signals(&first, &user, &100, &100, &100, &100, &100);
-        client.submit_signals(&second, &user, &0, &0, &0, &0, &0);
+        submit(&env, &client, &first, &user, &100, &100, &100, &100, &100);
+        submit(&env, &client, &second, &user, &0, &0, &0, &0, &0);
         client.remove_oracle(&first);
 
         assert_eq!(client.submission_count(&user), 1);
@@ -1029,15 +1448,15 @@ mod tests {
         client.set_min_oracles(&2);
         let user = Address::generate(&env);
 
-        client.submit_signals(&oracle, &user, &10, &0, &0, &0, &0);
-        client.submit_signals(&oracle, &user, &90, &0, &0, &0, &0);
+        submit(&env, &client, &oracle, &user, &10, &0, &0, &0, &0);
+        submit(&env, &client, &oracle, &user, &90, &0, &0, &0, &0);
 
         // Resubmitting is an update, not an extra oracle vote.
         assert_eq!(client.submission_count(&user), 1);
         assert_eq!(client.score(&user), 0);
         assert_eq!(client.signals(&user).tx_volume, 90);
 
-        client.submit_signals(&second, &user, &10, &0, &0, &0, &0);
+        submit(&env, &client, &second, &user, &10, &0, &0, &0, &0);
         assert_eq!(client.submission_count(&user), 2);
         // Median of [10, 90] = 50 → 50 * 250 / 100 = 125.
         assert_eq!(client.score(&user), 125);
@@ -1058,9 +1477,11 @@ mod tests {
         let subject_a = Address::generate(&env);
         let subject_b = Address::generate(&env);
 
-        client.submit_signals(&first, &subject_a, &100, &100, &100, &100, &100);
-        client.submit_signals(&first, &subject_b, &50, &0, &0, &0, &0);
-        client.submit_signals(&second, &subject_a, &0, &0, &0, &0, &0);
+        submit(
+            &env, &client, &first, &subject_a, &100, &100, &100, &100, &100,
+        );
+        submit(&env, &client, &first, &subject_b, &50, &0, &0, &0, &0);
+        submit(&env, &client, &second, &subject_a, &0, &0, &0, &0, &0);
 
         client.remove_oracle(&first);
 
@@ -1074,7 +1495,8 @@ mod tests {
     fn readding_an_oracle_does_not_restore_old_submissions() {
         let (env, _admin, oracle, client) = setup();
         let user = Address::generate(&env);
-        client.submit_signals(&oracle, &user, &100, &100, &100, &100, &100);
+        submit(&env, &client, &oracle, &user, &100, &100, &100, &100, &100);
+        assert_eq!(client.signals(&user).credential_count, 100);
         assert_eq!(client.score(&user), 1000);
 
         client.remove_oracle(&oracle);
@@ -1100,13 +1522,13 @@ mod tests {
         client.add_oracle(&second);
         let user = Address::generate(&env);
 
-        client.submit_signals(&first, &user, &100, &100, &100, &100, &100);
+        submit(&env, &client, &first, &user, &100, &100, &100, &100, &100);
         assert_eq!(client.score(&user), 1000);
 
         // Raising the quorum hides the score until a second oracle submits.
         client.set_min_oracles(&2);
         assert_eq!(client.score(&user), 0);
-        client.submit_signals(&second, &user, &100, &100, &100, &100, &100);
+        submit(&env, &client, &second, &user, &100, &100, &100, &100, &100);
         assert_eq!(client.score(&user), 1000);
 
         // Lowering it exposes the existing submissions again.
@@ -1115,11 +1537,20 @@ mod tests {
     }
 
     #[test]
-    fn version_is_three_and_defaults_are_one_week_and_one_hour() {
-        let (_env, _admin, _oracle, client) = setup();
-        assert_eq!(client.version(), 3);
+    fn version_is_four_and_defaults_are_one_week_and_one_hour() {
+        let (env, _admin, _oracle, client) = setup();
+        assert_eq!(client.version(), 4);
         assert_eq!(client.max_signal_age(), 7 * 24 * 60 * 60);
         assert_eq!(client.dispute_window(), DEFAULT_DISPUTE_WINDOW);
+        let weights = client.weights();
+        assert_eq!(weights.len(), 5);
+        assert_eq!(weights.get(0), Some(250));
+        assert_eq!(weights.get(1), Some(300));
+        assert_eq!(weights.get(2), Some(150));
+        assert_eq!(weights.get(3), Some(150));
+        assert_eq!(weights.get(4), Some(150));
+        assert_eq!(weights.iter().sum::<u32>(), 1000);
+        let _ = env;
     }
 
     #[test]
@@ -1128,7 +1559,8 @@ mod tests {
         client.set_max_signal_age(&100);
         env.ledger().set_timestamp(1_000);
         let user = Address::generate(&env);
-        client.submit_signals(&oracle, &user, &100, &100, &100, &100, &100);
+        submit(&env, &client, &oracle, &user, &100, &100, &100, &100, &100);
+        assert_eq!(client.signals(&user).credential_count, 100);
         assert_eq!(client.score(&user), 1000);
 
         // Boundary: exactly max_age old still counts.
@@ -1143,7 +1575,7 @@ mod tests {
         assert_eq!(client.signals(&user).oracle_count, 0);
 
         // A fresh submission makes the subject scoreable again.
-        client.submit_signals(&oracle, &user, &0, &100, &0, &0, &0);
+        submit(&env, &client, &oracle, &user, &0, &100, &0, &0, &0);
         assert_eq!(client.submission_count(&user), 1);
         assert_eq!(client.score(&user), 300);
     }
@@ -1158,9 +1590,9 @@ mod tests {
         let user = Address::generate(&env);
 
         env.ledger().set_timestamp(1_000);
-        client.submit_signals(&first, &user, &100, &0, &0, &0, &0);
+        submit(&env, &client, &first, &user, &100, &0, &0, &0, &0);
         env.ledger().set_timestamp(1_050);
-        client.submit_signals(&second, &user, &80, &0, &0, &0, &0);
+        submit(&env, &client, &second, &user, &80, &0, &0, &0, &0);
 
         // Both fresh at 1100: median of [80, 100] = 90.
         env.ledger().set_timestamp(1_100);
@@ -1180,7 +1612,7 @@ mod tests {
         client.set_max_signal_age(&0);
         env.ledger().set_timestamp(1_000);
         let user = Address::generate(&env);
-        client.submit_signals(&oracle, &user, &100, &0, &0, &0, &0);
+        submit(&env, &client, &oracle, &user, &100, &0, &0, &0, &0);
 
         env.ledger().set_timestamp(10_000_000);
         assert_eq!(client.submission_count(&user), 1);
@@ -1208,11 +1640,11 @@ mod tests {
         let user = Address::generate(&env);
 
         // Two colluding oracles submit the minimum, three honest oracles the max.
-        client.submit_signals(&first, &user, &0, &0, &0, &0, &0);
-        client.submit_signals(&second, &user, &0, &0, &0, &0, &0);
-        client.submit_signals(&third, &user, &100, &100, &100, &100, &100);
-        client.submit_signals(&fourth, &user, &100, &100, &100, &100, &100);
-        client.submit_signals(&fifth, &user, &100, &100, &100, &100, &100);
+        submit(&env, &client, &first, &user, &0, &0, &0, &0, &0);
+        submit(&env, &client, &second, &user, &0, &0, &0, &0, &0);
+        submit(&env, &client, &third, &user, &100, &100, &100, &100, &100);
+        submit(&env, &client, &fourth, &user, &100, &100, &100, &100, &100);
+        submit(&env, &client, &fifth, &user, &100, &100, &100, &100, &100);
 
         assert_eq!(client.submission_count(&user), 5);
         assert_eq!(client.signals(&user).tx_volume, 100);
@@ -1230,7 +1662,7 @@ mod tests {
 
         let cpu_before = env.budget().cpu_instruction_cost();
         let mem_before = env.budget().memory_bytes_cost();
-        client.submit_signals(&oracle, &user, &42, &80, &10, &365, &7);
+        submit(&env, &client, &oracle, &user, &42, &80, &10, &365, &7);
         let submit_cpu = env.budget().cpu_instruction_cost() - cpu_before;
         let submit_mem = env.budget().memory_bytes_cost() - mem_before;
 
@@ -1333,7 +1765,8 @@ mod tests {
         let user = Address::generate(&env);
         let challenger = Address::generate(&env);
 
-        client.submit_signals(&oracle, &user, &100, &100, &100, &100, &100);
+        submit(&env, &client, &oracle, &user, &100, &100, &100, &100, &100);
+        assert_eq!(client.signals(&user).credential_count, 100);
         assert_eq!(client.score(&user), 1000);
 
         client.challenge(&challenger, &user);
@@ -1343,7 +1776,18 @@ mod tests {
         let dispute = client.dispute(&user).unwrap();
         assert_eq!(dispute.challenger, challenger);
         assert!(client
-            .try_submit_signals(&oracle, &user, &100, &100, &100, &100, &100)
+            .try_submit_signals(
+                &oracle,
+                &user,
+                &100,
+                &100,
+                &100,
+                &100,
+                &100,
+                &1,
+                &evidence_hash(&env, 1),
+                &evidence_uri(&env),
+            )
             .is_err());
         // The raw aggregate is still readable for transparency.
         assert_eq!(client.submission_count(&user), 1);
@@ -1357,7 +1801,7 @@ mod tests {
         client.set_dispute_window(&100);
 
         env.ledger().set_timestamp(1_000);
-        client.submit_signals(&oracle, &user, &50, &0, &0, &0, &0);
+        submit(&env, &client, &oracle, &user, &50, &0, &0, &0, &0);
 
         env.ledger().set_timestamp(1_101);
         assert!(client.try_challenge(&challenger, &user).is_err());
@@ -1371,7 +1815,7 @@ mod tests {
         client.set_dispute_window(&100);
 
         env.ledger().set_timestamp(1_000);
-        client.submit_signals(&oracle, &user, &50, &0, &0, &0, &0);
+        submit(&env, &client, &oracle, &user, &50, &0, &0, &0, &0);
 
         env.ledger().set_timestamp(1_100);
         client.challenge(&challenger, &user);
@@ -1383,7 +1827,7 @@ mod tests {
         let (env, _admin, oracle, client) = setup();
         let user = Address::generate(&env);
         let challenger = Address::generate(&env);
-        client.submit_signals(&oracle, &user, &50, &0, &0, &0, &0);
+        submit(&env, &client, &oracle, &user, &50, &0, &0, &0, &0);
         client.challenge(&challenger, &user);
         assert!(client.try_challenge(&challenger, &user).is_err());
     }
@@ -1393,7 +1837,7 @@ mod tests {
         let (env, _admin, oracle, client) = setup();
         let user = Address::generate(&env);
         let challenger = Address::generate(&env);
-        client.submit_signals(&oracle, &user, &100, &100, &100, &100, &100);
+        submit(&env, &client, &oracle, &user, &100, &100, &100, &100, &100);
         client.challenge(&challenger, &user);
 
         client.resolve_dispute(&user, &false);
@@ -1407,7 +1851,7 @@ mod tests {
         let (env, _admin, oracle, client) = setup();
         let user = Address::generate(&env);
         let challenger = Address::generate(&env);
-        client.submit_signals(&oracle, &user, &100, &100, &100, &100, &100);
+        submit(&env, &client, &oracle, &user, &100, &100, &100, &100, &100);
         client.challenge(&challenger, &user);
 
         client.resolve_dispute(&user, &true);
@@ -1428,8 +1872,8 @@ mod tests {
         client.set_min_oracles(&2);
         let user = Address::generate(&env);
 
-        client.submit_signals(&first, &user, &100, &100, &100, &100, &100);
-        client.submit_signals(&second, &user, &100, &100, &100, &100, &100);
+        submit(&env, &client, &first, &user, &100, &100, &100, &100, &100);
+        submit(&env, &client, &second, &user, &100, &100, &100, &100, &100);
         // The third operator is offline; the configured quorum is still met.
 
         assert_eq!(client.submission_count(&user), 2);
@@ -1441,7 +1885,7 @@ mod tests {
         let (env, _admin, oracle, client) = setup();
         let user = Address::generate(&env);
         let challenger = Address::generate(&env);
-        client.submit_signals(&oracle, &user, &100, &0, &0, &0, &0);
+        submit(&env, &client, &oracle, &user, &100, &0, &0, &0, &0);
 
         env.mock_auths(&[]);
         assert!(client.try_challenge(&challenger, &user).is_err());
@@ -1456,8 +1900,12 @@ mod tests {
         let untouched = Address::generate(&env);
         let challenger = Address::generate(&env);
 
-        client.submit_signals(&oracle, &disputed, &100, &100, &100, &100, &100);
-        client.submit_signals(&oracle, &untouched, &100, &100, &100, &100, &100);
+        submit(
+            &env, &client, &oracle, &disputed, &100, &100, &100, &100, &100,
+        );
+        submit(
+            &env, &client, &oracle, &untouched, &100, &100, &100, &100, &100,
+        );
         client.challenge(&challenger, &disputed);
 
         assert_eq!(client.score(&disputed), 0);
@@ -1471,8 +1919,8 @@ mod tests {
         let untouched = Address::generate(&env);
         let challenger = Address::generate(&env);
 
-        client.submit_signals(&oracle, &disputed, &100, &0, &0, &0, &0);
-        client.submit_signals(&oracle, &untouched, &100, &0, &0, &0, &0);
+        submit(&env, &client, &oracle, &disputed, &100, &0, &0, &0, &0);
+        submit(&env, &client, &oracle, &untouched, &100, &0, &0, &0, &0);
         client.challenge(&challenger, &disputed);
         client.resolve_dispute(&disputed, &true);
 
@@ -1489,9 +1937,351 @@ mod tests {
 
         assert!(client.try_resolve_dispute(&user, &false).is_err());
 
-        client.submit_signals(&oracle, &user, &50, &0, &0, &0, &0);
+        submit(&env, &client, &oracle, &user, &50, &0, &0, &0, &0);
         client.challenge(&challenger, &user);
         env.mock_auths(&[]);
         assert!(client.try_resolve_dispute(&user, &false).is_err());
+    }
+
+    // ── v4 replay protection, evidence, history, corrections, credential cap ──
+
+    use soroban_sdk::{contract, contractimpl, contracttype};
+
+    #[contracttype]
+    pub enum MockKey {
+        Count(Address),
+    }
+
+    #[contract]
+    pub struct MockRegistry;
+
+    #[contractimpl]
+    impl MockRegistry {
+        pub fn set_count(env: Env, subject: Address, count: u32) {
+            env.storage()
+                .instance()
+                .set(&MockKey::Count(subject), &count);
+        }
+
+        pub fn credential_count(env: Env, subject: Address) -> u32 {
+            env.storage()
+                .instance()
+                .get(&MockKey::Count(subject))
+                .unwrap_or(0)
+        }
+    }
+
+    #[test]
+    fn oracle_submission_records_nonce_and_evidence() {
+        let (env, _admin, oracle, client) = setup();
+        let user = Address::generate(&env);
+        let nonce = submit(&env, &client, &oracle, &user, &42, &80, &10, &60, &7);
+        assert_eq!(nonce, 1);
+        assert_eq!(client.oracle_nonce(&oracle), 1);
+
+        let stored = client.oracle_submission(&oracle, &user).unwrap();
+        assert_eq!(stored.nonce, 1);
+        assert_eq!(stored.tx_volume, 42);
+        assert_eq!(stored.credential_count, 80);
+        assert_eq!(stored.evidence_hash, evidence_hash(&env, 1));
+        assert_eq!(stored.evidence_uri, evidence_uri(&env));
+    }
+
+    #[test]
+    fn replaying_or_reordering_a_nonce_is_rejected() {
+        let (env, _admin, oracle, client) = setup();
+        let user = Address::generate(&env);
+        submit(&env, &client, &oracle, &user, &10, &0, &0, &0, &0);
+        assert_eq!(client.oracle_nonce(&oracle), 1);
+
+        // Same nonce again, new evidence: rejected.
+        assert!(client
+            .try_submit_signals(
+                &oracle,
+                &user,
+                &90,
+                &0,
+                &0,
+                &0,
+                &0,
+                &1,
+                &evidence_hash(&env, 99),
+                &evidence_uri(&env),
+            )
+            .is_err());
+
+        // Nonce 2 accepted, then nonce 1 is stale.
+        submit(&env, &client, &oracle, &user, &20, &0, &0, &0, &0);
+        assert!(client
+            .try_submit_signals(
+                &oracle,
+                &user,
+                &30,
+                &0,
+                &0,
+                &0,
+                &0,
+                &1,
+                &evidence_hash(&env, 100),
+                &evidence_uri(&env),
+            )
+            .is_err());
+        assert_eq!(client.oracle_nonce(&oracle), 2);
+        assert_eq!(client.signals(&user).tx_volume, 20);
+    }
+
+    #[test]
+    #[should_panic(expected = "duplicate evidence")]
+    fn duplicate_evidence_with_a_new_nonce_is_rejected() {
+        let (env, _admin, oracle, client) = setup();
+        let user = Address::generate(&env);
+        submit(&env, &client, &oracle, &user, &10, &0, &0, &0, &0);
+        // Same evidence hash (tag 1) under a fresh nonce.
+        client.submit_signals(
+            &oracle,
+            &user,
+            &10,
+            &0,
+            &0,
+            &0,
+            &0,
+            &2,
+            &evidence_hash(&env, 1),
+            &evidence_uri(&env),
+        );
+    }
+
+    #[test]
+    fn invalid_evidence_is_rejected() {
+        let (env, _admin, oracle, client) = setup();
+        let user = Address::generate(&env);
+        let bad_hash = Bytes::from_slice(&env, &[1u8; 31]);
+        assert!(client
+            .try_submit_signals(
+                &oracle,
+                &user,
+                &1,
+                &1,
+                &1,
+                &1,
+                &1,
+                &1,
+                &bad_hash,
+                &evidence_uri(&env),
+            )
+            .is_err());
+        assert!(client
+            .try_submit_signals(
+                &oracle,
+                &user,
+                &1,
+                &1,
+                &1,
+                &1,
+                &1,
+                &1,
+                &evidence_hash(&env, 1),
+                &String::from_str(&env, ""),
+            )
+            .is_err());
+        let too_long = "x".repeat((MAX_EVIDENCE_URI_LEN + 1) as usize);
+        assert!(client
+            .try_submit_signals(
+                &oracle,
+                &user,
+                &1,
+                &1,
+                &1,
+                &1,
+                &1,
+                &1,
+                &evidence_hash(&env, 1),
+                &String::from_str(&env, &too_long),
+            )
+            .is_err());
+    }
+
+    #[test]
+    fn nonces_are_independent_per_oracle() {
+        let (env, _admin, first, client) = setup();
+        let second = Address::generate(&env);
+        client.add_oracle(&second);
+        client.set_min_oracles(&2);
+        let user = Address::generate(&env);
+
+        submit(&env, &client, &first, &user, &100, &0, &0, &0, &0);
+        submit(&env, &client, &second, &user, &100, &0, &0, &0, &0);
+        assert_eq!(client.oracle_nonce(&first), 1);
+        assert_eq!(client.oracle_nonce(&second), 1);
+        assert_eq!(client.score(&user), 250);
+    }
+
+    #[test]
+    fn score_history_is_recorded_and_bounded() {
+        let (env, _admin, oracle, client) = setup();
+        env.budget().reset_unlimited();
+        let user = Address::generate(&env);
+        for i in 1..=40u64 {
+            submit(&env, &client, &oracle, &user, &0, &100, &0, &0, &0);
+            assert_eq!(client.oracle_nonce(&oracle), i);
+        }
+        let history = client.score_history(&user);
+        assert_eq!(history.len(), MAX_SCORE_HISTORY);
+        let last = history.get(history.len() - 1).unwrap();
+        assert_eq!(last.nonce, 40);
+        assert_eq!(last.submitted_score, 300);
+        assert_eq!(last.aggregate_score, 300);
+        let first = history.get(0).unwrap();
+        assert_eq!(first.nonce, 40u64 - u64::from(MAX_SCORE_HISTORY - 1));
+    }
+
+    #[test]
+    fn correction_records_are_bounded_and_store_reason_and_evidence() {
+        let (env, admin, oracle, client) = setup();
+        env.budget().reset_unlimited();
+        let user = Address::generate(&env);
+        let challenger = Address::generate(&env);
+        submit(&env, &client, &oracle, &user, &100, &100, &100, &100, &100);
+
+        client.challenge(&challenger, &user);
+        client.resolve_dispute_with_correction(
+            &user,
+            &false,
+            &String::from_str(&env, "upheld after manual review"),
+            &evidence_hash(&env, 777),
+        );
+        let records = client.corrections(&user);
+        assert_eq!(records.len(), 1);
+        let record = records.get(0).unwrap();
+        assert_eq!(record.resolver, admin);
+        assert_eq!(
+            record.reason,
+            String::from_str(&env, "upheld after manual review")
+        );
+        assert_eq!(record.evidence_hash, evidence_hash(&env, 777));
+        assert!(!record.clear_signals);
+        assert_eq!(record.prior_score, 1000);
+        assert_eq!(record.new_score, 1000);
+
+        client.challenge(&challenger, &user);
+        client.resolve_dispute_with_correction(
+            &user,
+            &true,
+            &String::from_str(&env, "signals invalid"),
+            &evidence_hash(&env, 778),
+        );
+        let records = client.corrections(&user);
+        assert_eq!(records.len(), 2);
+        let second = records.get(1).unwrap();
+        assert!(second.clear_signals);
+        assert_eq!(second.prior_score, 1000);
+        assert_eq!(second.new_score, 0);
+        assert_eq!(client.submission_count(&user), 0);
+    }
+
+    #[test]
+    fn correction_requires_valid_reason_hash_and_admin_auth() {
+        let (env, _admin, oracle, client) = setup();
+        let user = Address::generate(&env);
+        let challenger = Address::generate(&env);
+        submit(&env, &client, &oracle, &user, &10, &0, &0, &0, &0);
+        client.challenge(&challenger, &user);
+
+        assert!(client
+            .try_resolve_dispute_with_correction(
+                &user,
+                &false,
+                &String::from_str(&env, ""),
+                &evidence_hash(&env, 1),
+            )
+            .is_err());
+        assert!(client
+            .try_resolve_dispute_with_correction(
+                &user,
+                &false,
+                &String::from_str(&env, "reason"),
+                &Bytes::from_slice(&env, &[0u8; 31]),
+            )
+            .is_err());
+        env.mock_auths(&[]);
+        assert!(client
+            .try_resolve_dispute_with_correction(
+                &user,
+                &false,
+                &String::from_str(&env, "reason"),
+                &evidence_hash(&env, 1),
+            )
+            .is_err());
+    }
+
+    #[test]
+    fn credential_registry_cap_lowers_score_immediately_on_credential_changes() {
+        let (env, _admin, oracle, client) = setup();
+        client.set_min_oracles(&1);
+        let registry_id = env.register_contract(None, MockRegistry);
+        let registry = MockRegistryClient::new(&env, &registry_id);
+        client.set_credential_registry(&registry_id);
+        let user = Address::generate(&env);
+        registry.set_count(&user, &100);
+
+        // Oracle reports a perfect credential signal.
+        submit(&env, &client, &oracle, &user, &100, &100, &100, &100, &100);
+        // 100 active credentials normalize to 100*100/(100+20) = 83.
+        assert_eq!(client.signals(&user).credential_count, 83);
+        assert_eq!(client.score(&user), 949);
+
+        // Active credential count drops to 0 (for example revoked): the
+        // credential weight (300) disappears immediately without resubmission.
+        registry.set_count(&user, &0);
+        let signals = client.signals(&user);
+        assert_eq!(signals.credential_count, 0);
+        assert_eq!(client.score(&user), 700);
+
+        // A partial active count caps the signal at 100*n/(n+20).
+        registry.set_count(&user, &20);
+        assert_eq!(client.signals(&user).credential_count, 50);
+        assert_eq!(client.score(&user), 850);
+
+        // The cap never raises the oracle's lower signal.
+        submit(&env, &client, &oracle, &user, &100, &10, &100, &100, &100);
+        registry.set_count(&user, &100);
+        assert_eq!(client.signals(&user).credential_count, 10);
+
+        // Clearing the binding restores the uncapped median.
+        client.clear_credential_registry();
+        assert_eq!(client.credential_registry(), None);
+        assert_eq!(client.signals(&user).credential_count, 10);
+    }
+
+    #[test]
+    fn credential_registry_binding_requires_admin_auth() {
+        let (env, _admin, _oracle, client) = setup();
+        let registry_id = env.register_contract(None, MockRegistry);
+        client.set_credential_registry(&registry_id);
+        assert_eq!(client.credential_registry(), Some(registry_id.clone()));
+        env.mock_auths(&[]);
+        assert!(client.try_set_credential_registry(&registry_id).is_err());
+        assert!(client.try_clear_credential_registry().is_err());
+    }
+
+    #[test]
+    fn provenance_fields_are_bounded() {
+        let (env, _admin, oracle, client) = setup();
+        let long_name = "n".repeat((MAX_PROVENANCE_NAME_LEN + 1) as usize);
+        assert!(client
+            .try_set_oracle_provenance(
+                &oracle,
+                &String::from_str(&env, &long_name),
+                &String::from_str(&env, "https://example.org"),
+            )
+            .is_err());
+        let long_url = "u".repeat((MAX_PROVENANCE_URL_LEN + 1) as usize);
+        assert!(client
+            .try_set_oracle_provenance(
+                &oracle,
+                &String::from_str(&env, "Acme"),
+                &String::from_str(&env, &long_url),
+            )
+            .is_err());
     }
 }

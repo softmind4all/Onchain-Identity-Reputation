@@ -1,6 +1,6 @@
 # Reputation Scoring Model
 
-**Date:** 2026-12-07; backend v3 section updated 2026-12-11.
+**Date:** 2026-12-07; backend v3 section updated 2026-12-11; ABI v4/deployment notes updated 2026-12-14.
 **Scope:** the formula in `contracts/reputation-score`, the signal pipeline in
 `backend/src/signals.js`, and the oracle/quorum design.
 
@@ -73,12 +73,14 @@ Verified by test:
 
 ### Can two oracle addresses be controlled by one operator?
 
-**Yes, and the live deployment demonstrates it.**
-`TESTNET_DEPLOYMENT_EVIDENCE.md` records two oracles,
-`GB3OAG…MQINDY` (the admin account) and `GDOAP6DZ…WLLEK`, both operated by this
-project. `require_auth` only proves control of a key, not independent
-ownership. With `min_oracles = 2` and both addresses under one operator, the
-"2-of-2 median" is a single-operator score with extra steps.
+**Yes, and the live deployments demonstrate it.**
+`TESTNET_DEPLOYMENT_EVIDENCE.md` records two project-run oracles on Deployment
+3 (`GAPZJAW…F34` and `GDXFOO…EL`) and two on Deployment 4
+(`GCXEPQ…DWL7` and `GCHI3B…Y56G`); an earlier v3 deployment used
+`GB3OAG…MQINDY` and `GDOAP6DZ…WLLEK`. `require_auth` only proves control of a
+key, not independent ownership. With `min_oracles = 2` and both addresses
+under one operator, the "2-of-2 median" is a single-operator score with extra
+steps.
 
 The code cannot detect collusion. Decentralization is an **operational**
 property: independent operators, independent key custody, and a published
@@ -152,17 +154,21 @@ mean:
 
 Additional rules:
 
-- **Freshness:** `score()` should return 0 (or a `stale` flag) when the newest
-  submission is older than `max_signal_age`. This needs a contract entry point
-  (`set_max_signal_age`) and an `aggregate` check; it is **not implemented**.
-- **Revocation propagation:** a credential revocation should invalidate the
-  credential component immediately. Today it does not; an oracle must resubmit.
-- **Dispute window:** a subject (or any watcher) can flag a submission during a
-  short window before it influences the score. Requires on-chain state and is
-  **not implemented**.
-- **Per-oracle stake/provenance:** oracles publish an operator identity and,
-  ideally, post a bond that is slashed for provably bad submissions. Requires
-  token economics; **not implemented**.
+- **Freshness:** implemented in ABI v2+ (`set_max_signal_age` and `aggregate`
+  checks); submissions older than the window are ignored and score returns 0
+  below quorum.
+- **Revocation propagation:** implemented in ABI v4 when the reputation
+  contract is bound to the credential registry (`set_credential_registry`).
+  `score()`/`signals()` call `credential_count` live and cap the credential
+  signal, so revocation/expiry/suspension takes effect immediately without a
+  new oracle submission. Unbound deployments keep the oracle-submitted signal
+  until resubmission.
+- **Dispute window and correction:** implemented in ABI v4 (`challenge`,
+  `resolve_dispute`, `resolve_dispute_with_correction`); a dispute freezes the
+  score to 0 and blocks submissions until admin resolution.
+- **Per-oracle stake/provenance:** operator provenance metadata is implemented
+  in ABI v3 (`set_oracle_provenance`); economic staking/slashing is **not
+  implemented** and remains a proposal.
 
 ### 4.3 What stays out of the contract
 
@@ -182,7 +188,7 @@ it does not remove the oracle trust assumption.
 - Integer truncation biases low; a max score requires every signal at 100.
 - Account age and credential count are the only factors not directly grindable
   by the subject, and both are proxy measures.
-- No dispute window or slashing exists; those remain proposals in section 4.2.
+- Dispute freezing/correction and provenance exist in ABI v4/v3, but there is no operator staking/slashing and no proof that oracle operators are independent.
 - Staleness exclusion is implemented (section 7); it treats old data as absent,
   which is not the same as economically decaying a score.
 - The backend normalization caps (500 tx, 200 DeFi, 100 governance, 730 days)
@@ -199,9 +205,10 @@ it does not remove the oracle trust assumption.
 | Per-oracle storage, duplicate prevention, median (odd/even) | Implemented and tested |
 | Quorum minimum, oracle removal cleanup | Implemented and tested |
 | Independent oracle operation | **Not achieved**; both live oracles are project-run |
-| Stale-signal expiry | **Implemented in source (v2)**; see section 7 |
-| Score refresh after credential revocation | **Not implemented** |
-| Dispute window / oracle slashing | **Not implemented** |
+| Stale-signal expiry | **Implemented in ABI v2+ and deployed** (Deployment 3 v3, Deployment 4 v4); see section 7 |
+| Score refresh after credential revocation | **Implemented in v4** via live credential-registry binding (`set_credential_registry`); not captured when unbound |
+| Dispute window / corrections / provenance | **Implemented in v3/v4**; admin-trusted |
+| Oracle economic staking / slashing | **Not implemented** |
 | Canonical governance signal | **Not implemented** (heuristic proxy) |
 | Cost-weighted activity | **Implemented in the backend (v3)**; see section 8 |
 | Distinct-venue / distinct-key deduplication | **Implemented in the backend (v3)** |
@@ -212,11 +219,13 @@ it does not remove the oracle trust assumption.
 
 ---
 
-## 7. Scoring v2 in source (stale-signal expiry)
+## 7. Scoring v2 freshness (stale-signal expiry)
 
-The contract source now implements the freshness half of the proposal. This is
-**source only**: the preserved live `reputation-score` bytecode does not have it
-until a redeploy is approved.
+The freshness half of the proposal is implemented in ABI v2 and carried into
+v3/v4; Deployment 3 runs reputation v3 and Deployment 4 runs v4, both with
+`max_signal_age` configured. The original v2 `version()` returned `2`; current
+v4 source returns `4`. The rest of this section documents the v2 entry points
+unchanged since then.
 
 ### Behaviour
 
@@ -230,7 +239,7 @@ until a redeploy is approved.
 - If fewer than `min_oracles` fresh submissions remain, `score()` returns 0.
 - Stale entries are not deleted; they are ignored, so a later re-submission by
   the same oracle replaces the record as before.
-- `version()` returns `2`.
+- `version()` returns the ABI version (`2` in the original v2 build; current v4 source returns `4`).
 
 ### New entry points
 
@@ -238,7 +247,7 @@ until a redeploy is approved.
 |---|---|---|
 | `set_max_signal_age(seconds)` | admin | Set the freshness window; emits `setmaxage`. |
 | `max_signal_age()` | none | Read the window in seconds. |
-| `version()` | none | ABI version (`2`). |
+| `version()` | none | ABI version (`2` in v2; current source `4`). |
 
 SDK: `ReputationScoreClient.version()`, `.maxSignalAge()`,
 `.setMaxSignalAge(signer, seconds)`.
@@ -253,12 +262,13 @@ SDK: `ReputationScoreClient.version()`, `.maxSignalAge()`,
 | `zero_max_signal_age_disables_expiry` | Explicit opt-out works |
 | `unauthorized_max_signal_age_change_is_rejected` | Config is admin-only |
 
-### What v2 still does not do
+### What v2 did not yet do (later added in v3/v4)
 
-It does not recompute the score when a credential is revoked (the reputation
-contract has no registry reference), does not decay a value economically, and
-does not add a dispute window. Those need a cross-contract call or new state and
-are deliberately out of scope here.
+v2 had no credential-registry reference, no dispute window and no operator
+provenance. ABI v3 added provenance and disputes; ABI v4 added the live
+cross-contract credential-registry cap, correction records and evidence
+metadata. Economic value decay and staking/slashing remain out of scope.
+Section 1's formula and clamp are unchanged in v4.
 
 ---
 

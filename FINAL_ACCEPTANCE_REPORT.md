@@ -1,5 +1,7 @@
 # Final Acceptance Report — 2026-12-14
 
+> **Latest pass (2026-12-14):** see [`ACCEPTANCE_READINESS_REPORT.md`](ACCEPTANCE_READINESS_REPORT.md) for the full five-objective status matrix, Deployment 4 validation evidence, external lending integration, selective disclosure and remaining blockers. The content below is historical (Deployment 2).
+>
 > **Later pass:** see [`ACCEPTANCE_UPGRADE_REPORT.md`](ACCEPTANCE_UPGRADE_REPORT.md)
 > for the changes and verification after this report. It fixes a TTL-keeper
 > defect, corrects the suspended-issuer API status, and adds the SDK README.

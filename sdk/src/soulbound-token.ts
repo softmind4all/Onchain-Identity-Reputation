@@ -1,5 +1,7 @@
+import { Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
 import { SorobanContractClient } from "./client";
 import { toRecoveryRequest, toTokenData } from "./convert";
+import { coerceSigner } from "./signer-adapter";
 import type { SignerLike } from "./signer";
 import type {
   RecoveryRequest,
@@ -107,17 +109,83 @@ export class SoulboundTokenClient extends SorobanContractClient {
     return toRecoveryRequest(raw);
   }
 
-  /** Start a recovery. Requires the admin signer and the new owner's signature. */
+  /**
+   * Start a recovery. The contract requires both the admin and the new owner
+   * to authorize, so pass `newOwnerSigner` unless the admin is also `newOwner`.
+   */
   async beginRecovery(
-    signer: SignerLike,
+    adminSigner: SignerLike,
     oldOwner: string,
-    newOwner: string
+    newOwner: string,
+    newOwnerSigner?: SignerLike
   ): Promise<TransactionResult> {
+    if (!newOwnerSigner && coerceSigner(adminSigner).publicKey() !== newOwner) {
+      throw new Error(
+        "beginRecovery requires newOwnerSigner: the contract requires both the admin and the new owner to authorize"
+      );
+    }
     return this.submit(
       "begin_recovery",
       [this.addressArg(oldOwner), this.addressArg(newOwner)],
-      signer
+      adminSigner,
+      newOwnerSigner ? [newOwnerSigner] : []
     );
+  }
+
+  /**
+   * Step 1 of a browser handoff: build and simulate `begin_recovery` with the
+   * admin as transaction source. The returned XDR is unsigned.
+   */
+  async prepareBeginRecovery(
+    adminAddress: string,
+    oldOwner: string,
+    newOwner: string,
+    expiresInSeconds = 300
+  ): Promise<string> {
+    const prepared = await this.prepareCall(
+      "begin_recovery",
+      [this.addressArg(oldOwner), this.addressArg(newOwner)],
+      adminAddress,
+      expiresInSeconds
+    );
+    return prepared.toXDR();
+  }
+
+  /**
+   * Step 2 of a browser handoff: sign the new owner's Soroban auth entry in a
+   * prepared `begin_recovery` transaction and return the updated XDR.
+   */
+  async signBeginRecoveryAuth(
+    preparedXdr: string,
+    newOwnerSigner: SignerLike
+  ): Promise<string> {
+    const prepared = TransactionBuilder.fromXDR(
+      preparedXdr,
+      this.config.networkPassphrase
+    );
+    if (!(prepared instanceof Transaction)) {
+      throw new Error("expected a non-fee-bump prepared transaction");
+    }
+    const authorized = await this.signAuthEntries(prepared, [newOwnerSigner]);
+    return authorized.toXDR();
+  }
+
+  /**
+   * Step 3 of a browser handoff: sign the prepared envelope with the admin
+   * signer, submit it and wait for confirmation.
+   */
+  async submitBeginRecovery(
+    adminSigner: SignerLike,
+    preparedXdr: string
+  ): Promise<TransactionResult> {
+    const prepared = TransactionBuilder.fromXDR(
+      preparedXdr,
+      this.config.networkPassphrase
+    );
+    if (!(prepared instanceof Transaction)) {
+      throw new Error("expected a non-fee-bump prepared transaction");
+    }
+    return this.submitPrepared(prepared, adminSigner);
   }
 
   /** Cancel a pending recovery. The old owner or the admin may cancel. */

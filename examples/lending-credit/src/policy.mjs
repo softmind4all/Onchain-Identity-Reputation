@@ -7,7 +7,8 @@
  *
  * The policy is deliberately conservative:
  *   - identity must be anchored by a soulbound token
- *   - every required credential must exist and not be expired
+ *   - every required credential must exist, not be expired, and not come from
+ *     a suspended issuer
  *   - the reputation score must meet the threshold
  *   - oracle signals must be fresh
  *   - the oracle quorum must be met
@@ -75,8 +76,29 @@ function credentialCheck(type, credentials, nowSeconds) {
   if (credential.status === "absent") {
     return { id: `credential:${type}`, ok: false, detail: "absent or revoked" };
   }
+  if (credential.status === "issuer_suspended") {
+    return {
+      id: `credential:${type}`,
+      ok: false,
+      detail: "issuer suspended",
+    };
+  }
+  if (credential.issuerSuspended === true) {
+    return {
+      id: `credential:${type}`,
+      ok: false,
+      detail: "issuer suspended",
+    };
+  }
   if (credential.status === "expired") {
     return { id: `credential:${type}`, ok: false, detail: "expired" };
+  }
+  if (credential.status !== "valid") {
+    return {
+      id: `credential:${type}`,
+      ok: false,
+      detail: `unrecognized status: ${String(credential.status)}`,
+    };
   }
   const expiresAt = Number(credential.expiresAt ?? 0);
   if (expiresAt !== 0 && expiresAt <= nowSeconds) {
@@ -93,7 +115,8 @@ function credentialCheck(type, credentials, nowSeconds) {
  * Evaluate one application.
  *
  * `profile`    from IdentityAggregatorClient.profile
- * `credentials` [{ type, status: "valid"|"expired"|"absent", expiresAt }]
+ * `credentials` [{ type, status: "valid"|"expired"|"issuer_suspended"|"absent",
+ *                 expiresAt, issuerSuspended }]
  * `reputation` { score, disputed, dispute, signals, oracleCount, minOracles,
  *                maxSignalAgeSeconds }
  */

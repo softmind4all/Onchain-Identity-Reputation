@@ -1,7 +1,16 @@
 # Independent security audit package
 
-Status: **prepared, not commissioned.** No audit has been performed. Do not
-describe the project as audited until an auditor delivers a report.
+Status: **prepared, not commissioned.** No independent audit has been
+performed. Do not describe the project as audited until an auditor delivers a
+report.
+
+> **Updated 2026-12-14:** this package is retained as the original audit scope,
+> but its deployment table and limitations below are from Deployment 2 and are
+> superseded by the current internal review package
+> [`SECURITY_REVIEW_PACKAGE.md`](../SECURITY_REVIEW_PACKAGE.md), which records
+> Deployment 3 (live 2-of-3 admin + timelock, project-held signer custody) and
+> Deployment 4 (single-admin validation deployment), plus the implemented
+> recovery, renewal, suspension, selective disclosure and event-history work.
 
 Baseline commit: `85431d2ec16d24f740d9d5433e8766b1f5d6d708` (branch `main`,
 2026-12-14). Network: Stellar Testnet only. Nothing is deployed to Mainnet.
@@ -48,8 +57,10 @@ public site <https://onchain-identity-app.vercel.app>.
 
 ## 3. Deployed state to review
 
-Deployment 2 (2026-12-13), ABI v3. IDs are in `TESTNET_DEPLOYMENT_EVIDENCE.md`
-and in the live site footer:
+Deployment 3 (2026-12-14), live hosted services — current source including
+recovery, credential ABI v2 and reputation ABI v4. Full IDs, WASM hashes and
+history are in `TESTNET_DEPLOYMENT_EVIDENCE.md` and in the live site footer.
+Deployment 4 is the single-admin validation deployment (IDs in the same file):
 
 | Contract | ID |
 |---|---|
@@ -57,18 +68,29 @@ and in the live site footer:
 | credential-registry | `CCKLYDJPO6Q5B4SNPDPIF7ON3ZDUUBAEF3STQ6RE5IZMDFZMKEUM2OAG` |
 | reputation-score | `CDPEJ4PEGXZVPTCPTBLKDYWLOGKQFA4VJFG5NGXQML6WYUMS7XGGGDWW` |
 | identity-aggregator | `CBYLHODKGQ7GZMHGGSVKXVRG2C5V7P6L4QXMGZOF2UIY22KUGWJVMCJB` |
-| timelock-controller | not deployed |
+| timelock-controller | `CDDQPJV5Q6J6VQLUCXHHEOOOUAB34DL55T3SOBVUXEKNKZZRJPCC4YLN` |
 
-Admin is a single Testnet key (`GBWBTI…I3HQ`) with 0/0/0 thresholds. The 2-of-3
-migration is prepared but not executed.
+Deployment 3 uses a 2-of-3 admin (`GBRHEICE…S236W`) and the timelock holds all
+four protocol contract admins; the three signer keys were generated in the same
+workspace, so custody independence is not achieved. Deployment 2 (2026-12-13)
+and earlier are historical. Deployment 4 is a single-admin validation
+deployment, not the live hosted deployment.
 
 ## 4. Known limitations to include in scope
 
-- Identity recovery and wallet migration are not implemented
-  (`docs/identity-recovery.md`).
-- Credential renewal and issuer suspension are not implemented.
-- Oracles are both project-run; independence is not achieved.
+- Oracles are project-run on Deployment 3 and Deployment 4; independence is not
+  achieved (`ORACLE_INDEPENDENCE_REPORT.md`).
+- SDK/UI recovery `begin_recovery` dual authorization is implemented through
+  auth-entry signing (all-in-one and handoff APIs, Freighter `signAuthEntry`)
+  and exercised on Deployment 4; real-extension automated UI E2E is still
+  outstanding, and Deployment 3 admin calls go through the timelock.
+- Selective disclosure (`oir.sd.v1`) is a custom hash-based scheme, not
+  zero-knowledge and not externally reviewed; challenge store is in-memory.
+- Event history/discovery is bounded by the RPC rolling window (~10,000
+  ledgers observed on public Testnet).
 - No independent audit. No Mainnet deployment.
+- Earlier recovery/renewal/suspension gaps are now implemented on Deployment 3
+  and Deployment 4.
 
 ## 5. Deliverable requested
 

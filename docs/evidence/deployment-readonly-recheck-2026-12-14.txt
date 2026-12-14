@@ -1,0 +1,141 @@
+=== Read-only Testnet recheck 2026-12-14T16:46:29Z
+
+--- Deployment 3 evidence script
+ok   soulbound-token: wasm=e6467e62d655a95f… invocations=2
+ok   credential-registry: wasm=23028ea6408a3d45… invocations=2
+ok   reputation-score: wasm=3ad5fb4c4e93e753… invocations=9
+ok   identity-aggregator: wasm=8ef723918b8bcd61… invocations=2
+ok   timelock-controller: wasm=cb250570cd618f86… invocations=1
+all 5 contracts match the recorded Testnet evidence
+
+--- Deployment 3 admin posture
+admin:      GBRHEICEHVE5UXHBTVPGXAFUK3ZY4DU5LGJF2LUPNT574SKH7O2S236W
+signers:    4
+  - GBGHGO7PK5LSJY3KTJSK6TSGQH5CIJAE7TZGI4IUALY2H5KT2TZGVBBD  weight=1
+  - GD7TWYJVEBGH4MPIVVK6WDVHBFQEDRTJQEXAU223AH3IUFCGTUKI2N5Z  weight=1
+  - GDXFOOLKL6KFTJHJFZZVBJ4KB3XBRDA7BAOUXDAIOKCSA7DG6N4ARYEL  weight=1
+  - GBRHEICEHVE5UXHBTVPGXAFUK3ZY4DU5LGJF2LUPNT574SKH7O2S236W  weight=0
+thresholds: low=2 med=2 high=2
+result:     PASS (need >= 2 signers and high threshold >= 2; observed 4 signers, high=2, total_weight=3)
+
+--- Deployment 3 SDK reads
+RPC: https://soroban-testnet.stellar.org
+Subject/source account: GBGHGO7PK5LSJY3KTJSK6TSGQH5CIJAE7TZGI4IUALY2H5KT2TZGVBBD
+
+ok    soulbound.has(subject) = false
+ok    credentialRegistry.credentialCount(subject) = 0
+ok    reputation.score(subject) = 310
+ok    reputation.signals(subject) = {"txVolume":40,"credentialCount":30,"governanceVotes":20,"accountAgeDays":50,"defiInteractions":10,"updatedAt":"1797257023","oracleCount":2}
+ok    reputation.oracles() = ["GAPZJAWRLG7W6KBWI2QFZHXY4XUHG3SYNNI7FW3T3LKF6YDAJMGIIF34","GDXFOOLKL6KFTJHJFZZVBJ4KB3XBRDA7BAOUXDAIOKCSA7DG6N4ARYEL"]
+ok    reputation.minOracles() = 2
+ok    reputation.submissionCount(subject) = 2
+ok    aggregator.profile(subject) = {"subject":"GBGHGO7PK5LSJY3KTJSK6TSGQH5CIJAE7TZGI4IUALY2H5KT2TZGVBBD","hasSoulbound":false,"reputationScore":310,"credentialCount":0}
+ok    reputation.version() = 3
+ok    reputation.disputeWindow() = "3600"
+ok    reputation.maxSignalAge() = "604800"
+
+11/11 read calls succeeded
+
+--- Deployment 4 SDK reads
+RPC: https://soroban-testnet.stellar.org
+Subject/source account: GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP
+
+ok    soulbound.has(subject) = true
+ok    credentialRegistry.credentialCount(subject) = 2
+ok    reputation.score(subject) = 727
+ok    reputation.signals(subject) = {"txVolume":100,"credentialCount":9,"governanceVotes":100,"accountAgeDays":100,"defiInteractions":100,"updatedAt":"1797265098","oracleCount":2}
+ok    reputation.oracles() = ["GCXEPQ6PHUO42ZF5B5DWSDY6YYBKWTZDNP2VDTE77ARZPBWYDR7GDWL7","GCHI3B7DJSURAG6TL5CJZ3X3EW7AKWHPC4UUUO2F7JYJQZMTGFVBY56G"]
+ok    reputation.minOracles() = 2
+ok    reputation.submissionCount(subject) = 2
+ok    aggregator.profile(subject) = {"subject":"GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP","hasSoulbound":true,"reputationScore":727,"credentialCount":2}
+ok    reputation.version() = 4
+ok    reputation.disputeWindow() = "3600"
+ok    reputation.maxSignalAge() = "604800"
+
+11/11 read calls succeeded
+
+--- Hosted backend health and contracts
+curl: (28) Operation timed out after 20001 milliseconds with 0 bytes received
+
+{"network":{"rpcUrl":"https://soroban-testnet.stellar.org","passphrase":"Test SDF Network ; September 2015"},"contracts":{"soulboundToken":"CAFPJ3L23BCNMZNA34K6YJDT5Y7DND5K3ZSMXTHRIS4LO77OLOXS7H2T","credentialRegistry":"CCKLYDJPO6Q5B4SNPDPIF7ON3ZDUUBAEF3STQ6RE5IZMDFZMKEUM2OAG","reputationScore":"CDPEJ4PEGXZVPTCPTBLKDYWLOGKQFA4VJFG5NGXQML6WYUMS7XGGGDWW","identityAggregator":"CBYLHODKGQ7GZMHGGSVKXVRG2C5V7P6L4QXMGZOF2UIY22KUGWJVMCJB"},"scoreVersion":3,"scoreWeights":{"txVolume":250,"credentialCount":300,"governanceVotes":150,"accountAgeDays":150,"defiInteractions":150}}
+--- Hosted frontend HEAD
+HTTP/2 200 
+age: 0
+cache-control: private, no-cache, no-store, max-age=0, must-revalidate
+content-security-policy: default-src 'self'; script-src 'self' 'nonce-8CY0nQPW90H8+H7Kv2z7fQ==' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://soroban-testnet.stellar.org https://onchain-identity-oracle.onrender.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+content-type: text/html; charset=utf-8
+date: Mon, 14 Dec 2026 16:46:59 GMT
+server: Vercel
+strict-transport-security: max-age=63072000; includeSubDomains; preload
+
+--- Hosted checks retry 2026-12-14T16:47:02Z
+backend health:
+{"status":"ok","horizonUrl":"https://horizon-testnet.stellar.org","oracleSubmission":false,"issuerManagement":false,"rateLimitStore":"redis","idempotencyStore":"redis"}
+frontend contract ID check:
+found CAFPJ3L23BCNMZNA34K6YJDT5Y7DND5K3ZSMXTHRIS4LO77OLOXS7H2T
+found CCKLYDJPO6Q5B4SNPDPIF7ON3ZDUUBAEF3STQ6RE5IZMDFZMKEUM2OAG
+found CDPEJ4PEGXZVPTCPTBLKDYWLOGKQFA4VJFG5NGXQML6WYUMS7XGGGDWW
+found CBYLHODKGQ7GZMHGGSVKXVRG2C5V7P6L4QXMGZOF2UIY22KUGWJVMCJB
+
+--- Deployment 4 transaction status recheck 2026-12-14T16:49:18Z
+ok   wasm:upload:soulbound status=SUCCESS ledger=6248189 expected=SUCCESS/6248189
+ok   contract:deploy:soulbound status=SUCCESS ledger=6248190 expected=SUCCESS/6248190
+ok   wasm:upload:credential status=SUCCESS ledger=6248192 expected=SUCCESS/6248192
+ok   contract:deploy:credential status=SUCCESS ledger=6248193 expected=SUCCESS/6248193
+ok   wasm:upload:reputation status=SUCCESS ledger=6248194 expected=SUCCESS/6248194
+ok   contract:deploy:reputation status=SUCCESS ledger=6248195 expected=SUCCESS/6248195
+ok   wasm:upload:aggregator status=SUCCESS ledger=6248196 expected=SUCCESS/6248196
+ok   contract:deploy:aggregator status=SUCCESS ledger=6248197 expected=SUCCESS/6248197
+ok   init:soulbound status=SUCCESS ledger=6248199 expected=SUCCESS/6248199
+ok   init:credential status=SUCCESS ledger=6248200 expected=SUCCESS/6248200
+ok   init:reputation status=SUCCESS ledger=6248201 expected=SUCCESS/6248201
+ok   init:aggregator status=SUCCESS ledger=6248202 expected=SUCCESS/6248202
+ok   oracle:add:A status=SUCCESS ledger=6248204 expected=SUCCESS/6248204
+ok   oracle:add:B status=SUCCESS ledger=6248205 expected=SUCCESS/6248205
+ok   oracle:set-min-oracles:2 status=SUCCESS ledger=6248206 expected=SUCCESS/6248206
+ok   reputation:set-max-signal-age:604800 status=SUCCESS ledger=6248207 expected=SUCCESS/6248207
+ok   reputation:set-dispute-window:3600 status=SUCCESS ledger=6248208 expected=SUCCESS/6248208
+ok   reputation:bind-credential-registry status=SUCCESS ledger=6248209 expected=SUCCESS/6248209
+ok   oracle:provenance:A status=SUCCESS ledger=6248210 expected=SUCCESS/6248210
+ok   oracle:provenance:B status=SUCCESS ledger=6248211 expected=SUCCESS/6248211
+ok   credential:add-issuer status=SUCCESS ledger=6248212 expected=SUCCESS/6248212
+ok   soulbound:set-recovery-delay:3600 status=SUCCESS ledger=6248223 expected=SUCCESS/6248223
+ok   soulbound:mint:borrower status=SUCCESS ledger=6248224 expected=SUCCESS/6248224
+ok   recovery:begin:request-1 status=SUCCESS ledger=6248252 expected=SUCCESS/6248252
+ok   recovery:cancel status=SUCCESS ledger=6248256 expected=SUCCESS/6248256
+ok   recovery:begin:request-2 status=SUCCESS ledger=6248258 expected=SUCCESS/6248258
+ok   recovery:begin:cli-wrong-auth-1 status=NOT_FOUND expected=NOT_FOUND
+ok   recovery:begin:cli-wrong-auth-2 status=NOT_FOUND expected=NOT_FOUND
+ok   recovery:begin:multi-auth-wrong-signer-1 status=FAILED ledger=6248247 expected=FAILED/6248247
+ok   recovery:begin:multi-auth-wrong-signer-2 status=FAILED ledger=6248250 expected=FAILED/6248250
+ok   credential:renew:wrong-signer status=FAILED ledger=6248281 expected=FAILED/6248281
+ok   oracle:borrower-add-oracle status=FAILED ledger=6248285 expected=FAILED/6248285
+ok   dispute:unauthorized-resolve status=FAILED ledger=6248291 expected=FAILED/6248291
+
+33/33 transaction statuses match deployment4-verification.json; mismatches=0
+
+--- Deployment 4 lifecycle transaction recheck 2026-12-14T16:49:25Z
+ok   credential:issue:KYC 2bf7578345d6940996a6ea0133d270339e41913590e96159008ad61750730206 status=SUCCESS ledger=6248277
+ok   credential:issue:RESIDENCY 089c2c1fab1637e8148cc597ac7cb540f91563cf8d4c31218330132d198c60db status=SUCCESS ledger=6248278
+ok   credential:issue:REVOKE 688b8736e1a6dcd2891fdef0eeb7611a9bd7b00ec25801e79efe337fb3809ee0 status=SUCCESS ledger=6248279
+ok   credential:revoke:REVOKE 29161ab910792497a5588e4a908ca1a485215d82cde2584b955b2eb8f1d4cecd status=SUCCESS ledger=6248280
+ok   credential:renew:KYC 81e6c684f50f093a82dbbc617494594921e8fc4fee83725b38bbfc9ea9c7537e status=SUCCESS ledger=6248282
+ok   oracle:A:submit:nonce1 76921dd51a626915749c66cc4671e2c6c66bc0c0fdce6a5f997d115da907f11d status=SUCCESS ledger=6248283
+ok   oracle:B:submit:nonce1 ea771c8d5150b11324f6a7400f8fc16d6b5126c7f9b14cecefb497b49bd33afd status=SUCCESS ledger=6248284
+ok   oracle:A:submit:nonce2 36175c09456527f3747959c5a898a1879651a5b3beb2cbf2ff72b2b5673e2ce3 status=SUCCESS ledger=6248286
+ok   oracle:admin-remove:B 4eec9e8b94632177d4bc5bde6fce995d5b49def194484bcc61cb760b31a59b17 status=SUCCESS ledger=6248287
+ok   oracle:admin-readd:B ee6a4dbd23ef80cc49a3b9b96f803bdc5025d2d5c6e809b5bb8534fe7d6f8a1a status=SUCCESS ledger=6248288
+ok   oracle:B:submit:nonce2 12bd4ae5c23930ae94d940df82e45838e75736b69457fc37eb9dd0a850d78686 status=SUCCESS ledger=6248289
+ok   dispute:challenge 245752a2c84c9fc5589b95299d5679995b91941cf711cb22867dbe13f965f6bf status=SUCCESS ledger=6248290
+ok   dispute:resolve-with-correction ae325d7a2d9f818fb3d0f187379ea0a9bb99d726501ae2fbce908cfdba13ec90 status=SUCCESS ledger=6248292
+ok   credential:suspend-issuer caea5c7de297fdc89e909ab8ad8ec726b0c07283e08cdbe32c64979c233e6bb7 status=SUCCESS ledger=6248293
+ok   credential:resume-issuer abab8e8548146141d842120bde21ffb41434e00596209804c3a5e7e3bad5904c status=SUCCESS ledger=6248294
+ok   credential:issue:TEMP ff2c8ee0d08e75dc5d648517a2324038e5aa6bc344609b1b1be48b3a0db7c666 status=SUCCESS ledger=6248295
+
+16/16 lifecycle transactions SUCCESS; failures=0
+
+--- Deployment 4 recovery completion recheck 2026-12-14T17:16:13Z
+ok   recovery:complete 2f6536daba42f862b4e9a20cb7cbf7231ef1af6234a24fb2008390f15e54cb2a status=SUCCESS ledger=6248983 expected=SUCCESS
+ok   oldOwnerHasToken=false newOwnerHasToken=true oldToken=null newToken={"uri":"ipfs://oir-deployment4-identity","issuedAt":"1797264773"} pendingRecovery=null
+
+34/34 transaction statuses match deployment4-verification.json; mismatches=0

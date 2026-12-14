@@ -25,7 +25,15 @@ test("the clients expose the read methods this example calls", () => {
   for (const method of ["profile", "hasToken"]) {
     assert.equal(typeof prototypeOf(IdentityAggregatorClient)[method], "function");
   }
-  for (const method of ["has", "get", "verify", "credentialCount"]) {
+  for (const method of [
+    "has",
+    "get",
+    "verify",
+    "credentialCount",
+    "credentialTypes",
+    "credentialStatus",
+    "isSuspended",
+  ]) {
     assert.equal(typeof prototypeOf(CredentialRegistryClient)[method], "function");
   }
   for (const method of [
@@ -34,6 +42,9 @@ test("the clients expose the read methods this example calls", () => {
     "minOracles",
     "dispute",
     "maxSignalAge",
+    "oracleProvenance",
+    "corrections",
+    "scoreHistory",
   ]) {
     assert.equal(typeof prototypeOf(ReputationScoreClient)[method], "function");
   }

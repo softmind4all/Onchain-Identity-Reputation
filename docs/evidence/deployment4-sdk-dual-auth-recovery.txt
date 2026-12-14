@@ -1,0 +1,62 @@
+# Deployment 4 SDK dual-auth recovery rehearsal (2026-12-14)
+
+Network: Stellar Testnet
+Contract: CAOZYKXTWKFPDFZOFVWYLSKO6AVKEDFAAYXUIXBV7H6DYREEMN5UMW5S
+Accounts (public keys only):
+- admin (transaction source): GA6IVKFZXRQ4AH4GSE6J5ERC66BAXHH4T7MQO65EP43ULBGMFFQCKXYX
+- current token holder / old owner: GDYDMC5TSALMH6WDBZOB4YCEH3AJIKAZ3A776UQBFSPDPUC5DZHCW2TR
+- destination / new owner candidate: GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP
+
+The script ran with temporary Deployment 4 secrets supplied through environment
+variables from `/tmp/oir-deploy4-config`; no secret material is recorded here or
+in the JSON evidence. Both requests were cancelled as old owner so the final
+token holder and absence of a pending recovery match the precondition.
+
+## First run
+
+```
+2026-12-14T17:28:23.785Z precondition ok: oldOwner=GDYDMC5TSALMH6WDBZOB4YCEH3AJIKAZ3A776UQBFSPDPUC5DZHCW2TR hasToken=true newOwner=GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP noToken=true delay=3600
+2026-12-14T17:28:23.785Z local guard rejected single-signer beginRecovery: beginRecovery requires newOwnerSigner: the contract requires both the admin and the new owner to authorize
+2026-12-14T17:28:23.785Z all-in-one: beginRecovery with admin and new-owner signers
+2026-12-14T17:28:29.324Z all-in-one: begin_recovery tx 674c187f549b6fdf1e5f013874a325ef6deba847b433d42f5d45886aa96f15b7
+```
+
+The script then stopped while serializing the BigInt recovery timestamps to
+JSON. The `begin_recovery` transaction had already succeeded; a read-only check
+confirmed:
+
+```
+{"hash":"674c187f549b6fdf1e5f013874a325ef6deba847b433d42f5d45886aa96f15b7","status":"SUCCESS","ledger":6249131}
+```
+
+The evidence serializer was fixed and the script added a preflight cleanup that
+cancels any pending recovery for this old owner/destination pair, then reran
+from the beginning.
+
+## Complete run
+
+```
+2026-12-14T17:28:35.935Z preflight: cancelling a pending recovery left by an earlier run
+2026-12-14T17:28:38.621Z preflight: cancel_recovery tx 4f6e0f62c77b9adcfaf543068d4efdf22c5567e5a713fe4ac4d4b34d99539b5d
+2026-12-14T17:28:39.199Z precondition ok: oldOwner=GDYDMC5TSALMH6WDBZOB4YCEH3AJIKAZ3A776UQBFSPDPUC5DZHCW2TR hasToken=true newOwner=GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP noToken=true delay=3600
+2026-12-14T17:28:39.200Z local guard rejected single-signer beginRecovery: beginRecovery requires newOwnerSigner: the contract requires both the admin and the new owner to authorize
+2026-12-14T17:28:39.200Z all-in-one: beginRecovery with admin and new-owner signers
+2026-12-14T17:28:43.383Z all-in-one: begin_recovery tx e3c7fec8f8b2584005ac676ce82187b6c3fda258a800fb6bdedecf03443e1dad
+2026-12-14T17:28:43.599Z all-in-one: pending recovery newOwner=GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP executableAt=1797272923
+2026-12-14T17:28:43.721Z all-in-one: cancelling pending recovery as old owner
+2026-12-14T17:28:48.567Z all-in-one: cancel_recovery tx ee09c6486a3857171af06380d64800872f10da9b11369e2de39d2adc3a51f4fd
+2026-12-14T17:28:49.158Z handoff: prepare begin_recovery transaction with admin source
+2026-12-14T17:28:49.381Z handoff: sign new-owner auth entry
+2026-12-14T17:28:49.824Z handoff: submit with admin envelope signature
+2026-12-14T17:28:53.346Z handoff: begin_recovery tx 26e92658b67234fd0115001874d80f99ce07a8a721e0ec2cfa2d024db68c4657
+2026-12-14T17:28:53.565Z handoff: pending recovery newOwner=GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP executableAt=1797272933
+2026-12-14T17:28:53.671Z handoff: cancelling pending recovery as old owner
+2026-12-14T17:28:58.521Z handoff: cancel_recovery tx 16180188fef2a214e90318186a7c2ef2b62aa98ed68cafe0dfcf3cbe1726ed95
+2026-12-14T17:28:59.111Z final state restored: token holder unchanged, no pending recovery
+2026-12-14T17:28:59.111Z saved /tmp/oir-deploy4-out/sdk-dual-auth-recovery-evidence.json
+```
+
+RPC verification results are in
+[`deployment4-sdk-dual-auth-recovery.json`](deployment4-sdk-dual-auth-recovery.json):
+all five status checks recorded there are SUCCESS (including preflight cleanup),
+and the orphan begin transaction above is SUCCESS at ledger 6249131.

@@ -33,6 +33,7 @@ import { ReputationPanel } from "./ReputationPanel";
 import { WalletConnect } from "./WalletConnect";
 import {
   checkCredential,
+  checkTransactionStatus,
   isAuthorizedIssuer,
   loadSnapshot,
   type CredentialView,
@@ -45,6 +46,36 @@ interface TxState {
   hash?: string;
   ledger?: number;
   error?: string;
+}
+
+interface TxLogEntry {
+  label: string;
+  hash: string;
+  ledger?: number;
+  at: number;
+  rpcStatus?: string;
+}
+
+const TX_LOG_KEY = "oir.transaction-log.v1";
+
+function readTxLog(): TxLogEntry[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(TX_LOG_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (entry): entry is TxLogEntry =>
+          Boolean(entry) &&
+          typeof (entry as TxLogEntry).label === "string" &&
+          typeof (entry as TxLogEntry).hash === "string"
+      )
+      .slice(0, 25);
+  } catch {
+    return [];
+  }
 }
 
 const network = (() => {
@@ -81,6 +112,28 @@ export function IdentityDashboard() {
   const [verification, setVerification] = useState<boolean | null>(
     null
   );
+  const [renewalDays, setRenewalDays] = useState(365);
+  const [issuerAdminAddress, setIssuerAdminAddress] = useState("");
+  const [recoveryNewOwner, setRecoveryNewOwner] = useState("");
+  const [recoveryXdr, setRecoveryXdr] = useState("");
+  const [txLog, setTxLog] = useState<TxLogEntry[]>([]);
+
+  useEffect(() => {
+    setTxLog(readTxLog());
+  }, []);
+
+  function rememberTx(entry: TxLogEntry) {
+    setTxLog((previous) => {
+      const next = [entry, ...previous.filter((item) => item.hash !== entry.hash)].slice(0, 25);
+      try {
+        window.localStorage.setItem(TX_LOG_KEY, JSON.stringify(next));
+      } catch {
+        // localStorage can be unavailable in privacy modes; the in-memory log
+        // still shows the result for this session.
+      }
+      return next;
+    });
+  }
 
   const networkMismatch = Boolean(
     wallet &&
@@ -139,6 +192,12 @@ export function IdentityDashboard() {
           hash: result.hash,
           ledger: result.ledger,
         });
+        rememberTx({
+          label,
+          hash: result.hash,
+          ledger: result.ledger,
+          at: Date.now(),
+        });
         await refresh();
       } catch (err) {
         setTx({
@@ -160,6 +219,7 @@ export function IdentityDashboard() {
     setCredentialCheck(null);
     setVerification(null);
     setTx({ status: "idle" });
+    setCredentialCheck(null);
   }
 
   async function handleMint(e: React.FormEvent) {
@@ -273,6 +333,142 @@ export function IdentityDashboard() {
     );
   }
 
+  async function handleRenewCredential() {
+    if (!clients || !wallet) return;
+    const newExpiresAt =
+      renewalDays > 0
+        ? BigInt(Math.floor(Date.now() / 1000) + renewalDays * 86_400)
+        : 0n;
+    await run("Renew credential", () =>
+      clients.credentials.renew(
+        clients.signer,
+        wallet.address,
+        subject.trim(),
+        credentialType.trim(),
+        newExpiresAt
+      )
+    );
+  }
+
+  async function handleSuspendIssuer(suspend: boolean) {
+    if (!clients || !wallet) return;
+    const target = issuerAdminAddress.trim();
+    if (!target) {
+      setTx({ status: "error", label: "Issuer status", error: "provide an issuer address" });
+      return;
+    }
+    await run(suspend ? "Suspend issuer" : "Resume issuer", () =>
+      suspend
+        ? clients.credentials.suspendIssuer(clients.signer, target)
+        : clients.credentials.resumeIssuer(clients.signer, target)
+    );
+  }
+
+  async function handlePrepareRecovery() {
+    if (!clients || !wallet) return;
+    const newOwner = recoveryNewOwner.trim();
+    if (!newOwner) {
+      setTx({ status: "error", label: "Prepare recovery", error: "provide the new owner address" });
+      return;
+    }
+    setTx({ status: "pending", label: "Prepare recovery" });
+    try {
+      const prepared = await clients.soulbound.prepareBeginRecovery(
+        wallet.address,
+        subject.trim(),
+        newOwner
+      );
+      setRecoveryXdr(prepared);
+      setTx({ status: "success", label: "Prepare recovery" });
+    } catch (err) {
+      setTx({ status: "error", label: "Prepare recovery", error: formatError(err) });
+    }
+  }
+
+  async function handleSignRecoveryAsNewOwner() {
+    if (!clients || !wallet) return;
+    const prepared = recoveryXdr.trim();
+    if (!prepared) {
+      setTx({ status: "error", label: "Sign as new owner", error: "prepare or paste a recovery transaction first" });
+      return;
+    }
+    const newOwner = recoveryNewOwner.trim();
+    if (newOwner && wallet.address !== newOwner) {
+      setTx({
+        status: "error",
+        label: "Sign as new owner",
+        error: "connect the new owner wallet in Freighter before signing",
+      });
+      return;
+    }
+    setTx({ status: "pending", label: "Sign as new owner" });
+    try {
+      const signed = await clients.soulbound.signBeginRecoveryAuth(
+        prepared,
+        clients.signer
+      );
+      setRecoveryXdr(signed);
+      setTx({ status: "success", label: "Sign as new owner" });
+    } catch (err) {
+      setTx({ status: "error", label: "Sign as new owner", error: formatError(err) });
+    }
+  }
+
+  async function handleSubmitPreparedRecovery() {
+    if (!clients || !wallet) return;
+    const prepared = recoveryXdr.trim();
+    if (!prepared) {
+      setTx({ status: "error", label: "Submit recovery", error: "prepare or paste a recovery transaction first" });
+      return;
+    }
+    await run("Submit recovery", async () => {
+      const result = await clients.soulbound.submitBeginRecovery(
+        clients.signer,
+        prepared
+      );
+      setRecoveryXdr("");
+      return result;
+    });
+  }
+
+  async function handleCancelRecovery() {
+    if (!clients || !wallet) return;
+    await run("Cancel recovery", () =>
+      clients.soulbound.cancelRecovery(
+        clients.signer,
+        wallet.address,
+        subject.trim()
+      )
+    );
+  }
+
+  async function handleCompleteRecovery() {
+    if (!clients || !wallet) return;
+    await run("Complete recovery", () =>
+      clients.soulbound.completeRecovery(clients.signer, subject.trim())
+    );
+  }
+
+  async function handleCheckTx(hash: string) {
+    try {
+      const status = await checkTransactionStatus(hash);
+      const value = `${status.status}${status.ledger ? ` (ledger ${status.ledger})` : ""}`;
+      setTxLog((previous) => {
+        const next = previous.map((entry) =>
+          entry.hash === hash ? { ...entry, rpcStatus: value } : entry
+        );
+        try {
+          window.localStorage.setItem(TX_LOG_KEY, JSON.stringify(next));
+        } catch {
+          // ignore storage failure
+        }
+        return next;
+      });
+    } catch (err) {
+      setTx({ status: "error", label: "Transaction status", error: formatError(err) });
+    }
+  }
+
   const inputStyle = {
     display: "block",
     width: "100%",
@@ -378,9 +574,8 @@ export function IdentityDashboard() {
               <p style={{ fontSize: 13, color: "#5b6472", marginTop: 0 }}>
                 {snapshot.credentialCountOnChain} active credential
                 {snapshot.credentialCountOnChain === 1 ? "" : "s"} counted on
-                chain. Types come from recent contract events; a credential
-                issued earlier than the RPC retention window will not be listed
-                automatically.
+                chain. Types come from the on-chain type getter when available,
+                otherwise recent contract events.
               </p>
               <CredentialTable credentials={snapshot.credentials} />
             </section>
@@ -425,8 +620,8 @@ export function IdentityDashboard() {
               The soulbound token contract lets only its admin mint an identity.
               Registration is therefore operator-issued today, not self-service.
               If you are not the admin wallet, the contract will reject the
-              transaction. There is no self-service recovery or wallet
-              migration in the deployed contract.
+              transaction. Wallet recovery is admin-initiated with a mandatory
+              delay; see the Recovery section below.
             </p>
             <form onSubmit={handleMint}>
               <label>
@@ -546,6 +741,198 @@ export function IdentityDashboard() {
             >
               Revoke credential
             </button>
+            <div style={{ marginTop: 16, borderTop: "1px solid #eaecf0", paddingTop: 12 }}>
+              <h3 style={{ marginTop: 0 }}>Renew credential (issuing issuer only)</h3>
+              <label>
+                New expiry in days (0 = never)
+                <input
+                  style={inputStyle}
+                  type="number"
+                  min={0}
+                  value={renewalDays}
+                  onChange={(e) => setRenewalDays(Number(e.target.value))}
+                />
+              </label>
+              <button type="button" onClick={handleRenewCredential}>
+                Renew credential
+              </button>
+              <div style={{ marginTop: 16 }}>
+                <h3 style={{ marginTop: 0 }}>Issuer suspension (admin only)</h3>
+                <label>
+                  Issuer address
+                  <input
+                    style={inputStyle}
+                    value={issuerAdminAddress}
+                    onChange={(e) => setIssuerAdminAddress(e.target.value)}
+                    placeholder="G..."
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => handleSuspendIssuer(true)}
+                  style={{ marginRight: 8 }}
+                >
+                  Suspend issuer
+                </button>
+                <button type="button" onClick={() => handleSuspendIssuer(false)}>
+                  Resume issuer
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <section
+            style={{
+              border: "1px solid #d6d9e0",
+              borderRadius: 12,
+              padding: 16,
+              marginBottom: 24,
+            }}
+          >
+            <h2 style={{ marginTop: 0 }}>Identity recovery</h2>
+            <p style={{ fontSize: 13, color: "#5b6472" }}>
+              Recovery transfers the soulbound token to a new owner after the
+              configured delay. Starting a recovery requires the admin and the
+              new owner to authorize the transaction; the admin can complete it
+              once the delay has elapsed. The old owner or admin can cancel
+              while it is pending. The dual-auth form below works when the
+              contract admin is a direct Stellar account (for example
+              Deployment 4); when the admin is the timelock contract, admin
+              calls must be scheduled through the timelock.
+            </p>
+            {snapshot?.recovery ? (
+              <div style={{ fontSize: 13 }}>
+                <p>
+                  Pending recovery to <code>{snapshot.recovery.newOwner}</code>
+                  {" "}— executable at{" "}
+                  {new Date(Number(snapshot.recovery.executableAt) * 1000).toISOString()}
+                </p>
+                <button
+                  type="button"
+                  onClick={handleCancelRecovery}
+                  style={{ marginRight: 8 }}
+                >
+                  Cancel recovery
+                </button>
+                <button type="button" onClick={handleCompleteRecovery}>
+                  Complete recovery
+                </button>
+              </div>
+            ) : (
+              <p style={{ fontSize: 13 }}>No pending recovery request.</p>
+            )}
+            <label style={{ display: "block", marginTop: 12 }}>
+              New owner address
+              <input
+                style={inputStyle}
+                value={recoveryNewOwner}
+                onChange={(e) => setRecoveryNewOwner(e.target.value)}
+                placeholder="G..."
+              />
+            </label>
+            <ol style={{ fontSize: 13, paddingLeft: 18 }}>
+              <li>
+                Connected as admin: prepare the transaction.
+              </li>
+              <li>
+                Switch Freighter to the new owner account, reconnect, and sign
+                the authorization entry.
+              </li>
+              <li>
+                Switch Freighter back to the admin account, reconnect, and
+                submit.
+              </li>
+            </ol>
+            <label style={{ display: "block", marginTop: 8 }}>
+              Prepared recovery transaction XDR
+              <textarea
+                style={{ ...inputStyle, minHeight: 96, fontFamily: "monospace", fontSize: 11 }}
+                value={recoveryXdr}
+                onChange={(e) => setRecoveryXdr(e.target.value)}
+                placeholder="Prepared XDR appears here and can be copied between accounts"
+              />
+            </label>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button type="button" onClick={handlePrepareRecovery}>
+                1. Prepare recovery request (admin)
+              </button>
+              <button type="button" onClick={handleSignRecoveryAsNewOwner}>
+                2. Sign as new owner
+              </button>
+              <button type="button" onClick={handleSubmitPreparedRecovery}>
+                3. Submit with admin
+              </button>
+            </div>
+          </section>
+
+          <section
+            style={{
+              border: "1px solid #d6d9e0",
+              borderRadius: 12,
+              padding: 16,
+              marginBottom: 24,
+            }}
+          >
+            <h2 style={{ marginTop: 0 }}>History and transaction tracking</h2>
+            <h3>Recent contract events</h3>
+            {snapshot && snapshot.historyEvents.length > 0 ? (
+              <ul style={{ fontSize: 12, paddingLeft: 18 }}>
+                {snapshot.historyEvents.slice(0, 12).map((event, index) => (
+                  <li key={`${event.txHash ?? event.ledger}-${event.kind}-${index}`}>
+                    <strong>{event.kind}</strong> on {event.contract} (ledger {event.ledger})
+                    {event.txHash ? <> — <code>{event.txHash}</code></> : null}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p style={{ fontSize: 13 }}>
+                No recent events in the RPC retention window. Soroban RPC prunes
+                events after roughly 7 days on public Testnet.
+              </p>
+            )}
+            {snapshot && snapshot.reputation.scoreHistory.length > 0 && (
+              <>
+                <h3>Reputation score history</h3>
+                <ul style={{ fontSize: 12, paddingLeft: 18 }}>
+                  {snapshot.reputation.scoreHistory.slice(-10).map((item) => (
+                    <li key={`${item.oracle}-${item.nonce}`}>
+                      oracle {item.oracle.slice(0, 4)}…{item.oracle.slice(-4)} · nonce{" "}
+                      {item.nonce.toString()} · submitted {item.submittedScore} →
+                      aggregate {item.aggregateScore}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {snapshot && snapshot.reputation.corrections.length > 0 && (
+              <>
+                <h3>Dispute corrections</h3>
+                <ul style={{ fontSize: 12, paddingLeft: 18 }}>
+                  {snapshot.reputation.corrections.map((item, index) => (
+                    <li key={`${item.resolvedAt}-${index}`}>
+                      {item.reason} ({item.priorScore} → {item.newScore})
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            <h3>Submitted transactions</h3>
+            {txLog.length > 0 ? (
+              <ul style={{ fontSize: 12, paddingLeft: 18 }}>
+                {txLog.map((entry) => (
+                  <li key={entry.hash} style={{ marginBottom: 4 }}>
+                    <strong>{entry.label}</strong>{" "}
+                    <code>{entry.hash}</code>
+                    {entry.rpcStatus ? ` — ${entry.rpcStatus}` : ""}{" "}
+                    <button type="button" onClick={() => handleCheckTx(entry.hash)}>
+                      Check status
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p style={{ fontSize: 13 }}>No transactions submitted in this browser yet.</p>
+            )}
           </section>
 
           <section
@@ -570,6 +957,8 @@ export function IdentityDashboard() {
                     "The credential exists on chain and has not expired."}
                   {credentialCheck.status === "expired" &&
                     "The credential exists but its expiry time has passed, so the contract reports it as invalid."}
+                  {credentialCheck.status === "issuer_suspended" &&
+                    "The issuer is suspended, so the contract reports this credential as invalid until the issuer is resumed."}
                   {credentialCheck.status === "absent" &&
                     "No live credential of this type. It was never issued, or it was revoked."}
                 </p>

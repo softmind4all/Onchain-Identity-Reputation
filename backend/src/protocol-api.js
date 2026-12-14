@@ -68,6 +68,7 @@ export function explainScore(signals, score) {
       "signals are 0-100; each weight is the maximum points that signal can contribute",
       "total = min(1000, floor(sum(signal * weight) / 100))",
       "a disputed subject scores 0 until the dispute is resolved",
+      "if bound to a credential registry, the credential signal is capped at 100*active/(active+20) by on-chain credential state, so revocation, expiry or issuer suspension lowers the score immediately",
       "score is behavioural evidence, not a guarantee of trustworthiness or creditworthiness",
     ],
   };
@@ -165,11 +166,21 @@ export function createProtocolRouter({
   router.get("/credentials/:address", async (req, res) => {
     const address = addressParam(req, res);
     if (!address) return;
-    return handle(res, async () => ({
-      address,
-      activeCount: await read.credentialCount(address),
-      source: "credential-registry",
-    }));
+    return handle(res, async () => {
+      const [activeCount, types] = await Promise.all([
+        read.credentialCount(address),
+        typeof read.credentialTypes === "function"
+          ? read.credentialTypes(address)
+          : Promise.resolve(null),
+      ]);
+      return {
+        address,
+        activeCount,
+        // null means the deployed ABI has no enumeration getter.
+        types,
+        source: "credential-registry",
+      };
+    });
   });
 
   router.get("/credentials/:address/:credentialType", async (req, res) => {
@@ -268,8 +279,50 @@ export function createProtocolRouter({
         oracleCount: snapshot.oracleCount,
         minOracles: snapshot.minOracles,
         maxSignalAgeSeconds: snapshot.maxSignalAge,
+        weights: snapshot.weights ?? null,
+        credentialRegistry: snapshot.credentialRegistry ?? null,
+        scoreHistory: snapshot.scoreHistory ?? null,
+        corrections: snapshot.corrections ?? null,
         explanation: explainScore(snapshot.signals, snapshot.score),
         source: "reputation-score",
+      };
+    });
+  });
+
+  router.get("/reputation/:address/history", async (req, res) => {
+    const address = addressParam(req, res);
+    if (!address) return;
+    return handle(res, async () => {
+      const [scoreHistory, corrections] = await Promise.all([
+        typeof read.scoreHistory === "function"
+          ? read.scoreHistory(address)
+          : Promise.resolve(null),
+        typeof read.corrections === "function"
+          ? read.corrections(address)
+          : Promise.resolve(null),
+      ]);
+      return {
+        address,
+        scoreHistory,
+        corrections,
+        source: "reputation-score",
+      };
+    });
+  });
+
+  router.get("/history/:address", async (req, res) => {
+    const address = addressParam(req, res);
+    if (!address) return;
+    return handle(res, async () => {
+      if (typeof read.history !== "function") {
+        throw new Error("address history adapter is unavailable");
+      }
+      const events = await read.history(address);
+      return {
+        address,
+        events,
+        note: "Recent contract events only; Soroban RPC prunes events after roughly 7 days on public Testnet.",
+        source: "contract-events",
       };
     });
   });

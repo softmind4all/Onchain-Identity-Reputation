@@ -1,0 +1,244 @@
+{
+  "checkedAt": "2026-12-14T16:28:30.739Z",
+  "network": "testnet",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "note": "Deployment 4 single-admin validation deployment; independent of Deployment 3.",
+  "transactions": [
+    {
+      "label": "wasm:upload:soulbound",
+      "hash": "1274a53d1d4e3467e3d8875ea9d08f8ea3aa3d413a61abb7616b8eba64c8ae74",
+      "expected": "SUCCESS",
+      "status": "SUCCESS",
+      "ledger": 6248189
+    },
+    {
+      "label": "contract:deploy:soulbound",
+      "hash": "4853c26c33905e230d1b4433fb6ba01296ba31fc357fb9ee65ee91138be36e3b",
+      "expected": "SUCCESS",
+      "status": "SUCCESS",
+      "ledger": 6248190
+    },
+    {
+      "label": "wasm:upload:credential",
+      "hash": "80682ccdebda42ba050854ba30fef89f71d6549d1a94ce6fe2f033f2fb6c04e4",
+      "expected": "SUCCESS",
+      "status": "SUCCESS",
+      "ledger": 6248192
+    },
+    {
+      "label": "contract:deploy:credential",
+      "hash": "8d2559bb792629ae59ae8f4e8c679eb7874913c33d188ad2e89fe0fc7d774993",
+      "expected": "SUCCESS",
+      "status": "SUCCESS",
+      "ledger": 6248193
+    },
+    {
+      "label": "wasm:upload:reputation",
+      "hash": "c87fd0229ad9432d0f277bf6a70a3c038d66dfaa7bbf4e85472ed155949de4b2",
+      "expected": "SUCCESS",
+      "status": "SUCCESS",
+      "ledger": 6248194
+    },
+    {
+      "label": "contract:deploy:reputation",
+      "hash": "00399be7a40d81e8bdf78af18764bdd0b6679836886d7f646962506fb777448b",
+      "expected": "SUCCESS",
+      "status": "SUCCESS",
+      "ledger": 6248195
+    },
+    {
+      "label": "wasm:upload:aggregator",
+      "hash": "0cba296bfe98f9457889081b3c49c6149eba2eaad26ea02cf83a387cc05c6ab0",
+      "expected": "SUCCESS",
+      "status": "SUCCESS",
+      "ledger": 6248196
+    },
+    {
+      "label": "contract:deploy:aggregator",
+      "hash": "99a419f22a74204ed124424295b9d22565097b9be178f4e9805ef6819f7c4331",
+      "expected": "SUCCESS",
+      "status": "SUCCESS",
+      "ledger": 6248197
+    },
+    {
+      "label": "init:soulbound",
+      "hash": "768ef59551a260c56be54bc4ba0583bcd3a34f3d97397cd5349443f65efcc99c",
+      "expected": "SUCCESS",
+      "status": "SUCCESS",
+      "ledger": 6248199
+    },
+    {
+      "label": "init:credential",
+      "hash": "472e775acbd997b9bde32b913427dcbeecb9975d0244ebb4f2ac525470807eea",
+      "expected": "SUCCESS",
+      "status": "SUCCESS",
+      "ledger": 6248200
+    },
+    {
+      "label": "init:reputation",
+      "hash": "222cc789cc120e0c8be923e986587ffcb76482fb401c73430746bd87cfc3ec33",
+      "expected": "SUCCESS",
+      "status": "SUCCESS",
+      "ledger": 6248201
+    },
+    {
+      "label": "init:aggregator",
+      "hash": "020553427ff10bf39226bf4c6f2681efeec211c9d4c42b8991fc1b03c617fed1",
+      "expected": "SUCCESS",
+      "status": "SUCCESS",
+      "ledger": 6248202
+    },
+    {
+      "label": "oracle:add:A",
+      "hash": "aa8cd759c3e1c6a6c1f85ab50721e0591980a802699b891a4d35d89216db8326",
+      "expected": "SUCCESS",
+      "status": "SUCCESS",
+      "ledger": 6248204
+    },
+    {
+      "label": "oracle:add:B",
+      "hash": "5fe3015921ef532c02d999660c2b8e308d5df143ac084bccecdbacc6b6252c8f",
+      "expected": "SUCCESS",
+      "status": "SUCCESS",
+      "ledger": 6248205
+    },
+    {
+      "label": "oracle:set-min-oracles:2",
+      "hash": "16339b67e2c2191c1c0b2540e16afcf84c3d850e338dc634531fc11fbdae382d",
+      "expected": "SUCCESS",
+      "status": "SUCCESS",
+      "ledger": 6248206
+    },
+    {
+      "label": "reputation:set-max-signal-age:604800",
+      "hash": "89b0f3920fc7bff0bab98dc5b18e093576ed09dfd17937a40f1293919098c64d",
+      "expected": "SUCCESS",
+      "status": "SUCCESS",
+      "ledger": 6248207
+    },
+    {
+      "label": "reputation:set-dispute-window:3600",
+      "hash": "39a0daa6c02171e0ba83a86ebbbb10ec86b7cc4b999c2f936faab04f36ebcb70",
+      "expected": "SUCCESS",
+      "status": "SUCCESS",
+      "ledger": 6248208
+    },
+    {
+      "label": "reputation:bind-credential-registry",
+      "hash": "45a9b6525116377cd4d3d8deb253397d20c9ea535cc37f37d98f22545681d199",
+      "expected": "SUCCESS",
+      "status": "SUCCESS",
+      "ledger": 6248209
+    },
+    {
+      "label": "oracle:provenance:A",
+      "hash": "74569171b81732d5beefaf7c41b21057ba6b611881724ebbdbfabd855e6acc9d",
+      "expected": "SUCCESS",
+      "status": "SUCCESS",
+      "ledger": 6248210
+    },
+    {
+      "label": "oracle:provenance:B",
+      "hash": "c594a8b3f8b383d77ac4aa31b0733b02a6c6e83fa3625fd498ebd85a01fbb7ff",
+      "expected": "SUCCESS",
+      "status": "SUCCESS",
+      "ledger": 6248211
+    },
+    {
+      "label": "credential:add-issuer",
+      "hash": "1d0525ac9338d1d7c54c681aaa8b5a316447e065f0e5ed962641ef6ecf33ce1d",
+      "expected": "SUCCESS",
+      "status": "SUCCESS",
+      "ledger": 6248212
+    },
+    {
+      "label": "soulbound:set-recovery-delay:3600",
+      "hash": "df92c874d7c82e06b8ac44cbb20fbc1227126b90f418ff7f917731aa74aa1398",
+      "expected": "SUCCESS",
+      "status": "SUCCESS",
+      "ledger": 6248223
+    },
+    {
+      "label": "soulbound:mint:borrower",
+      "hash": "816ee754108f31d83ac168aba76dd63a7138dd53e77ad1ccbf354538df64b142",
+      "expected": "SUCCESS",
+      "status": "SUCCESS",
+      "ledger": 6248224
+    },
+    {
+      "label": "recovery:begin:request-1",
+      "hash": "516379944aa72dfc3492dae431d6324409f0aea5c158299b67668b2f96618366",
+      "expected": "SUCCESS",
+      "status": "SUCCESS",
+      "ledger": 6248252
+    },
+    {
+      "label": "recovery:cancel",
+      "hash": "7835089ca1b7325bf97d69cba3912e7daa2496d04ca4df5e4d05bf83ea79bc73",
+      "expected": "SUCCESS",
+      "status": "SUCCESS",
+      "ledger": 6248256
+    },
+    {
+      "label": "recovery:begin:request-2",
+      "hash": "3af27a16b9c93ad00d8b0b56779314f2b63a705a9f473a1caa1e46b63d99d34d",
+      "expected": "SUCCESS",
+      "status": "SUCCESS",
+      "ledger": 6248258
+    },
+    {
+      "label": "recovery:begin:cli-wrong-auth-1",
+      "hash": "b00626a36d22f8d21d33462d83933442a1e3fa7b9ef72e25c2778560a1df8e2c",
+      "expected": "FAILED",
+      "status": "NOT_FOUND"
+    },
+    {
+      "label": "recovery:begin:cli-wrong-auth-2",
+      "hash": "b350bbb220a1e85627a979d80d60b6bacb032cc263b40c89719f18cb08181c3b",
+      "expected": "FAILED",
+      "status": "NOT_FOUND"
+    },
+    {
+      "label": "recovery:begin:multi-auth-wrong-signer-1",
+      "hash": "a4df926e0aa57f15968ce4ecd634e0592df170bf55349b5d9f5808e2e1aaf661",
+      "expected": "FAILED",
+      "status": "FAILED",
+      "ledger": 6248247
+    },
+    {
+      "label": "recovery:begin:multi-auth-wrong-signer-2",
+      "hash": "dea1c91bc8ca0aa45c2b74bcaa343a1e3e9947b9c67945c729e44b9fc1f2f19d",
+      "expected": "FAILED",
+      "status": "FAILED",
+      "ledger": 6248250
+    },
+    {
+      "label": "credential:renew:wrong-signer",
+      "hash": "6fffd6222204e47e735f3e2448f7f449fe3b30efff05f5836f5ab9943a138f13",
+      "expected": "FAILED",
+      "status": "FAILED",
+      "ledger": 6248281
+    },
+    {
+      "label": "oracle:borrower-add-oracle",
+      "hash": "a18b362b44b7a6e135d814134531e124a2674e91ad4522c3b28e8a48c5ca0913",
+      "expected": "FAILED",
+      "status": "FAILED",
+      "ledger": 6248285
+    },
+    {
+      "label": "dispute:unauthorized-resolve",
+      "hash": "76f4718b5b257416dd94be3bcbca856ce3dd431293e73c6afd2a06a169baee3c",
+      "expected": "FAILED",
+      "status": "FAILED",
+      "ledger": 6248291
+    },
+    {
+      "label": "recovery:complete",
+      "hash": "2f6536daba42f862b4e9a20cb7cbf7231ef1af6234a24fb2008390f15e54cb2a",
+      "expected": "SUCCESS",
+      "status": "SUCCESS",
+      "ledger": 6248983
+    }
+  ]
+}

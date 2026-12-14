@@ -42,6 +42,9 @@ use soroban_sdk::{
 const TTL_THRESHOLD: u32 = 100;
 const TTL_EXTEND_TO: u32 = 100_000;
 
+/// Bounded so a credential type cannot be used as arbitrary on-chain storage.
+pub const MAX_CREDENTIAL_TYPE_LEN: u32 = 64;
+
 // ── Storage keys ─────────────────────────────────────────────────────────────
 
 #[contracttype]
@@ -119,13 +122,17 @@ impl CredentialRegistry {
     }
 
     /// Remove an issuer from the whitelist. Existing credentials remain valid
-    /// (and revocable by admin) until explicitly revoked.
+    /// (and revocable by admin) until explicitly revoked. Any suspension flag
+    /// is cleared so re-whitelisting later does not silently stay suspended.
     pub fn remove_issuer(env: Env, issuer: Address) {
         let admin = read_admin(&env);
         admin.require_auth();
         env.storage()
             .instance()
             .remove(&DataKey::Issuer(issuer.clone()));
+        env.storage()
+            .instance()
+            .remove(&DataKey::Suspended(issuer.clone()));
         bump_instance(&env);
         env.events()
             .publish((symbol_short!("rmissuer"),), (issuer,));
@@ -202,6 +209,12 @@ impl CredentialRegistry {
         );
     }
 
+    /// Contract ABI version. `2` adds issuer suspension, renewal and the
+    /// `credential_types` enumeration getter.
+    pub fn version(_env: Env) -> u32 {
+        2
+    }
+
     /// Returns true if `issuer` is whitelisted.
     pub fn is_issuer(env: Env, issuer: Address) -> bool {
         let trusted = env
@@ -213,6 +226,20 @@ impl CredentialRegistry {
             bump_instance(&env);
         }
         trusted
+    }
+
+    /// Credential types currently stored for `subject` (including expired
+    /// ones; call `verify`/`get` for current status). This replaces the
+    /// bounded event-scan discovery for new deployments.
+    pub fn credential_types(env: Env, subject: Address) -> Vec<String> {
+        let key = DataKey::SubjectTypes(subject);
+        match env.storage().persistent().get::<DataKey, Vec<String>>(&key) {
+            Some(types) => {
+                bump_persistent(&env, &key);
+                types
+            }
+            None => Vec::new(&env),
+        }
     }
 
     /// Issue a verifiable credential to `subject`.
@@ -242,6 +269,9 @@ impl CredentialRegistry {
         }
         if credential_type.is_empty() {
             panic!("credential type cannot be empty");
+        }
+        if credential_type.len() > MAX_CREDENTIAL_TYPE_LEN {
+            panic!("credential type too long");
         }
         if content_hash.len() != 32 {
             panic!("content hash must be 32 bytes");
@@ -752,5 +782,53 @@ mod tests {
     fn cannot_suspend_an_unknown_issuer() {
         let (env, _admin, _issuer, client) = setup();
         client.suspend_issuer(&Address::generate(&env));
+    }
+
+    #[test]
+    fn credential_types_enumerates_stored_types_and_skips_revoked() {
+        let (env, _admin, issuer, client) = setup();
+        let subject = Address::generate(&env);
+        let kyc = String::from_str(&env, "KYC");
+        let dev = String::from_str(&env, "StellarDeveloper");
+        assert_eq!(client.credential_types(&subject).len(), 0);
+        client.issue(&issuer, &subject, &kyc, &hash(&env), &0u64);
+        client.issue(&issuer, &subject, &dev, &hash(&env), &0u64);
+        let types = client.credential_types(&subject);
+        assert_eq!(types.len(), 2);
+        assert_eq!(types.get(0), Some(kyc.clone()));
+        assert_eq!(types.get(1), Some(dev.clone()));
+        client.revoke(&issuer, &subject, &kyc);
+        let types = client.credential_types(&subject);
+        assert_eq!(types.len(), 1);
+        assert_eq!(types.get(0), Some(dev));
+    }
+
+    #[test]
+    fn removing_suspended_issuer_clears_suspension_for_future_readd() {
+        let (_env, _admin, issuer, client) = setup();
+        client.suspend_issuer(&issuer);
+        assert!(client.is_suspended(&issuer));
+        client.remove_issuer(&issuer);
+        assert!(!client.is_suspended(&issuer));
+        assert!(!client.is_issuer(&issuer));
+        client.add_issuer(&issuer);
+        assert!(!client.is_suspended(&issuer));
+    }
+
+    #[test]
+    fn credential_type_has_a_bounded_length() {
+        let (env, _admin, issuer, client) = setup();
+        let subject = Address::generate(&env);
+        let too_long = "T".repeat((MAX_CREDENTIAL_TYPE_LEN + 1) as usize);
+        assert!(client
+            .try_issue(
+                &issuer,
+                &subject,
+                &String::from_str(&env, &too_long),
+                &hash(&env),
+                &0u64,
+            )
+            .is_err());
+        assert_eq!(client.version(), 2);
     }
 }

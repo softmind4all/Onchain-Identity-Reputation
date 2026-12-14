@@ -94,27 +94,29 @@ function readConfig() {
   };
 }
 
-async function readCredentials({ client, address, types, now }) {
+async function readCredentials({ client, address, types }) {
   const results = [];
   for (const type of types) {
-    const present = await client.has(address, type);
-    if (!present) {
-      results.push({ type, status: "absent", expiresAt: 0 });
+    const status = await client.credentialStatus(address, type);
+    if (!status.credential) {
+      results.push({
+        type,
+        status: status.status,
+        expiresAt: 0,
+        issuerSuspended: status.issuerSuspended,
+      });
       continue;
     }
-    const credential = await client.get(address, type);
-    if (!credential) {
-      results.push({ type, status: "absent", expiresAt: 0 });
-      continue;
-    }
-    const expiresAt = Number(credential.expiresAt);
-    const expired = expiresAt !== 0 && expiresAt <= now;
+    const credential = status.credential;
     results.push({
       type,
-      status: expired ? "expired" : "valid",
+      status: status.status,
       issuer: credential.issuer,
+      issuerSuspended: status.issuerSuspended,
       issuedAt: Number(credential.issuedAt),
-      expiresAt,
+      expiresAt: Number(credential.expiresAt),
+      credentialType: credential.credentialType,
+      contentHash: credential.contentHash,
     });
   }
   return results;
@@ -137,14 +139,23 @@ async function main() {
   const dispute = await optionalRead(reputation.dispute(address));
   const maxSignalAge = await optionalRead(reputation.maxSignalAge());
 
-  // Credential types are recovered from recent events where possible, then
-  // confirmed by a state read. Events cover only the RPC retention window.
-  const discovered = await discoverCredentialTypes(config, address).catch(
-    () => []
-  );
+  // Prefer the on-chain credential_types getter (ABI v2+). Fall back to the
+  // event scan only when the deployed bytecode predates it or returns none.
+  const onChainTypes = await optionalRead(
+    registry.credentialTypes(address)
+  ).catch(() => ({ available: false, value: null }));
+  let discovered = [];
+  if (
+    !onChainTypes.available ||
+    !Array.isArray(onChainTypes.value) ||
+    onChainTypes.value.length === 0
+  ) {
+    discovered = await discoverCredentialTypes(config, address).catch(() => []);
+  }
   const types = [
     ...new Set([
       ...credentialTypes,
+      ...(Array.isArray(onChainTypes.value) ? onChainTypes.value : []),
       ...discovered.map((item) => item.credentialType),
     ]),
   ];
@@ -152,7 +163,6 @@ async function main() {
     client: registry,
     address,
     types,
-    now,
   });
 
   const decision = evaluateLending({
@@ -187,6 +197,10 @@ async function main() {
         abi: {
           disputeStatus: dispute.available ? "supported" : "unavailable",
           maxSignalAge: maxSignalAge.available ? "supported" : "unavailable",
+          credentialTypes: onChainTypes.available
+            ? "supported"
+            : "unavailable",
+          credentialStatus: "supported",
         },
       },
       null,

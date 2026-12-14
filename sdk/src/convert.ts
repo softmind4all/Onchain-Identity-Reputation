@@ -1,10 +1,13 @@
 import type {
+  Correction,
   Credential,
   Dispute,
   IdentityProfile,
   OracleProvenance,
   RecoveryRequest,
+  ScoreUpdate,
   Signals,
+  Submission,
   TokenData,
 } from "./types";
 
@@ -123,5 +126,58 @@ export function toIdentityProfile(input: unknown): IdentityProfile {
     credentialCount: toNumber(
       r?.credential_count ?? r?.credentialCount
     ),
+  };
+}
+
+export function toSubmission(input: unknown): Submission {
+  const r = asRecord(input);
+  return {
+    txVolume: toNumber(r?.tx_volume ?? r?.txVolume),
+    credentialCount: toNumber(
+      r?.credential_count ?? r?.credentialCount
+    ),
+    governanceVotes: toNumber(
+      r?.governance_votes ?? r?.governanceVotes
+    ),
+    accountAgeDays: toNumber(
+      r?.account_age_days ?? r?.accountAgeDays
+    ),
+    defiInteractions: toNumber(
+      r?.defi_interactions ?? r?.defiInteractions
+    ),
+    updatedAt: toBigInt(r?.updated_at ?? r?.updatedAt),
+    nonce: toBigInt(r?.nonce),
+    evidenceHash: toBytes(r?.evidence_hash ?? r?.evidenceHash),
+    evidenceUri: String(r?.evidence_uri ?? r?.evidenceUri ?? ""),
+  };
+}
+
+export function toScoreUpdate(input: unknown): ScoreUpdate {
+  const r = asRecord(input);
+  return {
+    oracle: String(r?.oracle ?? ""),
+    nonce: toBigInt(r?.nonce),
+    submittedScore: toNumber(
+      r?.submitted_score ?? r?.submittedScore
+    ),
+    aggregateScore: toNumber(
+      r?.aggregate_score ?? r?.aggregateScore
+    ),
+    updatedAt: toBigInt(r?.updated_at ?? r?.updatedAt),
+  };
+}
+
+export function toCorrection(input: unknown): Correction {
+  const r = asRecord(input);
+  return {
+    resolver: String(r?.resolver ?? ""),
+    reason: String(r?.reason ?? ""),
+    evidenceHash: toBytes(r?.evidence_hash ?? r?.evidenceHash),
+    clearSignals: Boolean(
+      r?.clear_signals ?? r?.clearSignals ?? false
+    ),
+    resolvedAt: toBigInt(r?.resolved_at ?? r?.resolvedAt),
+    priorScore: toNumber(r?.prior_score ?? r?.priorScore),
+    newScore: toNumber(r?.new_score ?? r?.newScore),
   };
 }

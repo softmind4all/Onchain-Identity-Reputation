@@ -7,12 +7,15 @@ import { formatTimestamp } from "@/lib/reputation";
 const STATUS_STYLE = {
   valid: { background: "#ecfdf3", color: "#027a48" },
   expired: { background: "#fffaeb", color: "#b54708" },
+  issuer_suspended: { background: "#fef3f2", color: "#b42318" },
   absent: { background: "#f2f4f7", color: "#475467" },
 } as const;
 
 const STATUS_HELP = {
   valid: "Exists on chain and has not expired.",
   expired: "Exists on chain but its expiry time has passed, so verify() returns false.",
+  issuer_suspended:
+    "The issuer is suspended, so the contract verify() returns false until it is resumed.",
   absent: "No live credential of this type. It was never issued, or it was revoked.",
 } as const;
 

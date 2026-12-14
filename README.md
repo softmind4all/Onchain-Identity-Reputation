@@ -24,24 +24,30 @@ Stellar application can read through a single aggregator query. It is a
 
 | Layer | State |
 |---|---|
-| Soroban contracts | Implemented, 106 tests passing, clippy/fmt clean, reproducible WASM manifest. Recovery, credential renewal and issuer suspension are deployed in Deployment 3. |
-| TypeScript SDK | Implemented: simulation, signing, submission, confirmation, typed parsing, salted credential commitments; browser entry point without keypair code; ESLint clean, 39 unit tests (1 opt-in Testnet test skipped) |
-| Oracle backend | Implemented: paginated Horizon pipeline, cost-weighted 5-signal scoring, API-key-gated writes (constant-time compare, rotation window), shared-store rate limiting, idempotent submissions, JSON audit log, Prometheus metrics, alerting hooks; 125 tests |
-| Next.js frontend | Next.js 16.5.0 / React 19, production build passes; nonce CSP + network guard; salted-commitment generation; 38 unit tests + Playwright browser smoke test |
-| Developer examples | Three standalone SDK-only examples: identity verifier, lending/credit policy and DAO/governance policy; 10 + 14 + 15 tests |
-| Testnet | Deployment 3 is live from current source, with a 2-of-3 admin and the timelock holding every contract admin. See [`TESTNET_DEPLOYMENT_EVIDENCE.md`](TESTNET_DEPLOYMENT_EVIDENCE.md) |
+| Soroban contracts | Implemented, 123 tests passing (3 ignored gas benchmarks), clippy/fmt clean, reproducible WASM manifest. Recovery, credential renewal and issuer suspension are deployed in Deployment 3 and Deployment 4. Reputation ABI v4 (credential binding, correction records) is deployed in validation Deployment 4; live hosted Deployment 3 runs reputation ABI v3 (evidence/nonce/history/provenance/disputes). |
+| TypeScript SDK | Implemented: simulation, signing, submission, confirmation, transaction status, typed parsing, salted and selective-disclosure commitments (`oir.sd.v1`), event discovery/history; browser entry point without keypair code; ESLint clean, 59 unit tests + 1 opt-in Testnet test skipped |
+| Oracle backend | Implemented: paginated Horizon pipeline, cost-weighted 5-signal scoring, API-key-gated writes (constant-time compare, rotation window), shared-store rate limiting, idempotent submissions, JSON audit log, Prometheus metrics, alerting hooks, evidence canonical JSON hashing; 133 tests |
+| Next.js frontend | Next.js 16.5.0 / React 19, production build passes; ESLint 10; nonce CSP + network guard; salted-commitment generation; renewal/suspension/recovery controls (three-step dual-auth recovery begin); local tx status log; 40 unit tests + 4 Playwright browser tests |
+| Developer examples | Three standalone SDK-only examples: identity verifier (10 tests), lending/credit policy (22 tests) and DAO/governance policy (15 tests), plus a browser lending gateway (`examples/lending-credit/web`) with Freighter/SEP-53/selective-disclosure flow, lint/typecheck/unit tests/production build and a mocked-Freighter Playwright E2E |
+| Testnet | Deployment 3 is live for hosted services (credential/recovery ABI v2 and reputation ABI v3) with a 2-of-3 admin (project-held signers) and the timelock holding every contract admin. Deployment 4 is a fresh single-admin validation deployment from current source (reputation ABI v4) used for the complete live lifecycle and external lending evidence. See [`TESTNET_DEPLOYMENT_EVIDENCE.md`](TESTNET_DEPLOYMENT_EVIDENCE.md) |
 | Public frontend | Live at <https://onchain-identity-app.vercel.app> (Vercel, Testnet): wallet dashboard at `/`, public verification at `/verify`, public profile at `/profile/<address>`. It serves Deployment 3 since 2026-12-14; the served HTML contains the four Deployment 3 contract IDs. The earlier Freighter run is in [`LIVE_TESTNET_VERIFICATION.md`](LIVE_TESTNET_VERIFICATION.md) |
 | Public API | Live at <https://onchain-identity-oracle.onrender.com> (Render, Testnet, read-only): `/health`, `/metrics` and the `/v1` reads. It serves Deployment 3 since 2026-12-14; `/v1/contracts` returns the four Deployment 3 IDs. |
 | Dependencies | Runtime tree (`npm audit --omit=dev`): **0 vulnerabilities**. Dev-only: moderate `glob` via Jest 29, no non-breaking fix; `--audit-level=high` gate passes. Two documented host-only Rust advisories. |
 | Open-source acceptance | **Conditionally Ready** for review/contribution — [`OPEN_SOURCE_ACCEPTANCE_REPORT.md`](OPEN_SOURCE_ACCEPTANCE_REPORT.md) |
-| Independent audit | **Not performed** |
+| Independent validation | **Not performed.** Oracle operators are both project-controlled (not independent); selective disclosure is a custom hash-based scheme, not ZK; no independent audit. |
 | Mainnet | **Not deployed** |
 
 ### Documentation
 
 | Document | Purpose |
 |---|---|
-| [`TESTNET_DEPLOYMENT_EVIDENCE.md`](TESTNET_DEPLOYMENT_EVIDENCE.md) | Contract IDs, WASM hashes, and transaction evidence |
+| [`IDENTITY_LIFECYCLE_EVIDENCE.md`](IDENTITY_LIFECYCLE_EVIDENCE.md) | Complete lifecycle evidence: wallet, identity, credentials, renewal/expiry/suspension, recovery, reputation, history |
+| [`ORACLE_INDEPENDENCE_REPORT.md`](ORACLE_INDEPENDENCE_REPORT.md) | Oracle authorization, quorum, replay/duplicate protection, disputes, independence limits |
+| [`SELECTIVE_DISCLOSURE_EVIDENCE.md`](SELECTIVE_DISCLOSURE_EVIDENCE.md) | `oir.sd.v1` scheme, challenge/signature/replay evidence, cryptographic assumptions |
+| [`SECURITY_REVIEW_PACKAGE.md`](SECURITY_REVIEW_PACKAGE.md) | Internal security review package, threat model, deployment info, test instructions, limitations |
+| [`EXTERNAL_ECOSYSTEM_INTEGRATION.md`](EXTERNAL_ECOSYSTEM_INTEGRATION.md) | External lending integration (CLI + browser), Freighter/SEP-53, live evidence |
+| [`ACCEPTANCE_READINESS_REPORT.md`](ACCEPTANCE_READINESS_REPORT.md) | Objective-by-objective status matrix and honest remaining blockers |
+| [`TESTNET_DEPLOYMENT_EVIDENCE.md`](TESTNET_DEPLOYMENT_EVIDENCE.md) | Contract IDs, WASM hashes, and transaction evidence (canonical) |
 | [`FINAL_ACCEPTANCE_REPORT.md`](FINAL_ACCEPTANCE_REPORT.md) | Current status: what passed, what is blocked, and the captured evidence |
 | [`DEPLOYMENT_GUIDE.md`](DEPLOYMENT_GUIDE.md) | End-to-end deployment path (Vercel frontend, Docker backend) |
 | [`DEPLOYMENT_ARCHITECTURE.md`](DEPLOYMENT_ARCHITECTURE.md) | Components, hosting split, trust boundaries |
@@ -129,8 +135,18 @@ The live Vercel site and Render API serve Deployment 3 since 2026-12-14. The
 environment switch and the read-back are in
 [`docs/evidence/production-env-switch-2026-12-14.txt`](docs/evidence/production-env-switch-2026-12-14.txt).
 
+**Deployment 4** (2026-12-14) is a separate validation deployment from the
+current source with a single admin (`GA6IVK…XYX`), used for the complete
+lifecycle and external lending evidence. It is **not** governance-equivalent to
+Deployment 3 and the hosted services do not point at it. Details and hashes are
+in [`TESTNET_DEPLOYMENT_EVIDENCE.md`](TESTNET_DEPLOYMENT_EVIDENCE.md) and
+[`IDENTITY_LIFECYCLE_EVIDENCE.md`](IDENTITY_LIFECYCLE_EVIDENCE.md).
+
 Scores are oracle-fed and are not recomputed automatically on credential
-revocation. The oracle must submit updated signals.
+revocation or issuer suspension. The oracle must submit updated signals; with
+the credential registry bound, the next submission caps the credential signal by
+active credentials. Both oracles remain project-operated; independence is not
+claimed.
 
 ---
 
@@ -409,8 +425,23 @@ repository change.
 - Admin/oracle/issuer actions require Soroban authorization.
 - `initialize` requires admin auth; deploy and initialize atomically.
 - Soulbound tokens cannot be transferred; `transfer` always reverts.
-- Credentials require whitelisted issuers, 32-byte content hashes, and a future
-  expiry (or zero for no expiry). Self-issued credentials are rejected.
+- Credentials require whitelisted, non-suspended issuers, 32-byte content
+  hashes, type ≤ 64 bytes, and a future expiry (or zero for no expiry).
+  Self-issued credentials are rejected; suspension makes credentials verify
+  false and excludes them from active count until resumed; renewal is
+  original-issuer-only.
+- Soulbound recovery is delayed (1 h–365 d, default 7 d) and requires admin +
+  new-owner auth on begin, old-owner/admin cancel, admin completion. The SDK
+  supports both signers (`beginRecovery(..., newOwnerSigner)`) and a
+  prepare/sign/submit handoff (`prepareBeginRecovery`,
+  `signBeginRecoveryAuth`, `submitBeginRecovery`) is wired into the app via
+  Freighter `signAuthEntry`; see
+  [`IDENTITY_LIFECYCLE_EVIDENCE.md`](IDENTITY_LIFECYCLE_EVIDENCE.md). On
+  Deployment 3 the admin is the timelock contract, so admin recovery calls there
+  must be scheduled through the timelock.
+- Selective disclosure (`oir.sd.v1`) is hash-based, **not zero-knowledge**;
+  disclosed values and credential metadata are revealed, and the scheme has not
+  been independently reviewed. See [`SELECTIVE_DISCLOSURE_EVIDENCE.md`](SELECTIVE_DISCLOSURE_EVIDENCE.md).
 - An active credential can only be replaced by its original issuer; an expired
   one may be replaced by any whitelisted issuer so the type is never blocked.
 - TTL is bumped on state access; the SDK reports restore-required states.
@@ -445,11 +476,13 @@ for what the ledger leaks.
 - [x] Live admin migration tooling: staged 2-of-3 with a timelock window
 - [x] `cargo audit` and `npm audit --audit-level=high` CI gates
 - [x] Browser-only SDK entry point
-- [ ] Apply the multisig migration to the live Testnet admin (verified still single-key on 2026-12-07)
-- [ ] Replace project-run oracles with independently operated ones
-- [ ] Move from count-based to cost-weighted, decaying signals
-- [ ] Salt and domain-separate credential commitments
-- [ ] ZK proof hook for private credential disclosure
+- [x] Apply 2-of-3 admin + timelock on Deployment 3 (2026-12-14; signer custody still project-held)
+- [x] Salted, domain-separated credential commitments (`oir.v1`) and hash-based selective disclosure (`oir.sd.v1`)
+- [x] Backend cost-weighted signals and evidence canonical hashing
+- [ ] Independent oracle operators with separate custody
+- [x] SDK dual-auth recovery signing and browser handoff controls (SDK/API Testnet rehearsal 2026-12-14; real-extension UI E2E not yet automated)
+- [ ] Standardized or ZK selective-disclosure proof format with external cryptographic review
+- [ ] Independent security audit
 - [ ] Mainnet deployment (only after the above)
 
 ---

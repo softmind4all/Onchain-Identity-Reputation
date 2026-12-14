@@ -1,0 +1,27 @@
+{
+  "generatedAt": "2026-12-14T17:16:09.572Z",
+  "contract": "CAOZYKXTWKFPDFZOFVWYLSKO6AVKEDFAAYXUIXBV7H6DYREEMN5UMW5S",
+  "oldOwner": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+  "newOwner": "GDYDMC5TSALMH6WDBZOB4YCEH3AJIKAZ3A776UQBFSPDPUC5DZHCW2TR",
+  "request": {
+    "requestedAt": "1797264943",
+    "executableAt": "1797268543"
+  },
+  "transaction": "2f6536daba42f862b4e9a20cb7cbf7231ef1af6234a24fb2008390f15e54cb2a",
+  "status": {
+    "hash": "2f6536daba42f862b4e9a20cb7cbf7231ef1af6234a24fb2008390f15e54cb2a",
+    "status": "SUCCESS",
+    "ledger": 6248983
+  },
+  "after": {
+    "oldOwnerHasToken": false,
+    "newOwnerHasToken": true,
+    "oldToken": null,
+    "newToken": {
+      "uri": "ipfs://oir-deployment4-identity",
+      "issuedAt": "1797264773"
+    },
+    "pendingRecovery": null
+  },
+  "lastErrorBeforeSuccess": "HostError: Error(WasmVm, InvalidAction)"
+}

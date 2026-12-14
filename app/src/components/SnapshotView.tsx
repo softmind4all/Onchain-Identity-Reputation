@@ -82,8 +82,8 @@ export function SnapshotView({ snapshot }: { snapshot: Snapshot }) {
           {snapshot.credentialCountOnChain} active credential
           {snapshot.credentialCountOnChain === 1 ? "" : "s"} counted on chain.
           {snapshot.eventsScanned
-            ? " Types below were found in recent contract events."
-            : " No recent events mentioned this address, so only explicitly checked types appear."}
+            ? " Types below come from the on-chain type getter or recent contract events."
+            : " No stored types or recent events mentioned this address, so only explicitly checked types appear."}
         </p>
         <CredentialTable credentials={snapshot.credentials} />
         <Source>

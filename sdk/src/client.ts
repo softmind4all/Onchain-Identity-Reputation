@@ -3,11 +3,13 @@ import {
   BASE_FEE,
   Contract,
   rpc,
+  Transaction,
   TransactionBuilder,
   nativeToScVal,
   scValToNative,
   xdr,
 } from "@stellar/stellar-sdk";
+import { signAuthorizationEntries } from "./auth-entry";
 import { coerceSigner } from "./signer-adapter";
 import type { SignerLike } from "./signer";
 import type {
@@ -111,16 +113,17 @@ export abstract class SorobanContractClient {
     return scValToNative(retval) as T;
   }
 
-  protected async submit<T>(
+  /** Builds and simulates a call, returning a prepared unsigned transaction. */
+  protected async prepareCall(
     method: string,
     args: xdr.ScVal[],
-    signerLike: SignerLike
-  ): Promise<TransactionResult<T>> {
-    const signer = coerceSigner(signerLike);
-    const publicKey = signer.publicKey();
-    const timeoutSeconds = this.config.timeoutSeconds ?? 30;
-
-    const account = await this.server.getAccount(publicKey);
+    sourceAccount: string,
+    timeoutSeconds = this.config.timeoutSeconds ?? 30
+  ): Promise<Transaction> {
+    if (!sourceAccount) {
+      throw new Error("sourceAccount is required to prepare a transaction");
+    }
+    const account = await this.server.getAccount(sourceAccount);
     const tx = new TransactionBuilder(account, {
       fee: this.config.fee ?? BASE_FEE,
       networkPassphrase: this.config.networkPassphrase,
@@ -129,7 +132,35 @@ export abstract class SorobanContractClient {
       .setTimeout(timeoutSeconds)
       .build();
 
-    const prepared = await this.server.prepareTransaction(tx);
+    return this.server.prepareTransaction(tx);
+  }
+
+  /** Adds Soroban auth-entry signatures required by extra signers. */
+  protected async signAuthEntries(
+    prepared: Transaction,
+    authSigners: SignerLike[]
+  ): Promise<Transaction> {
+    if (authSigners.length === 0) return prepared;
+    const latest = await this.server.getLatestLedger();
+    return signAuthorizationEntries(prepared, authSigners, {
+      networkPassphrase: this.config.networkPassphrase,
+      validUntilLedgerSeq: latest.sequence + 100,
+    });
+  }
+
+  /** Signs a prepared transaction envelope, submits it and polls to confirmation. */
+  protected async submitPrepared<T>(
+    prepared: Transaction,
+    signerLike: SignerLike
+  ): Promise<TransactionResult<T>> {
+    const signer = coerceSigner(signerLike);
+    const publicKey = signer.publicKey();
+    if (prepared.source !== publicKey) {
+      throw new Error(
+        `prepared transaction source ${prepared.source} does not match signer ${publicKey}`
+      );
+    }
+    const timeoutSeconds = this.config.timeoutSeconds ?? 30;
     const signedXdr = await signer.signTransaction(prepared.toXDR(), {
       networkPassphrase: this.config.networkPassphrase,
       address: publicKey,
@@ -175,5 +206,17 @@ export abstract class SorobanContractClient {
     throw new Error(
       `timed out after ${timeoutSeconds}s waiting for transaction ${sent.hash}`
     );
+  }
+
+  protected async submit<T>(
+    method: string,
+    args: xdr.ScVal[],
+    signerLike: SignerLike,
+    authSigners: SignerLike[] = []
+  ): Promise<TransactionResult<T>> {
+    const signer = coerceSigner(signerLike);
+    const prepared = await this.prepareCall(method, args, signer.publicKey());
+    const authorized = await this.signAuthEntries(prepared, authSigners);
+    return this.submitPrepared<T>(authorized, signer);
   }
 }

@@ -1,0 +1,10 @@
+Command: E2E_WALLET_SECRET=<redacted> E2E_EXPECT_ELIGIBLE=true E2E_CREDENTIAL_PACK_PATH=<redacted> npx playwright test --reporter=list
+Date: 2026-12-14T16:28Z
+Note: wallet secret and synthetic credential pack were supplied from /tmp; values not recorded.
+
+Running 2 tests using 1 worker
+
+  ✓  1 [chromium] › e2e/ui.spec.ts:85:1 › renders the lending gateway with a safe no-wallet path (2.8s)
+  ✓  2 [chromium] › e2e/ui.spec.ts:106:1 › connects a mocked Freighter wallet, signs SEP-53 and reads on-chain state (4.4s)
+
+  2 passed (15.8s)

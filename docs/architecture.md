@@ -2,8 +2,9 @@
 
 ## Overview
 
-The system is composed of four Soroban contracts, a TypeScript SDK, an oracle
-service, and a Next.js reference frontend.
+The system is composed of five Soroban contracts (four protocol contracts plus
+the timelock controller), a TypeScript SDK, an oracle backend service, a Next.js
+reference frontend, and an external lending integration example (CLI + web).
 
 ```text
 ┌─────────────────────────────────────────────────────┐
@@ -31,9 +32,14 @@ service, and a Next.js reference frontend.
 - One token per address, enforced on mint.
 - Transfer is permanently disabled (`transfer` reverts, `locked` is true).
 - Admin-only mint and revoke.
-- Stores a DID/metadata URI and issuance timestamp.
+- Stores a DID/metadata URI (max 512 bytes) and issuance timestamp.
 - `has(owner)` is the non-panicking existence check used by the aggregator.
 - `initialize` requires admin authorization and is single-use.
+- Delayed recovery: `begin_recovery(old,new)` requires **both** admin and new
+  owner authorization; `cancel_recovery` by old owner or admin;
+  `complete_recovery` by admin only after the delay (default 7 days, bounded
+  1 hour–365 days), moving the token preserving URI and issue time. Recovery is
+  admin-initiated and not trustless.
 
 ### credential-registry
 
@@ -46,26 +52,48 @@ service, and a Next.js reference frontend.
   invalid), another whitelisted issuer may replace it, so a removed or
   unavailable issuer cannot permanently block the credential type.
 - Self-issued credentials are rejected.
-- `verify` returns true only for unexpired credentials.
-- `credential_count` counts only active (unexpired) credentials.
+- `verify` returns true only for unexpired credentials from a non-suspended
+  issuer.
+- Credential type length is capped at 64 bytes.
+- `credential_types(subject)` returns stored types, skipping revoked entries but
+  including expired entries (expired records remain stored).
+- `renew(issuer, subject, type, new_expires_at)` is callable only by the
+  original issuer if still whitelisted and not suspended; must be in the future
+  (0 = no expiry) and keeps issued time/content hash.
+- `suspend_issuer` / `resume_issuer` (admin) make credentials verify false and
+  remove them from active count until resumed. `remove_issuer` only blocks new
+  issuance and renewal.
+- `credential_count` counts only active (unexpired, non-suspended-issuer)
+  credentials.
 - `revoke` is callable by the original issuer or admin.
 - Revocation removes the credential and the subject-type index entry.
+- ABI `version()` is 2.
 
 ### reputation-score
 
-- Admin whitelists oracles and sets `min_oracles` (default 1).
-- Each oracle submits five values, each clamped to [0, 100]; each oracle's
-  latest submission is stored separately.
+- Admin whitelists oracles and sets `min_oracles`, `max_signal_age`,
+  `dispute_window`, optional credential-registry binding, and oracle provenance
+  (operator name + record URL). `version()` is 4.
+- Each oracle submits five values, each clamped to [0, 100], plus a monotonic
+  nonce, evidence hash and evidence URI. Duplicate evidence hashes are rejected
+  and replay of a used nonce is rejected. Each oracle's latest submission is
+  stored separately and score history is recorded.
 - Weights (basis points): credentials 300, tx volume 250, account age 150,
-  governance 150, DeFi 150 (sum 1000).
+  governance 150, DeFi 150 (sum 1000); exposed by `weights()`.
 - `score` is the median of each signal across **fresh** authorized oracle
-  submissions (submissions older than `max_signal_age`, default 7 days, are
-  ignored), then the weighted result clamped to [0, 1000]. `version()` is 2.
+  submissions (older than `max_signal_age` are ignored), then the weighted result
+  clamped to [0, 1000] (`floor(weighted/100)`).
+- When a credential registry is bound, the credential signal is capped at
+  `floor(100 * active / (active + 20))`, tying score to live registry state on
+  the next submission.
 - Unknown subjects or fewer than `min_oracles` submissions return 0.
-- Duplicate submissions by the same oracle replace that oracle's previous values.
-- Removing an oracle deletes its stored submissions and subjects.
+- Removing an oracle deletes its stored submissions; re-adding starts fresh.
+- Disputes: a subject can open a challenge; score returns 0 while disputed and
+  submissions are rejected; admin resolves (optionally with corrected signals),
+  recording a correction entry with reason/evidence/prior/new score.
 - A majority of compromised oracles can still move the median; quorum removes
-  single-oracle control but not majority collusion.
+  single-oracle control but not majority collusion. Both live oracles are
+  project-operated.
 
 ### identity-aggregator
 
@@ -99,13 +127,17 @@ are in [`ttl-keeper.md`](ttl-keeper.md).
 
 ### Authorization
 
-- `initialize`, `add_issuer`, `remove_issuer`, `add_oracle`, `remove_oracle`,
-  `update_contract`, `mint`, `revoke`, `issue`, and `submit_signals` call
-  `require_auth` on the expected address.
-- Admin actions require the admin account's authorization. The admin can be a
-  Stellar multisig account; see `docs/multisig-admin.md` and
-  `scripts/setup-multisig-admin.sh` for a 2-of-3 setup. The live Testnet admin
-  is still a single key, so the multisig migration is an operational blocker.
+- Contract entry points call `require_auth` on the expected address: admin
+  methods, issuer/oracle management, issuance, renewal, revocation, suspension/
+  resume, oracle submissions, disputes, and recovery (dual-auth begin).
+- Admin actions require the admin account's authorization. Deployment 3 (live
+  hosted services) has a 2-of-3 admin account (thresholds 2/2/2, master weight 0)
+  and the timelock controller as admin of all four protocol contracts with a
+  24-hour delay. The three signer keys were generated in the same workspace, so
+  custody independence is not yet achieved.
+- Deployment 4 is a fresh single-admin validation deployment used for the
+  lifecycle and external integration evidence; it is not governance-equivalent
+  to Deployment 3.
 
 ## Scoring model
 
@@ -121,14 +153,21 @@ The input to the contract is the **already-normalized 0–100 signal**, not a ra
 count. See [`scoring-model.md`](./scoring-model.md) for the verified formula, a
 per-signal gameability analysis, and a proposed cost-weighted/decaying model.
 
-## Privacy
+## Privacy and selective disclosure
 
 Everything written to these contracts is public and effectively permanent;
 revocation changes current state but does not erase events or off-chain
 documents. Credential commitments should be salted and domain-separated by the
-issuer even though the contract only checks length. See
-[`privacy-threat-model.md`](./privacy-threat-model.md) for the threat model,
-linkability analysis, and selective-disclosure proposal.
+issuer even though the contract only checks length.
+
+Selective disclosure is implemented in the SDK (`oir.sd.v1` Merkle claim
+commitments, `oir.pres.v1` presentation, `oir.chal.v1` verifier challenge,
+SEP-53 holder signature, single-use challenge store, requirement evaluation,
+on-chain resolver). It is a custom hash-based scheme, **not zero-knowledge**
+(disclosed values are revealed), and has not been externally reviewed. See
+[`privacy-threat-model.md`](./privacy-threat-model.md),
+[`SELECTIVE_DISCLOSURE_EVIDENCE.md`](../SELECTIVE_DISCLOSURE_EVIDENCE.md) and the
+architectural notes in [`docs/DEVELOPER_INTEGRATION_GUIDE.md`](DEVELOPER_INTEGRATION_GUIDE.md).
 
 ## SDK
 
@@ -145,6 +184,18 @@ linkability analysis, and selective-disclosure proposal.
 - Contract values use snake_case; the SDK converts them to camelCase types.
 - Simulation/submission/confirmation errors throw; `get` returns null when a
   `has` pre-check says the record does not exist.
+- SDK also exposes `getTransactionStatus`, credential discovery/address history
+  from recent contract events (`discoverCredentialTypes`, `getAddressHistory`),
+  recovery methods, renewal/suspension methods, and disclosure primitives. Event
+  history is bounded by the RPC rolling window (observed ~10,000 ledgers on
+  public SDF Testnet).
+- Recovery `begin_recovery` dual auth is supported through `Signer.signAuthEntry`:
+  `beginRecovery` accepts a `newOwnerSigner`, and
+  `prepareBeginRecovery`/`signBeginRecoveryAuth`/`submitBeginRecovery` provide
+  the browser handoff used by the app. Freighter's `signAuthEntry` is wired in
+  `app/src/lib/freighter.ts`. Deployment 3's timelock admin means admin calls
+  there are scheduled through the timelock; direct admin handoff applies to
+  direct-admin deployments such as Deployment 4.
 
 ## Oracle service
 
@@ -185,7 +236,10 @@ linkability analysis, and selective-disclosure proposal.
 
 ## Testnet evidence
 
-See [`testnet-deployment.md`](./testnet-deployment.md). The single-oracle
-lifecycle ran `mint → issue → verify → submit → profile → revoke` and produced
-a 662 score, 1 active credential, then 0 after revocation. The quorum upgrade
-now runs with two oracles and returns the median score 637 for the same subject.
+See [`../TESTNET_DEPLOYMENT_EVIDENCE.md`](../TESTNET_DEPLOYMENT_EVIDENCE.md)
+(canonical) and [`testnet-deployment.md`](./testnet-deployment.md) (runbook).
+Deployment 3 is live with 2-of-3 admin + timelock. Deployment 4 is the
+single-admin validation deployment used for the full 2026-12-14 lifecycle drill
+(mint, issue/verify/revoke/renew, suspension/resume, expiry, recovery,
+reputation quorum/protection/dispute/correction, selective disclosure) — see
+[`../IDENTITY_LIFECYCLE_EVIDENCE.md`](../IDENTITY_LIFECYCLE_EVIDENCE.md).

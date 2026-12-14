@@ -1,0 +1,122 @@
+{
+  "generatedAt": "2026-12-14T17:28:35.266Z",
+  "network": "testnet",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "contract": "CAOZYKXTWKFPDFZOFVWYLSKO6AVKEDFAAYXUIXBV7H6DYREEMN5UMW5S",
+  "accounts": {
+    "admin": "GA6IVKFZXRQ4AH4GSE6J5ERC66BAXHH4T7MQO65EP43ULBGMFFQCKXYX",
+    "oldOwner": "GDYDMC5TSALMH6WDBZOB4YCEH3AJIKAZ3A776UQBFSPDPUC5DZHCW2TR",
+    "newOwner": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP"
+  },
+  "precondition": {
+    "recoveryDelay": "3600",
+    "oldOwnerHasToken": true,
+    "newOwnerHasToken": false,
+    "pendingRecovery": null
+  },
+  "localRejection": {
+    "expected": true,
+    "message": "beginRecovery requires newOwnerSigner: the contract requires both the admin and the new owner to authorize"
+  },
+  "allInOne": {
+    "begin": {
+      "hash": "e3c7fec8f8b2584005ac676ce82187b6c3fda258a800fb6bdedecf03443e1dad",
+      "ledger": 6249134,
+      "status": {
+        "label": "all-in-one-begin",
+        "hash": "e3c7fec8f8b2584005ac676ce82187b6c3fda258a800fb6bdedecf03443e1dad",
+        "status": "SUCCESS",
+        "ledger": 6249134
+      }
+    },
+    "pending": {
+      "newOwner": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+      "requestedAt": "1797269323",
+      "executableAt": "1797272923"
+    },
+    "cancel": {
+      "hash": "ee09c6486a3857171af06380d64800872f10da9b11369e2de39d2adc3a51f4fd",
+      "ledger": 6249135
+    }
+  },
+  "handoff": {
+    "preparedXdrLength": 1592,
+    "signedXdrLength": 1820,
+    "begin": {
+      "hash": "26e92658b67234fd0115001874d80f99ce07a8a721e0ec2cfa2d024db68c4657",
+      "ledger": 6249136,
+      "status": {
+        "label": "handoff-begin",
+        "hash": "26e92658b67234fd0115001874d80f99ce07a8a721e0ec2cfa2d024db68c4657",
+        "status": "SUCCESS",
+        "ledger": 6249136
+      }
+    },
+    "pending": {
+      "newOwner": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+      "requestedAt": "1797269333",
+      "executableAt": "1797272933"
+    },
+    "cancel": {
+      "hash": "16180188fef2a214e90318186a7c2ef2b62aa98ed68cafe0dfcf3cbe1726ed95",
+      "ledger": 6249137
+    }
+  },
+  "finalState": {
+    "recoveryDelay": "3600",
+    "oldOwnerHasToken": true,
+    "newOwnerHasToken": false,
+    "pendingRecovery": null
+  },
+  "statusChecks": [
+    {
+      "label": "preflight-cleanup-cancel",
+      "hash": "4f6e0f62c77b9adcfaf543068d4efdf22c5567e5a713fe4ac4d4b34d99539b5d",
+      "status": "SUCCESS",
+      "ledger": 6249133
+    },
+    {
+      "label": "all-in-one-begin",
+      "hash": "e3c7fec8f8b2584005ac676ce82187b6c3fda258a800fb6bdedecf03443e1dad",
+      "status": "SUCCESS",
+      "ledger": 6249134
+    },
+    {
+      "label": "all-in-one-cancel",
+      "hash": "ee09c6486a3857171af06380d64800872f10da9b11369e2de39d2adc3a51f4fd",
+      "status": "SUCCESS",
+      "ledger": 6249135
+    },
+    {
+      "label": "handoff-begin",
+      "hash": "26e92658b67234fd0115001874d80f99ce07a8a721e0ec2cfa2d024db68c4657",
+      "status": "SUCCESS",
+      "ledger": 6249136
+    },
+    {
+      "label": "handoff-cancel",
+      "hash": "16180188fef2a214e90318186a7c2ef2b62aa98ed68cafe0dfcf3cbe1726ed95",
+      "status": "SUCCESS",
+      "ledger": 6249137
+    }
+  ],
+  "initialState": {
+    "recoveryDelay": "3600",
+    "oldOwnerHasToken": true,
+    "newOwnerHasToken": false,
+    "pendingRecovery": {
+      "newOwner": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+      "requestedAt": "1797269308",
+      "executableAt": "1797272908"
+    }
+  },
+  "preflightCleanup": {
+    "pendingRecovery": {
+      "newOwner": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+      "requestedAt": "1797269308",
+      "executableAt": "1797272908"
+    },
+    "cancelHash": "4f6e0f62c77b9adcfaf543068d4efdf22c5567e5a713fe4ac4d4b34d99539b5d",
+    "ledger": 6249133
+  }
+}

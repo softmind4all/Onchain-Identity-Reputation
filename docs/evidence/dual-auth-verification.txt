@@ -1,0 +1,88 @@
+# Dual-auth recovery implementation verification (2026-12-14)
+
+## SDK: npm run lint && npm run build && npx jest --runInBand
+
+> @stellar-identity/sdk@0.1.0 lint
+> eslint src --ext .ts
+
+
+> @stellar-identity/sdk@0.1.0 build
+> tsc
+
+PASS src/__tests__/disclosure.test.ts
+PASS src/__tests__/browser-entry.test.ts
+PASS src/__tests__/events.test.ts
+PASS src/__tests__/signer.test.ts
+PASS src/__tests__/auth-entry.test.ts
+PASS src/__tests__/convert.test.ts
+PASS src/__tests__/types.test.ts
+PASS src/__tests__/commitment.test.ts
+
+Test Suites: 1 skipped, 8 passed, 8 of 9 total
+Tests:       1 skipped, 63 passed, 64 total
+Snapshots:   0 total
+Time:        6.071 s, estimated 9 s
+Ran all test suites.
+
+## App: npm run lint && npm test && npm run build && npm run test:e2e
+
+> stellar-identity-app@0.1.0 lint
+> eslint src e2e
+
+
+> stellar-identity-app@0.1.0 test
+> jest
+
+PASS __tests__/IdentityCard.test.tsx
+PASS __tests__/freighter.test.ts
+PASS __tests__/network.test.ts
+PASS __tests__/commitment.test.ts
+PASS __tests__/format.test.ts
+PASS __tests__/csp.test.ts
+PASS __tests__/reputation.test.ts
+
+Test Suites: 7 passed, 7 total
+Tests:       40 passed, 40 total
+Snapshots:   0 total
+Time:        1.766 s, estimated 2 s
+Ran all test suites.
+
+> stellar-identity-app@0.1.0 build
+> next build
+
+▲ Next.js 16.5.0 (Turbopack)
+✓ Running next.config.js took 19ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 3.4s
+  Running TypeScript ...
+  Finished TypeScript in 5.2s ...
+  Collecting page data using 1 worker ...
+  Generating static pages using 1 worker (0/1) ...
+✓ Generating static pages using 1 worker (1/1) in 95ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ƒ /
+├ ƒ /_not-found
+├ ƒ /profile/[address]
+└ ƒ /verify
+
+
+ƒ Proxy (Middleware)
+
+ƒ  (Dynamic)  server-rendered on demand
+
+
+> stellar-identity-app@0.1.0 test:e2e
+> playwright test
+
+
+Running 4 tests using 1 worker
+
+  ✓  1 [chromium] › e2e/ui.spec.ts:9:1 › dashboard renders with a CSP nonce and a safe no-wallet path (819ms)
+  ✓  2 [chromium] › e2e/ui.spec.ts:31:1 › public verification page validates input before any network call (640ms)
+  ✓  3 [chromium] › e2e/ui.spec.ts:47:1 › public profile rejects a malformed address (521ms)
+  ✓  4 [chromium] › e2e/ui.spec.ts:55:1 › navigation reaches the verification page from the home page (603ms)
+
+  4 passed (14.9s)

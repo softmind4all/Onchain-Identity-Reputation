@@ -1,0 +1,235 @@
+{
+  "address": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+  "eligible": true,
+  "checkedAt": 1797266148,
+  "checks": [
+    {
+      "id": "identity",
+      "ok": true,
+      "detail": "soulbound identity token present"
+    },
+    {
+      "id": "credential:KYC",
+      "ok": true,
+      "detail": "valid until 1860337054"
+    },
+    {
+      "id": "score",
+      "ok": true,
+      "detail": "score 727 (minimum 500)"
+    },
+    {
+      "id": "freshness",
+      "ok": true,
+      "detail": "1050s old (maximum 604800s)"
+    },
+    {
+      "id": "quorum",
+      "ok": true,
+      "detail": "2 submissions (minimum 2)"
+    },
+    {
+      "id": "dispute",
+      "ok": true,
+      "detail": "no open dispute"
+    }
+  ],
+  "warnings": [],
+  "reputation": {
+    "score": 727,
+    "disputed": false,
+    "signalAgeSeconds": 1050,
+    "maxSignalAgeSeconds": 604800,
+    "oracleCount": 2,
+    "minOracles": 2,
+    "explanation": {
+      "score": 727,
+      "computedFromSignals": 727,
+      "weightedSum": 72700,
+      "factors": [
+        {
+          "signal": "txVolume",
+          "value": 100,
+          "weight": 250,
+          "points": 250
+        },
+        {
+          "signal": "credentialCount",
+          "value": 9,
+          "weight": 300,
+          "points": 27
+        },
+        {
+          "signal": "governanceVotes",
+          "value": 100,
+          "weight": 150,
+          "points": 150
+        },
+        {
+          "signal": "accountAgeDays",
+          "value": 100,
+          "weight": 150,
+          "points": 150
+        },
+        {
+          "signal": "defiInteractions",
+          "value": 100,
+          "weight": 150,
+          "points": 150
+        }
+      ]
+    }
+  },
+  "policy": {
+    "minScore": 500,
+    "requiredCredentials": [
+      "KYC"
+    ],
+    "maxSignalAgeSeconds": 604800,
+    "minOracleQuorum": 2,
+    "requireKnownDisputeStatus": true
+  },
+  "disclaimer": "This eligibility decision is an illustrative policy over on-chain evidence. It is not a credit rating and is not a guarantee of repayment.",
+  "wallet": {
+    "address": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+    "connected": true,
+    "mode": "read-only"
+  },
+  "credentials": [
+    {
+      "type": "KYC",
+      "status": "valid",
+      "issuer": "GDRDXFUDSJJDZQEOV4Q4AQHQEQDAP4TJBIDONROGMIYZ7XBW63ZZ2IUT",
+      "issuerSuspended": false,
+      "issuedAt": 1797265038,
+      "expiresAt": 1860337054,
+      "credentialType": "KYC",
+      "contentHash": {
+        "0": 107,
+        "1": 32,
+        "2": 54,
+        "3": 138,
+        "4": 67,
+        "5": 124,
+        "6": 246,
+        "7": 241,
+        "8": 55,
+        "9": 29,
+        "10": 48,
+        "11": 177,
+        "12": 242,
+        "13": 43,
+        "14": 103,
+        "15": 164,
+        "16": 74,
+        "17": 220,
+        "18": 209,
+        "19": 236,
+        "20": 46,
+        "21": 172,
+        "22": 109,
+        "23": 92,
+        "24": 18,
+        "25": 150,
+        "26": 164,
+        "27": 104,
+        "28": 149,
+        "29": 125,
+        "30": 165,
+        "31": 1
+      }
+    },
+    {
+      "type": "RESIDENCY",
+      "status": "valid",
+      "issuer": "GDRDXFUDSJJDZQEOV4Q4AQHQEQDAP4TJBIDONROGMIYZ7XBW63ZZ2IUT",
+      "issuerSuspended": false,
+      "issuedAt": 1797265043,
+      "expiresAt": 0,
+      "credentialType": "RESIDENCY",
+      "contentHash": {
+        "0": 118,
+        "1": 218,
+        "2": 61,
+        "3": 149,
+        "4": 110,
+        "5": 139,
+        "6": 160,
+        "7": 185,
+        "8": 48,
+        "9": 157,
+        "10": 4,
+        "11": 187,
+        "12": 178,
+        "13": 242,
+        "14": 234,
+        "15": 40,
+        "16": 124,
+        "17": 137,
+        "18": 242,
+        "19": 236,
+        "20": 4,
+        "21": 67,
+        "22": 197,
+        "23": 244,
+        "24": 104,
+        "25": 29,
+        "26": 26,
+        "27": 237,
+        "28": 137,
+        "29": 97,
+        "30": 7,
+        "31": 201
+      }
+    },
+    {
+      "type": "TEMP",
+      "status": "expired",
+      "issuer": "GDRDXFUDSJJDZQEOV4Q4AQHQEQDAP4TJBIDONROGMIYZ7XBW63ZZ2IUT",
+      "issuerSuspended": false,
+      "issuedAt": 1797265128,
+      "expiresAt": 1797265155,
+      "credentialType": "TEMP",
+      "contentHash": {
+        "0": 31,
+        "1": 161,
+        "2": 54,
+        "3": 124,
+        "4": 135,
+        "5": 223,
+        "6": 47,
+        "7": 254,
+        "8": 120,
+        "9": 94,
+        "10": 61,
+        "11": 121,
+        "12": 200,
+        "13": 23,
+        "14": 99,
+        "15": 58,
+        "16": 141,
+        "17": 49,
+        "18": 239,
+        "19": 6,
+        "20": 218,
+        "21": 213,
+        "22": 76,
+        "23": 6,
+        "24": 178,
+        "25": 32,
+        "26": 201,
+        "27": 40,
+        "28": 161,
+        "29": 230,
+        "30": 127,
+        "31": 30
+      }
+    }
+  ],
+  "abi": {
+    "disputeStatus": "supported",
+    "maxSignalAge": "supported",
+    "credentialTypes": "supported",
+    "credentialStatus": "supported"
+  }
+}

@@ -44,6 +44,9 @@ jobs:
 
       - run: npm ci
 
+      - name: Lint
+        run: npm run lint
+
       - name: Tests with coverage thresholds
         run: npm run test:coverage
 

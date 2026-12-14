@@ -5,18 +5,18 @@
   "contracts": {
     "soulbound-token": {
       "artifact": "soulbound_token.wasm",
-      "sha256": "eea33cbaddea5a0033cce0fcb8a406806f7ad976168ad06f6ff748fab8d9f815",
-      "bytes": 20744
+      "sha256": "92daa874f305c94fdefcc3c27902a5b3c9385451e9e6870b3c6c93e1169d06d9",
+      "bytes": 20953
     },
     "credential-registry": {
       "artifact": "credential_registry.wasm",
-      "sha256": "d23714fd9cc78723e4fa7bf8a27fa3b8547047130d2c04d1e669431039e7731b",
-      "bytes": 24702
+      "sha256": "59f155bb61c6c00985c96c3ce48f085cee2e9d82c68e5c34a95ecc85dfb01206",
+      "bytes": 25638
     },
     "reputation-score": {
       "artifact": "reputation_score.wasm",
-      "sha256": "d76c094031c78fb891acbe725057e9e15ecef975028e37c1448bba31f3eb0070",
-      "bytes": 34216
+      "sha256": "10dd2a83fa0ef855f8233f9a3bfeddec1b4a295e5973300ba7dccc0d2e018dbf",
+      "bytes": 47027
     },
     "identity-aggregator": {
       "artifact": "identity_aggregator.wasm",

@@ -26,6 +26,7 @@ function build(readOverrides = {}) {
       credentialCount: 2,
     }),
     credentialCount: async () => 2,
+    credentialTypes: async () => ["KYC", "DAO"],
     credential: async () => null,
     isIssuer: async () => true,
     dispute: async () => null,
@@ -45,7 +46,49 @@ function build(readOverrides = {}) {
       oracleCount: 3,
       minOracles: 2,
       maxSignalAge: 604_800,
+      weights: [250, 300, 150, 150, 150],
+      credentialRegistry: "CREG",
+      scoreHistory: [
+        {
+          oracle: ORACLE,
+          nonce: 1,
+          submittedScore: 445,
+          aggregateScore: 445,
+          updatedAt: NOW - 60,
+        },
+      ],
+      corrections: [],
     }),
+    scoreHistory: async () => [
+      {
+        oracle: ORACLE,
+        nonce: 1,
+        submittedScore: 445,
+        aggregateScore: 445,
+        updatedAt: NOW - 60,
+      },
+    ],
+    corrections: async () => [
+      {
+        resolver: ORACLE,
+        reason: "bad oracle",
+        evidenceHash: "ab".repeat(32),
+        clearSignals: false,
+        resolvedAt: NOW,
+        priorScore: 445,
+        newScore: 300,
+      },
+    ],
+    history: async () => [
+      {
+        contract: "reputationScore",
+        contractId: "CREP",
+        kind: "score_updated",
+        ledger: 42,
+        txHash: "ab".repeat(32),
+        value: ["subject", "oracle", 445],
+      },
+    ],
     oracles: async () => ({
       oracles: [
         { address: ORACLE, provenance: { name: "Acme", url: "https://a", recordedAt: NOW } },
@@ -98,6 +141,24 @@ describe("GET /v1", () => {
     expect(res.body.scoreVersion).toBe(3);
     expect(res.body.contracts.reputationScore).toBe("C...");
     expect(res.body.scoreWeights.credentialCount).toBe(300);
+  });
+
+  test("lists active count and stored credential types", async () => {
+    const res = await request(build()).get(`/v1/credentials/${ADDRESS}`);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      address: ADDRESS,
+      activeCount: 2,
+      types: ["KYC", "DAO"],
+      source: "credential-registry",
+    });
+  });
+
+  test("returns null credential types on pre-v2 ABI", async () => {
+    const res = await request(
+      build({ credentialTypes: async () => null })
+    ).get(`/v1/credentials/${ADDRESS}`);
+    expect(res.body.types).toBeNull();
   });
 
   test("returns an identity profile", async () => {
@@ -212,7 +273,52 @@ describe("GET /v1", () => {
     });
     expect(res.body.explanation.computedFromSignals).toBe(445);
     expect(res.body.explanation.notes.join(" ")).toMatch(/not a guarantee/);
+    expect(res.body.explanation.notes.join(" ")).toMatch(/credential registry/);
     expect(res.body.signals.updatedAt).toBe(NOW - 60);
+    expect(res.body.weights).toEqual([250, 300, 150, 150, 150]);
+    expect(res.body.credentialRegistry).toBe("CREG");
+    expect(res.body.scoreHistory).toHaveLength(1);
+    expect(res.body.corrections).toEqual([]);
+  });
+
+  test("returns score history and corrections separately", async () => {
+    const res = await request(build()).get(
+      `/v1/reputation/${ADDRESS}/history`
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.source).toBe("reputation-score");
+    expect(res.body.corrections[0].reason).toBe("bad oracle");
+    expect(res.body.scoreHistory).toEqual([
+      {
+        oracle: ORACLE,
+        nonce: 1,
+        submittedScore: 445,
+        aggregateScore: 445,
+        updatedAt: NOW - 60,
+      },
+    ]);
+  });
+
+  test("returns bounded recent address history events", async () => {
+    const res = await request(build()).get(`/v1/history/${ADDRESS}`);
+    expect(res.status).toBe(200);
+    expect(res.body.events).toHaveLength(1);
+    expect(res.body.events[0].kind).toBe("score_updated");
+    expect(res.body.note).toMatch(/prunes events/);
+  });
+
+  test("reports history as upstream error when unconfigured", async () => {
+    const app = build({ history: undefined });
+    // build() spreads undefined override; ensure the method is absent.
+    const read = {
+      metadata: () => ({ network: {}, contracts: {}, scoreVersion: 3, scoreWeights: {} }),
+      history: undefined,
+    };
+    const custom = express();
+    custom.use("/v1", createProtocolRouter({ read }));
+    const res = await request(custom).get(`/v1/history/${ADDRESS}`);
+    expect(res.status).toBe(502);
+    void app;
   });
 
   test("reports dispute status", async () => {
@@ -289,6 +395,8 @@ describe("GET /v1", () => {
       "/v1/credentials/not-an-address/KYC",
       "/v1/issuers/not-an-address",
       "/v1/reputation/not-an-address",
+      "/v1/reputation/not-an-address/history",
+      "/v1/history/not-an-address",
       "/v1/disputes/not-an-address",
     ];
     for (const route of routes) {

@@ -17,9 +17,16 @@ import {
   ReputationScoreClient,
   SoulboundTokenClient,
   discoverCredentialTypes,
+  getAddressHistory,
+  getTransactionStatus,
+  type Correction,
+  type IdentityHistoryEvent,
   type IdentityProfile,
+  type RecoveryRequest,
+  type ScoreUpdate,
   type Signals,
   type TokenData,
+  type TransactionStatusResult,
 } from "@stellar-identity/sdk/browser";
 import { getSdkConfig } from "./config";
 import {
@@ -56,7 +63,7 @@ export interface Capabilities {
 
 export interface CredentialView {
   credentialType: string;
-  status: "valid" | "expired" | "absent";
+  status: "valid" | "expired" | "issuer_suspended" | "absent";
   issuer?: string;
   issuedAt?: number;
   expiresAt?: number;
@@ -74,6 +81,8 @@ export interface ReputationView {
   stale: boolean;
   maxSignalAgeSeconds: number;
   disputed: boolean | null;
+  scoreHistory: ScoreUpdate[];
+  corrections: Correction[];
 }
 
 export interface Snapshot {
@@ -86,6 +95,8 @@ export interface Snapshot {
   /** Credential types found in recent events but absent/expired on read. */
   credentialCountOnChain: number;
   eventsScanned: boolean;
+  recovery: RecoveryRequest | null;
+  historyEvents: IdentityHistoryEvent[];
   checkedAt: number;
   readSource: string;
 }
@@ -144,9 +155,21 @@ async function readCredential(
   }
   const expiresAt = Number(credential.expiresAt);
   const expired = expiresAt !== 0 && expiresAt <= nowSeconds;
+  let suspended = false;
+  try {
+    suspended = await credentials.isSuspended(credential.issuer);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (!/MissingValue|Missing value/i.test(message)) throw err;
+  }
+  const status = suspended
+    ? "issuer_suspended"
+    : expired
+      ? "expired"
+      : "valid";
   return {
     credentialType,
-    status: expired ? "expired" : "valid",
+    status,
     issuer: credential.issuer,
     issuedAt: Number(credential.issuedAt),
     expiresAt,
@@ -188,7 +211,11 @@ export async function loadSnapshot(
     submissionCount,
     minOracles,
     onChainCount,
-    discovered,
+    onChainTypes,
+    scoreHistory,
+    corrections,
+    recovery,
+    historyEvents,
   ] = await Promise.all([
       profile.hasSoulbound
         ? soulbound.get(subject).catch(() => null)
@@ -198,12 +225,23 @@ export async function loadSnapshot(
       reputation.submissionCount(subject).catch(() => 0),
       reputation.minOracles().catch(() => 0),
       credentials.credentialCount(subject).catch(() => 0),
-      discoverCredentialTypes(config, subject).catch(() => []),
+      credentials.credentialTypes(subject).catch((): string[] => []),
+      reputation.scoreHistory(subject).catch((): ScoreUpdate[] => []),
+      reputation.corrections(subject).catch((): Correction[] => []),
+      soulbound.recovery(subject).catch(() => null),
+      getAddressHistory(config, subject).catch(() => []),
     ]);
 
+  // Prefer the on-chain type getter (ABI v2+); fall back to recent events on
+  // older deployments or when the getter is unavailable.
+  const discovered =
+    onChainTypes.length > 0
+      ? []
+      : await discoverCredentialTypes(config, subject).catch(() => []);
   const types = new Set<string>(
     extraTypes.map((t) => t.trim()).filter(Boolean)
   );
+  for (const type of onChainTypes) types.add(type);
   for (const found of discovered) types.add(found.credentialType);
 
   const credentialsRead = await Promise.all(
@@ -212,7 +250,8 @@ export async function loadSnapshot(
         credentials,
         subject,
         type,
-        discovered.some((d) => d.credentialType === type),
+        discovered.some((d) => d.credentialType === type) ||
+          onChainTypes.includes(type) === false,
         nowSeconds
       )
     )
@@ -245,13 +284,17 @@ export async function loadSnapshot(
       stale: isStale(ageSeconds, maxSignalAgeSeconds),
       maxSignalAgeSeconds,
       disputed,
+      scoreHistory,
+      corrections,
     },
     capabilities,
     // Keep every requested type, so a "not found" answer is visible instead
     // of silently missing from the table.
     credentials: credentialsRead,
     credentialCountOnChain: Number(onChainCount),
-    eventsScanned: discovered.length > 0,
+    eventsScanned: discovered.length > 0 || historyEvents.length > 0,
+    recovery,
+    historyEvents,
     checkedAt: Date.now(),
     readSource: READ_SOURCE_ACCOUNT,
   };
@@ -274,6 +317,16 @@ export async function checkCredential(
     type,
     false,
     Math.floor(Date.now() / 1000)
+  );
+}
+
+/** Read the current RPC status of a submitted transaction hash. */
+export async function checkTransactionStatus(
+  hash: string
+): Promise<TransactionStatusResult> {
+  return getTransactionStatus(
+    getSdkConfig(READ_SOURCE_ACCOUNT),
+    hash
   );
 }
 

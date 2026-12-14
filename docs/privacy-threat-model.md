@@ -1,13 +1,16 @@
 # Privacy Threat Model
 
-**Date:** 2026-12-07
+**Date:** 2026-12-07, updated 2026-12-14
 **Scope:** on-chain data written by `soulbound-token` and
 `credential-registry`, the `identity-aggregator` read surface, the SDK, the
-oracle backend, and the Next.js frontend.
+oracle backend, the Next.js frontend, and the external lending example.
 
 This document describes what the system leaks today. It is a design-level
 threat model, not an independent privacy audit. No zero-knowledge proof system
-is implemented; the "selective disclosure" section is a proposal only.
+is implemented. A hash-based selective-disclosure scheme (`oir.sd.v1`) is now
+implemented in the SDK; it reveals disclosed claim values and credential
+metadata and is not a ZK predicate proof. See
+[`../SELECTIVE_DISCLOSURE_EVIDENCE.md`](../SELECTIVE_DISCLOSURE_EVIDENCE.md).
 
 ---
 
@@ -199,30 +202,52 @@ server-side, but any deployment that logs request paths should treat
 
 ---
 
-## 7. Selective disclosure
+## 7. Selective disclosure (implemented, hash-based)
 
-Today, disclosure is all-or-nothing: the subject address reveals token status,
-credential count, and score. There is no predicate proof.
+Today, public on-chain reads remain all-or-nothing: the subject address reveals
+token status, credential count, and score. Off-chain presentations can now
+disclose only selected credential claims without exposing other claims:
 
-Proposed design (not implemented):
+Implemented in `sdk/src/disclosure.ts` (2026-12-14):
 
-1. **Predicate proofs.** A subject proves statements such as
-   "`credential_count >= 2` and `score >= 600`" without revealing which
-   credentials or the exact score. Uses a ZK circuit over the committed
-   credential set.
-2. **Holder-bound presentation.** Bind the proof to a fresh nonce and the
-   verifier's address to prevent replay and correlation across verifiers.
-3. **Selective credential disclosure.** Reveal `(type, issuer)` only, with
-   `content_hash` and `issued_at` withheld, for cases where type is the only
-   relevant fact.
-4. **Unlinkable presentations.** Per-verifier pseudonyms derived from the
-   subject's secret plus the verifier address, so two verifiers cannot join
-   presentations by address.
+1. **Selective claim disclosure.** Credential claims are committed as a Merkle
+   tree of salted canonical-JSON leaves (`oir.sd.v1`). The root is bound into a
+   domain-separated content hash with issuer, subject and credential type; that
+   hash is stored on chain as the 32-byte `content_hash`. A holder reveals only
+   chosen claims with salts and Merkle paths.
+2. **Holder-bound presentation.** Presentation `oir.pres.v1` is signed with
+   SEP-53 by the subject account and bound to a verifier challenge
+   (`oir.chal.v1`, random nonce, purpose, expiry, default 300 s). Challenges are
+   single-use via a `ChallengeStore` (`InMemoryChallengeStore` is single-process).
+3. **On-chain validity binding.** The verifier resolves the credential through
+   the registry and rejects absent, expired, suspended-issuer or
+   commitment-mismatched credentials. Requirement checks support comparisons and
+   membership without requiring unrelated claims.
+4. **No hidden-claim leak in output.** The verifier returns disclosed claims
+   only; the Deployment 4 drill confirmed `birthYear` and `fullName` were not in
+   the accepted presentation while `country` and `kycLevel` were.
 
-Extension point currently documented in `identity-aggregator`:
-"ZK proof verification hook for private credential disclosure". No code exists
-behind it. Any ZK integration must be a new contract or a new entry point, and
-must not silently change the meaning of `profile`.
+Limitations (do not oversell):
+
+- **Not zero-knowledge.** Disclosed values (for example `kycLevel: 3`) are
+  revealed to the verifier. Undisclosed claims rely on cryptographic hashing and
+  holder honesty, not a ZK circuit. There is no predicate-only proof.
+- **Custom scheme.** `oir.sd.v1` has not been formally verified or externally
+  reviewed; a production system should evaluate established formats (SD-JWT,
+  BBS+/W3C VC, AnonCreds) or a reviewed ZK circuit.
+- **Linkability remains.** Presentations reveal `issuer`, `subject`,
+  `credentialType` and `contentHash` unless a future design adds per-verifier
+  pseudonyms/unlinkable credentials. Two verifiers can correlate by subject.
+- **Verifier challenge durability.** In-memory challenge store is not shared
+  across processes and resets on restart; production needs a durable atomic
+  store.
+- **Resolver is mandatory.** Skipping the on-chain validity/hash resolver would
+  accept stale/suspended credentials; provided verifier code calls it.
+
+Still proposed (not implemented): zero-knowledge predicate proofs over the
+credential/reputation set, unlinkable per-verifier pseudonyms, and a contract
+verification hook. Any contract-side ZK integration must be a new contract or
+entry point and must not silently change `profile`.
 
 ---
 
@@ -236,7 +261,7 @@ must not silently change the meaning of `profile`.
 | PR-4 | Reputation stale after credential revocation, asserting a credential that no longer exists | Medium | Open; needs oracle re-submission policy or a freshness window |
 | PR-5 | Free-form `credential_type` can carry PII into permanent, public storage | Medium | Open; must be prevented operationally |
 | PR-6 | IPFS/DID documents are immutable once published | Medium | Open; encrypt documents, publish ciphertext only |
-| PR-7 | No selective disclosure or zero-knowledge predicates | Medium | Proposed only |
+| PR-7 | Selective disclosure implemented (`oir.sd.v1`) but not ZK; custom scheme un-reviewed; metadata still linkable | Medium | Partially mitigated; limitations documented in `SELECTIVE_DISCLOSURE_EVIDENCE.md` |
 | PR-8 | Issuer and credential timing metadata enables onboarding-batch correlation | Low | Open |
 | PR-9 | Backend logs may retain addresses and signals | Low | Open; define retention |
 
@@ -251,5 +276,6 @@ must not silently change the meaning of `profile`.
       carry PII.
 - [ ] Backend access logs have a defined retention period and redact addresses
       where possible.
-- [ ] A selective-disclosure / ZK design is reviewed before being implemented.
+- [x] Hash-based selective disclosure implemented and documented (`oir.sd.v1`); still needs independent cryptographic review and a decision on a standardized format.
+- [ ] A zero-knowledge predicate design is reviewed before being implemented.
 - [ ] Users are told, in the UI, which facts become public when they register.

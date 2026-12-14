@@ -1,0 +1,10 @@
+=== app e2e 2026-12-14T16:34:51Z
+
+Running 4 tests using 1 worker
+
+  ✓  1 [chromium] › e2e/ui.spec.ts:9:1 › dashboard renders with a CSP nonce and a safe no-wallet path (933ms)
+  ✓  2 [chromium] › e2e/ui.spec.ts:31:1 › public verification page validates input before any network call (598ms)
+  ✓  3 [chromium] › e2e/ui.spec.ts:47:1 › public profile rejects a malformed address (466ms)
+  ✓  4 [chromium] › e2e/ui.spec.ts:55:1 › navigation reaches the verification page from the home page (617ms)
+
+  4 passed (16.7s)

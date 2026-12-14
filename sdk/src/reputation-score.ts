@@ -1,12 +1,23 @@
 import { SorobanContractClient } from "./client";
-import { toDispute, toOracleProvenance, toSignals } from "./convert";
+import {
+  toCorrection,
+  toDispute,
+  toOracleProvenance,
+  toScoreUpdate,
+  toSignals,
+  toSubmission,
+} from "./convert";
 import type { SignerLike } from "./signer";
 import type {
+  Correction,
   Dispute,
   OracleProvenance,
+  ScoreUpdate,
   SignalInput,
   Signals,
   StellarIdentityConfig,
+  Submission,
+  SubmissionEvidence,
   TransactionResult,
 } from "./types";
 
@@ -59,9 +70,40 @@ export class ReputationScoreClient extends SorobanContractClient {
     return this.simulate<number>("min_oracles", []);
   }
 
-  /** Contract ABI version (3 = signal ageing, provenance and disputes). */
+  /** Contract ABI version (4 = nonce/evidence, history, corrections, cap). */
   async version(): Promise<number> {
     return this.simulate<number>("version", []);
+  }
+
+  /** Published scoring weights in basis points: [tx, cred, gov, age, defi]. */
+  async weights(): Promise<number[]> {
+    const raw = await this.simulate<unknown>("weights", []);
+    return Array.isArray(raw) ? raw.map((value) => Number(value)) : [];
+  }
+
+  /** Bind a credential registry used to cap the credential signal live. */
+  async setCredentialRegistry(
+    signer: SignerLike,
+    registry: string
+  ): Promise<TransactionResult> {
+    return this.submit(
+      "set_credential_registry",
+      [this.addressArg(registry)],
+      signer
+    );
+  }
+
+  /** Remove the credential-registry binding. Admin only. */
+  async clearCredentialRegistry(
+    signer: SignerLike
+  ): Promise<TransactionResult> {
+    return this.submit("clear_credential_registry", [], signer);
+  }
+
+  /** The configured credential registry, or null. */
+  async credentialRegistry(): Promise<string | null> {
+    const raw = await this.simulate<unknown>("credential_registry", []);
+    return raw == null ? null : String(raw);
   }
 
   /**
@@ -143,6 +185,43 @@ export class ReputationScoreClient extends SorobanContractClient {
     );
   }
 
+  /**
+   * Resolve an open dispute and record a correction entry with a reason and
+   * 32-byte evidence hash. Requires the admin signer.
+   */
+  async resolveDisputeWithCorrection(
+    signer: SignerLike,
+    subject: string,
+    clearSignals: boolean,
+    reason: string,
+    evidenceHash: Uint8Array
+  ): Promise<TransactionResult> {
+    if (evidenceHash.length !== 32) {
+      throw new Error("evidenceHash must be exactly 32 bytes");
+    }
+    if (!reason || reason.length === 0) {
+      throw new Error("reason must be non-empty");
+    }
+    return this.submit(
+      "resolve_dispute_with_correction",
+      [
+        this.addressArg(subject),
+        this.boolArg(clearSignals),
+        this.stringArg(reason),
+        this.bytesArg(evidenceHash),
+      ],
+      signer
+    );
+  }
+
+  /** Bounded correction history for a subject, oldest first. */
+  async corrections(subject: string): Promise<Correction[]> {
+    const raw = await this.simulate<unknown>("corrections", [
+      this.addressArg(subject),
+    ]);
+    return Array.isArray(raw) ? raw.map((item) => toCorrection(item)) : [];
+  }
+
   /** True while the subject's score is frozen by an open dispute. */
   async isDisputed(subject: string): Promise<boolean> {
     return this.simulate<boolean>("is_disputed", [this.addressArg(subject)]);
@@ -198,6 +277,34 @@ export class ReputationScoreClient extends SorobanContractClient {
     ]);
   }
 
+  /** Last accepted submission nonce for an oracle (0 if none). */
+  async oracleNonce(oracle: string): Promise<bigint> {
+    const raw = await this.simulate<unknown>("oracle_nonce", [
+      this.addressArg(oracle),
+    ]);
+    return BigInt(typeof raw === "bigint" ? raw : Number(raw ?? 0));
+  }
+
+  /** Stored submission from an oracle for a subject, or null. */
+  async oracleSubmission(
+    oracle: string,
+    subject: string
+  ): Promise<Submission | null> {
+    const raw = await this.simulate<unknown>("oracle_submission", [
+      this.addressArg(oracle),
+      this.addressArg(subject),
+    ]);
+    return raw == null ? null : toSubmission(raw);
+  }
+
+  /** Bounded aggregate score history for a subject, oldest first. */
+  async scoreHistory(subject: string): Promise<ScoreUpdate[]> {
+    const raw = await this.simulate<unknown>("score_history", [
+      this.addressArg(subject),
+    ]);
+    return Array.isArray(raw) ? raw.map((item) => toScoreUpdate(item)) : [];
+  }
+
   /**
    * Extend the stored TTL of a subject's reputation entry with a real
    * transaction.
@@ -226,14 +333,34 @@ export class ReputationScoreClient extends SorobanContractClient {
     );
   }
 
-  /** Submit signal data. Requires the oracle signer. */
+  /**
+   * Submit signal data with replay protection and evidence provenance.
+   * Requires the oracle signer. If `evidence.nonce` is omitted, the current
+   * on-chain nonce is read and incremented; callers that race must retry with
+   * the next nonce on failure.
+   */
   async submitSignals(
     signer: SignerLike,
     oracle: string,
     subject: string,
-    signals: SignalInput
-  ): Promise<TransactionResult> {
-    return this.submit(
+    signals: SignalInput,
+    evidence: SubmissionEvidence
+  ): Promise<TransactionResult & { nonce: bigint }> {
+    if (evidence.evidenceHash.length !== 32) {
+      throw new Error("evidenceHash must be exactly 32 bytes");
+    }
+    if (
+      !evidence.evidenceUri ||
+      new TextEncoder().encode(evidence.evidenceUri).length > 256
+    ) {
+      throw new Error("evidenceUri must be 1..256 bytes");
+    }
+    const nonce =
+      evidence.nonce === undefined
+        ? (await this.oracleNonce(oracle)) + 1n
+        : BigInt(evidence.nonce);
+    if (nonce <= 0n) throw new Error("nonce must be positive");
+    const result = await this.submit(
       "submit_signals",
       [
         this.addressArg(oracle),
@@ -243,8 +370,12 @@ export class ReputationScoreClient extends SorobanContractClient {
         this.u32Arg(signals.governanceVotes),
         this.u32Arg(signals.accountAgeDays),
         this.u32Arg(signals.defiInteractions),
+        this.u64Arg(nonce),
+        this.bytesArg(evidence.evidenceHash),
+        this.stringArg(evidence.evidenceUri),
       ],
       signer
     );
+    return { ...result, nonce };
   }
 }

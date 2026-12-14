@@ -18,6 +18,10 @@ import { createAlerter } from "./alerting.js";
 import { createAuditLogger } from "./audit-log.js";
 import { createIdempotency } from "./idempotency.js";
 import {
+  buildEvidenceBundle,
+  hashEvidenceBundle,
+} from "./evidence.js";
+import {
   fetchAccount,
   fetchFirstTransactionTime,
   fetchOperations,
@@ -254,7 +258,14 @@ export function createApp({
   app.post("/signals/:address", async (req, res) => {
     if (!requireApiKey(req, res, "ORACLE_API_KEY")) return;
     const { address } = req.params;
-    const requestId = req.header("x-request-id") ?? randomUUID();
+    const headerRequestId = req.header("x-request-id");
+    if (
+      headerRequestId !== undefined &&
+      !/^[A-Za-z0-9._:-]{1,128}$/.test(headerRequestId)
+    ) {
+      return res.status(400).json({ error: "invalid x-request-id" });
+    }
+    const requestId = headerRequestId ?? randomUUID();
     if (!validAddress(address)) {
       audit("oracle.submission.rejected", {
         requestId,
@@ -280,7 +291,17 @@ export function createApp({
           return { status: 404, body: { error: "account not found" } };
         }
         const signals = signalPayload(scored);
-        const result = await submitSignals(address, signals);
+        const evidenceBundle = buildEvidenceBundle({
+          address,
+          signals,
+          breakdown: scored.breakdown,
+          diagnostics: scored.diagnostics,
+        });
+        const evidence = hashEvidenceBundle(evidenceBundle);
+        const result = await submitSignals(address, signals, {
+          evidenceHash: evidence.hash,
+          evidenceUri: evidence.uri,
+        });
         audit("oracle.submission.accepted", {
           requestId,
           address,
@@ -288,6 +309,8 @@ export function createApp({
           ledger: result.ledger,
           durationMs: Date.now() - startedAt,
           signals,
+          evidenceHash: evidence.hex,
+          evidenceUri: evidence.uri,
         });
         metrics.inc("oracle_submissions_total", { result: "accepted" });
         return {
@@ -297,6 +320,10 @@ export function createApp({
             signals,
             breakdown: scored.breakdown,
             diagnostics: scored.diagnostics,
+            evidenceBundle,
+            evidenceHash: evidence.hex,
+            evidenceUri: evidence.uri,
+            nonce: result.nonce?.toString?.() ?? null,
             transactionHash: result.hash,
             ledger: result.ledger,
           },

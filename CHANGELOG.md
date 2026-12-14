@@ -8,6 +8,49 @@ release does not imply a redeploy.
 
 ## [Unreleased]
 
+### Added — 2026-12-14 acceptance pass
+
+- Selective disclosure (`oir.sd.v1` Merkle claim commitments, `oir.pres.v1`
+  presentations, `oir.chal.v1` challenges, SEP-53 holder signatures, single-use
+  challenge store, requirement evaluation, on-chain resolver) in
+  `sdk/src/disclosure.ts`, with browser and CLI Testnet evidence
+  ([`SELECTIVE_DISCLOSURE_EVIDENCE.md`](SELECTIVE_DISCLOSURE_EVIDENCE.md)).
+- Reputation ABI v4: oracle evidence hash/URI and monotonic nonce replay
+  protection, duplicate evidence rejection, score history, credential-registry
+  binding/cap, dispute correction records; credential ABI v2 renewal, issuer
+  suspension/resume and `credential_types` getter; soulbound recovery drill.
+- SDK `getTransactionStatus`, `discoverCredentialTypes`, `getAddressHistory`
+  with tested bounded event lookback (default 10,000 ledgers; observed SDF
+  Testnet limit), `verifySep53Signature`, and browser exports.
+- External lending gateway `examples/lending-credit/web` (Freighter connect,
+  SEP-53 login, on-chain eligibility, selective-disclosure verification) plus
+  live Deployment 4 evidence and screenshots
+  ([`EXTERNAL_ECOSYSTEM_INTEGRATION.md`](EXTERNAL_ECOSYSTEM_INTEGRATION.md)).
+- Deployment 4 single-admin validation deployment and complete lifecycle
+  evidence ([`IDENTITY_LIFECYCLE_EVIDENCE.md`](IDENTITY_LIFECYCLE_EVIDENCE.md)).
+- Required acceptance docs: `IDENTITY_LIFECYCLE_EVIDENCE.md`,
+  `ORACLE_INDEPENDENCE_REPORT.md`, `SELECTIVE_DISCLOSURE_EVIDENCE.md`,
+  `SECURITY_REVIEW_PACKAGE.md`, `EXTERNAL_ECOSYSTEM_INTEGRATION.md`,
+  `ACCEPTANCE_READINESS_REPORT.md`.
+- SDK/UI dual-auth recovery: `Signer.signAuthEntry`, generic Soroban
+  auth-entry signing, `SoulboundTokenClient.beginRecovery` with
+  `newOwnerSigner`, and `prepareBeginRecovery` / `signBeginRecoveryAuth` /
+  `submitBeginRecovery` handoff methods; app `FreighterSigner.signAuthEntry`
+  and three-step recovery controls; verified with real Deployment 4
+  all-in-one and handoff transactions (all SUCCESS, state restored).
+- ESLint 10 flat configs for `app/` and `examples/lending-credit/web`; CI
+  lint step, lending-web workflow job and example npm audit matrix entries.
+
+### Fixed — 2026-12-14 acceptance pass
+
+- Backend returns `issuer_suspended` rather than `valid` for suspended issuers.
+- Event history/discovery lookback corrected to the observed RPC window and
+  documented honestly; `credentialTypes` getter used when available.
+- Fixed SDK/UI `beginRecovery` single-signer gap: new-owner Soroban auth-entry
+  signing and the browser handoff now satisfy the contract's dual admin +
+  new-owner authorization; the Testnet rehearsal exercised both paths and
+  cancelled each request to preserve state.
+
 ### Added
 
 - Versioned read-only protocol API under `/v1`: identity profiles, credential

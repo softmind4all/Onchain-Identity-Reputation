@@ -67,20 +67,50 @@ export async function readCredentialCount(address) {
   return client.credentialCount(address);
 }
 
-/** Submit reputation signals as the configured oracle. */
-export async function submitSignals(address, signals) {
+/**
+ * Submit reputation signals as the configured oracle with evidence provenance.
+ * The SDK supplies the next per-oracle nonce; a concurrent submission from the
+ * same oracle can race on that nonce, so retry a bounded number of times when
+ * the contract reports `nonce must increase`.
+ */
+export async function submitSignals(address, signals, evidence) {
   const contract = process.env.REPUTATION_CONTRACT;
   if (!contract) throw new Error("REPUTATION_CONTRACT is not configured");
+  if (!evidence || !(evidence.evidenceHash instanceof Uint8Array)) {
+    throw new Error("evidenceHash is required");
+  }
+  if (evidence.evidenceHash.length !== 32) {
+    throw new Error("evidenceHash must be exactly 32 bytes");
+  }
+  if (!evidence.evidenceUri) {
+    throw new Error("evidenceUri is required");
+  }
   const keypair = oracleKeypair();
   const client = new ReputationScoreClient(
     rpcConfig({}, keypair.publicKey())
   );
-  return client.submitSignals(
-    new KeypairSigner(keypair),
-    keypair.publicKey(),
-    address,
-    signals
-  );
+  const signer = new KeypairSigner(keypair);
+  const submission = {
+    evidenceHash: evidence.evidenceHash,
+    evidenceUri: evidence.evidenceUri,
+  };
+  let lastError;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      return await client.submitSignals(
+        signer,
+        keypair.publicKey(),
+        address,
+        signals,
+        submission
+      );
+    } catch (err) {
+      lastError = err;
+      const message = err instanceof Error ? err.message : String(err);
+      if (!/nonce must increase/i.test(message)) throw err;
+    }
+  }
+  throw lastError;
 }
 
 export async function addIssuer(issuer) {

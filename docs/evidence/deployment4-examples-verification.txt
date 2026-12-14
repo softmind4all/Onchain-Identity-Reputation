@@ -1,0 +1,55 @@
+=== examples/dao-governance
+
+added 42 packages in 6s
+
+> @stellar-identity/example-dao-governance@0.1.0 test
+> node --test
+
+✔ eligible when identity, credential, score, freshness, quorum and window pass (3.680968ms)
+✔ rejects a wallet without a soulbound identity (0.346796ms)
+✔ rejects a missing DAO credential (0.433744ms)
+✔ rejects an expired credential (0.286361ms)
+✔ rejects a score below the proposal threshold (0.444353ms)
+✔ rejects stale signals (0.290786ms)
+✔ rejects an open dispute (0.422804ms)
+✔ allows a vote when dispute status is unavailable, with a warning (0.591891ms)
+✔ rejects a vote outside the proposal window (0.913995ms)
+✔ rejects a failed oracle quorum (0.455413ms)
+✔ the default policy is explicit and documented (1.507906ms)
+✔ mock proposals are labelled and resolvable (0.324354ms)
+✔ explains the score with the published weights (0.793774ms)
+✔ the public SDK exposes every client this example uses (1.200311ms)
+✔ the clients expose the read methods this example calls (0.296663ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 15
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 635.691815
+=== examples/identity-verifier
+
+added 42 packages in 5s
+
+> @stellar-identity/example-identity-verifier@0.1.0 test
+> node --test
+
+✔ explain reproduces the protocol formula but keeps the contract score (1.177796ms)
+✔ explain clamps at 1000 (0.211368ms)
+✔ identity and quorum fields are passed through (3.409361ms)
+✔ credential status distinguishes valid, expired and absent (1.442214ms)
+✔ expiresAt 0 means no expiry (0.358212ms)
+✔ an open dispute is surfaced and the disclaimer is present (0.947838ms)
+✔ aggregator exposes profile (1.906195ms)
+✔ credential registry exposes the verifier surface (0.329559ms)
+✔ reputation exposes score, signals, dispute and provenance (0.270961ms)
+✔ a missing contract ID fails fast (0.436243ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 508.673386

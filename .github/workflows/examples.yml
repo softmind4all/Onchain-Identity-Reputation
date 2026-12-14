@@ -55,3 +55,41 @@ jobs:
       - name: Test example
         working-directory: examples/${{ matrix.example }}
         run: npm test
+
+  lending-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: examples/lending-credit/web
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: |
+            sdk/package-lock.json
+            examples/lending-credit/web/package-lock.json
+
+      - name: Build published SDK
+        working-directory: sdk
+        run: |
+          npm ci
+          npm run build
+
+      - name: Install lending web dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Production build
+        run: npm run build

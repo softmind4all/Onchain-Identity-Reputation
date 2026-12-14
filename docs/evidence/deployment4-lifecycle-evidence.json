@@ -1,0 +1,1176 @@
+{
+  "generatedAt": "2026-12-14T16:17:14.107Z",
+  "network": "testnet",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "contracts": {
+    "soulboundToken": "CAOZYKXTWKFPDFZOFVWYLSKO6AVKEDFAAYXUIXBV7H6DYREEMN5UMW5S",
+    "credentialRegistry": "CC4A4QLHYIMD2RHL3I6QSEE7EPG2MX3554A5CGJMNUTBBCO3H7SDNEHI",
+    "reputationScore": "CBAFL2URTHJFHDBZMN5VVDGE75BXVTNRMVIJSUQB2AAQLGPKSUJII2TL",
+    "identityAggregator": "CAPMPQMGE5XVZW22PUXKA6ON7NSYV6ZJLOQPD7OZW4QYQTRUAC5SJBPC"
+  },
+  "accounts": {
+    "admin": "GA6IVKFZXRQ4AH4GSE6J5ERC66BAXHH4T7MQO65EP43ULBGMFFQCKXYX",
+    "issuer": "GDRDXFUDSJJDZQEOV4Q4AQHQEQDAP4TJBIDONROGMIYZ7XBW63ZZ2IUT",
+    "oracleA": "GCXEPQ6PHUO42ZF5B5DWSDY6YYBKWTZDNP2VDTE77ARZPBWYDR7GDWL7",
+    "oracleB": "GCHI3B7DJSURAG6TL5CJZ3X3EW7AKWHPC4UUUO2F7JYJQZMTGFVBY56G",
+    "borrower": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+    "newOwner": "GDYDMC5TSALMH6WDBZOB4YCEH3AJIKAZ3A776UQBFSPDPUC5DZHCW2TR"
+  },
+  "steps": {
+    "issuance": {
+      "credentialTypes": [
+        "KYC",
+        "RESIDENCY"
+      ],
+      "credentialCount": 2,
+      "kycStatus": {
+        "status": "valid",
+        "credential": {
+          "issuer": "GDRDXFUDSJJDZQEOV4Q4AQHQEQDAP4TJBIDONROGMIYZ7XBW63ZZ2IUT",
+          "subject": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+          "credentialType": "KYC",
+          "contentHash": "6b20368a437cf6f1371d30b1f22b67a44adcd1ec2eac6d5c1296a468957da501",
+          "issuedAt": "1797265038",
+          "expiresAt": "1799857034"
+        },
+        "issuerSuspended": false
+      },
+      "residencyStatus": {
+        "status": "valid",
+        "credential": {
+          "issuer": "GDRDXFUDSJJDZQEOV4Q4AQHQEQDAP4TJBIDONROGMIYZ7XBW63ZZ2IUT",
+          "subject": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+          "credentialType": "RESIDENCY",
+          "contentHash": "76da3d956e8ba0b9309d04bbb2f2ea287c89f2ec0443c5f4681d1aed896107c9",
+          "issuedAt": "1797265043",
+          "expiresAt": "0"
+        },
+        "issuerSuspended": false
+      },
+      "kycOnChain": {
+        "issuer": "GDRDXFUDSJJDZQEOV4Q4AQHQEQDAP4TJBIDONROGMIYZ7XBW63ZZ2IUT",
+        "subject": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+        "credentialType": "KYC",
+        "contentHash": "6b20368a437cf6f1371d30b1f22b67a44adcd1ec2eac6d5c1296a468957da501",
+        "issuedAt": "1797265038",
+        "expiresAt": "1799857034"
+      },
+      "residencyOnChain": {
+        "issuer": "GDRDXFUDSJJDZQEOV4Q4AQHQEQDAP4TJBIDONROGMIYZ7XBW63ZZ2IUT",
+        "subject": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+        "credentialType": "RESIDENCY",
+        "contentHash": "76da3d956e8ba0b9309d04bbb2f2ea287c89f2ec0443c5f4681d1aed896107c9",
+        "issuedAt": "1797265043",
+        "expiresAt": "0"
+      }
+    },
+    "revocation": {
+      "beforeRevoke": {
+        "verify": true,
+        "count": 3,
+        "types": [
+          "KYC",
+          "RESIDENCY",
+          "REVOKE"
+        ]
+      },
+      "afterRevoke": {
+        "has": false,
+        "verify": false,
+        "status": {
+          "status": "absent",
+          "credential": null,
+          "issuerSuspended": false
+        },
+        "count": 2,
+        "types": [
+          "KYC",
+          "RESIDENCY"
+        ]
+      }
+    },
+    "renewal": {
+      "renewedExpiry": 1860337054,
+      "kycStatus": {
+        "status": "valid",
+        "credential": {
+          "issuer": "GDRDXFUDSJJDZQEOV4Q4AQHQEQDAP4TJBIDONROGMIYZ7XBW63ZZ2IUT",
+          "subject": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+          "credentialType": "KYC",
+          "contentHash": "6b20368a437cf6f1371d30b1f22b67a44adcd1ec2eac6d5c1296a468957da501",
+          "issuedAt": "1797265038",
+          "expiresAt": "1860337054"
+        },
+        "issuerSuspended": false
+      },
+      "kycOnChain": {
+        "issuer": "GDRDXFUDSJJDZQEOV4Q4AQHQEQDAP4TJBIDONROGMIYZ7XBW63ZZ2IUT",
+        "subject": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+        "credentialType": "KYC",
+        "contentHash": "6b20368a437cf6f1371d30b1f22b67a44adcd1ec2eac6d5c1296a468957da501",
+        "issuedAt": "1797265038",
+        "expiresAt": "1860337054"
+      }
+    },
+    "oracleQuorum": {
+      "score": 727,
+      "signals": {
+        "txVolume": 100,
+        "credentialCount": 9,
+        "governanceVotes": 100,
+        "accountAgeDays": 100,
+        "defiInteractions": 100,
+        "updatedAt": "1797265073",
+        "oracleCount": 2
+      },
+      "minOracles": 2,
+      "submissionCount": 2,
+      "oracles": [
+        "GCXEPQ6PHUO42ZF5B5DWSDY6YYBKWTZDNP2VDTE77ARZPBWYDR7GDWL7",
+        "GCHI3B7DJSURAG6TL5CJZ3X3EW7AKWHPC4UUUO2F7JYJQZMTGFVBY56G"
+      ],
+      "provenanceA": {
+        "name": "Project-operated oracle A (Deployment 4)",
+        "url": "https://github.com/softmind4all/Onchain-Identity-Reputation/blob/main/ORACLE_INDEPENDENCE_REPORT.md",
+        "recordedAt": "1797264703"
+      },
+      "provenanceB": {
+        "name": "Project-operated oracle B (Deployment 4)",
+        "url": "https://github.com/softmind4all/Onchain-Identity-Reputation/blob/main/ORACLE_INDEPENDENCE_REPORT.md",
+        "recordedAt": "1797264708"
+      },
+      "submissionA": {
+        "txVolume": 100,
+        "credentialCount": 100,
+        "governanceVotes": 100,
+        "accountAgeDays": 100,
+        "defiInteractions": 100,
+        "updatedAt": "1797265068",
+        "nonce": "1",
+        "evidenceHash": "28e5da33f221011565dfee92ff81f40d5fe667b793cc0d8d45ecb5e9cbd670e8",
+        "evidenceUri": "urn:sha256:28e5da33f221011565dfee92ff81f40d5fe667b793cc0d8d45ecb5e9cbd670e8"
+      },
+      "submissionB": {
+        "txVolume": 100,
+        "credentialCount": 100,
+        "governanceVotes": 100,
+        "accountAgeDays": 100,
+        "defiInteractions": 100,
+        "updatedAt": "1797265073",
+        "nonce": "1",
+        "evidenceHash": "47396a0f2d05eb00e3635f785fea15d5ea796f5044cf5a1eff9f49d1bac6a6d6",
+        "evidenceUri": "urn:sha256:47396a0f2d05eb00e3635f785fea15d5ea796f5044cf5a1eff9f49d1bac6a6d6"
+      },
+      "nonceA": "1",
+      "nonceB": "1",
+      "expectedScore": 727
+    },
+    "oracleProtection": {
+      "score": 727,
+      "nonceA": "2",
+      "scoreHistory": [
+        {
+          "oracle": "GCXEPQ6PHUO42ZF5B5DWSDY6YYBKWTZDNP2VDTE77ARZPBWYDR7GDWL7",
+          "nonce": "1",
+          "submittedScore": 1000,
+          "aggregateScore": 0,
+          "updatedAt": "1797265068"
+        },
+        {
+          "oracle": "GCHI3B7DJSURAG6TL5CJZ3X3EW7AKWHPC4UUUO2F7JYJQZMTGFVBY56G",
+          "nonce": "1",
+          "submittedScore": 1000,
+          "aggregateScore": 727,
+          "updatedAt": "1797265073"
+        },
+        {
+          "oracle": "GCXEPQ6PHUO42ZF5B5DWSDY6YYBKWTZDNP2VDTE77ARZPBWYDR7GDWL7",
+          "nonce": "2",
+          "submittedScore": 1000,
+          "aggregateScore": 727,
+          "updatedAt": "1797265083"
+        }
+      ]
+    },
+    "oracleRevocation": {
+      "afterRemoveB": {
+        "isOracleB": false,
+        "score": 0,
+        "submissionCount": 1,
+        "signals": {
+          "txVolume": 100,
+          "credentialCount": 9,
+          "governanceVotes": 100,
+          "accountAgeDays": 100,
+          "defiInteractions": 100,
+          "updatedAt": "1797265083",
+          "oracleCount": 1
+        }
+      },
+      "afterReaddB": {
+        "isOracleB": true,
+        "oracles": [
+          "GCXEPQ6PHUO42ZF5B5DWSDY6YYBKWTZDNP2VDTE77ARZPBWYDR7GDWL7",
+          "GCHI3B7DJSURAG6TL5CJZ3X3EW7AKWHPC4UUUO2F7JYJQZMTGFVBY56G"
+        ],
+        "score": 727,
+        "submissionCount": 2,
+        "nonceB": "2"
+      }
+    },
+    "dispute": {
+      "isDisputed": true,
+      "dispute": {
+        "challenger": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+        "openedAt": "1797265103"
+      },
+      "scoreWhileDisputed": 0
+    },
+    "disputeAfter": {
+      "isDisputed": false,
+      "dispute": null,
+      "score": 727,
+      "corrections": [
+        {
+          "resolver": "GA6IVKFZXRQ4AH4GSE6J5ERC66BAXHH4T7MQO65EP43ULBGMFFQCKXYX",
+          "reason": "Testnet drill: submissions reviewed, no signal changes",
+          "evidenceHash": "08d9ac5f6baa59b86fbcc5f3c93f00a4c3f9e6b3e6d95a88c96e9f90502646c3",
+          "clearSignals": false,
+          "resolvedAt": "1797265113",
+          "priorScore": 727,
+          "newScore": 727
+        }
+      ]
+    },
+    "selectiveDisclosure": {
+      "commitmentMatchesOnChain": true,
+      "disclosureLeaksHiddenClaims": false,
+      "valid": {
+        "ok": true,
+        "errors": [],
+        "subject": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+        "credentialType": "KYC",
+        "disclosedClaims": {
+          "country": "US",
+          "kycLevel": 3
+        },
+        "requirementResults": [
+          {
+            "claim": "kycLevel",
+            "op": "gte",
+            "satisfied": true
+          },
+          {
+            "claim": "country",
+            "op": "in",
+            "satisfied": true
+          }
+        ]
+      },
+      "replaySameChallenge": {
+        "ok": false,
+        "errors": [
+          "challenge unknown, expired or already used"
+        ]
+      },
+      "tamperedClaim": {
+        "ok": false,
+        "errors": [
+          "invalid holder signature",
+          "disclosed claims do not share one Merkle root"
+        ]
+      },
+      "missingRequiredClaim": {
+        "ok": false,
+        "errors": [
+          "requirement not satisfied: kycLevel gte (claim was not disclosed)"
+        ],
+        "subject": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+        "credentialType": "KYC",
+        "disclosedClaims": {
+          "country": "US"
+        },
+        "requirementResults": [
+          {
+            "claim": "kycLevel",
+            "op": "gte",
+            "satisfied": false,
+            "reason": "claim was not disclosed"
+          },
+          {
+            "claim": "country",
+            "op": "in",
+            "satisfied": true
+          }
+        ]
+      },
+      "expiredChallenge": {
+        "ok": false,
+        "errors": [
+          "challenge expired"
+        ]
+      },
+      "presentation": {
+        "version": "oir.pres.v1",
+        "credential": {
+          "issuer": "GDRDXFUDSJJDZQEOV4Q4AQHQEQDAP4TJBIDONROGMIYZ7XBW63ZZ2IUT",
+          "subject": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+          "credentialType": "KYC",
+          "contentHash": "6b20368a437cf6f1371d30b1f22b67a44adcd1ec2eac6d5c1296a468957da501"
+        },
+        "disclosedClaims": [
+          {
+            "name": "country",
+            "value": "US",
+            "salt": "305c2cb08f2dc879035902b326e149d0d814ea3d1da767ae5daa2eb1c45f5768",
+            "path": [
+              {
+                "side": "left",
+                "hash": "b0c6e08bbfd5b0e55479bd0e8d10d6098a6df5c26bd6747740e8e0ff2cbd783c"
+              },
+              {
+                "side": "right",
+                "hash": "e01c9894349cde23742c44d1301eac66fcd4f7136803ca7aab951784d270350f"
+              }
+            ]
+          },
+          {
+            "name": "kycLevel",
+            "value": 3,
+            "salt": "1a7100da4492d948a762c94fd04559a5abc22e25a61fc8c15569872bb357a3ad",
+            "path": [
+              {
+                "side": "left",
+                "hash": "561db32432cc5e4b9e627915cd0111f8b768627c8616597e52ed40eaac5f2808"
+              },
+              {
+                "side": "left",
+                "hash": "f495bc747f0744b9032a682669aa2214e6d5dec1771c185a7209acaf23177f0c"
+              }
+            ]
+          }
+        ],
+        "challenge": {
+          "version": "oir.chal.v1",
+          "verifier": "oir-testnet-evidence-verifier",
+          "purpose": "lending-eligibility-demo",
+          "nonce": "44bc3824eb32b0f3953944767f67a4f3d037efb74735127dc2a85fc5204db9a4",
+          "issuedAt": 1797265114,
+          "expiresAt": 1797265414
+        },
+        "holder": {
+          "address": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+          "signature": "4877d3c319fdf5a25eb33394eff740d8ef6dfab1075522765f1f14c7591a8f8768cd793571d5088fa5ba68d7256bf019a42a76a6a29d1da466aa309979f03e0a"
+        }
+      }
+    },
+    "suspension": {
+      "isSuspended": true,
+      "kycStatus": {
+        "status": "issuer_suspended",
+        "credential": {
+          "issuer": "GDRDXFUDSJJDZQEOV4Q4AQHQEQDAP4TJBIDONROGMIYZ7XBW63ZZ2IUT",
+          "subject": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+          "credentialType": "KYC",
+          "contentHash": "6b20368a437cf6f1371d30b1f22b67a44adcd1ec2eac6d5c1296a468957da501",
+          "issuedAt": "1797265038",
+          "expiresAt": "1860337054"
+        },
+        "issuerSuspended": true
+      },
+      "credentialCount": 0,
+      "score": 700,
+      "signals": {
+        "txVolume": 100,
+        "credentialCount": 0,
+        "governanceVotes": 100,
+        "accountAgeDays": 100,
+        "defiInteractions": 100,
+        "updatedAt": "1797265098",
+        "oracleCount": 2
+      },
+      "disclosure": {
+        "ok": false,
+        "errors": [
+          "credential is not valid (issuer_suspended)"
+        ],
+        "subject": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+        "credentialType": "KYC",
+        "disclosedClaims": {
+          "country": "US",
+          "kycLevel": 3
+        },
+        "requirementResults": [
+          {
+            "claim": "kycLevel",
+            "op": "gte",
+            "satisfied": true
+          },
+          {
+            "claim": "country",
+            "op": "in",
+            "satisfied": true
+          }
+        ]
+      }
+    },
+    "resumed": {
+      "isSuspended": false,
+      "kycStatus": {
+        "status": "valid",
+        "credential": {
+          "issuer": "GDRDXFUDSJJDZQEOV4Q4AQHQEQDAP4TJBIDONROGMIYZ7XBW63ZZ2IUT",
+          "subject": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+          "credentialType": "KYC",
+          "contentHash": "6b20368a437cf6f1371d30b1f22b67a44adcd1ec2eac6d5c1296a468957da501",
+          "issuedAt": "1797265038",
+          "expiresAt": "1860337054"
+        },
+        "issuerSuspended": false
+      },
+      "credentialCount": 2,
+      "score": 727,
+      "disclosure": {
+        "ok": true,
+        "errors": [],
+        "subject": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+        "credentialType": "KYC",
+        "disclosedClaims": {
+          "country": "US",
+          "kycLevel": 3
+        },
+        "requirementResults": [
+          {
+            "claim": "kycLevel",
+            "op": "gte",
+            "satisfied": true
+          },
+          {
+            "claim": "country",
+            "op": "in",
+            "satisfied": true
+          }
+        ]
+      }
+    },
+    "expiry": {
+      "initial": {
+        "expiry": 1797265155,
+        "verify": true,
+        "status": {
+          "status": "valid",
+          "credential": {
+            "issuer": "GDRDXFUDSJJDZQEOV4Q4AQHQEQDAP4TJBIDONROGMIYZ7XBW63ZZ2IUT",
+            "subject": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+            "credentialType": "TEMP",
+            "contentHash": "1fa1367c87df2ffe785e3d79c817633a8d31ef06dad54c06b220c928a1e67f1e",
+            "issuedAt": "1797265128",
+            "expiresAt": "1797265155"
+          },
+          "issuerSuspended": false
+        },
+        "count": 3,
+        "types": [
+          "KYC",
+          "RESIDENCY",
+          "TEMP"
+        ]
+      },
+      "afterExpiry": {
+        "verify": false,
+        "has": true,
+        "status": {
+          "status": "expired",
+          "credential": {
+            "issuer": "GDRDXFUDSJJDZQEOV4Q4AQHQEQDAP4TJBIDONROGMIYZ7XBW63ZZ2IUT",
+            "subject": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+            "credentialType": "TEMP",
+            "contentHash": "1fa1367c87df2ffe785e3d79c817633a8d31ef06dad54c06b220c928a1e67f1e",
+            "issuedAt": "1797265128",
+            "expiresAt": "1797265155"
+          },
+          "issuerSuspended": false
+        },
+        "count": 2,
+        "types": [
+          "KYC",
+          "RESIDENCY",
+          "TEMP"
+        ],
+        "score": 727
+      }
+    },
+    "final": {
+      "profile": {
+        "subject": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+        "hasSoulbound": true,
+        "reputationScore": 727,
+        "credentialCount": 2
+      },
+      "score": 727,
+      "signals": {
+        "txVolume": 100,
+        "credentialCount": 9,
+        "governanceVotes": 100,
+        "accountAgeDays": 100,
+        "defiInteractions": 100,
+        "updatedAt": "1797265098",
+        "oracleCount": 2
+      },
+      "decision": {
+        "address": "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+        "eligible": true,
+        "checkedAt": 1797265164,
+        "checks": [
+          {
+            "id": "identity",
+            "ok": true,
+            "detail": "soulbound identity token present"
+          },
+          {
+            "id": "credential:KYC",
+            "ok": true,
+            "detail": "valid until 1860337054"
+          },
+          {
+            "id": "score",
+            "ok": true,
+            "detail": "score 727 (minimum 500)"
+          },
+          {
+            "id": "freshness",
+            "ok": true,
+            "detail": "66s old (maximum 604800s)"
+          },
+          {
+            "id": "quorum",
+            "ok": true,
+            "detail": "2 submissions (minimum 2)"
+          },
+          {
+            "id": "dispute",
+            "ok": true,
+            "detail": "no open dispute"
+          }
+        ],
+        "warnings": [],
+        "reputation": {
+          "score": 727,
+          "disputed": false,
+          "signalAgeSeconds": 66,
+          "maxSignalAgeSeconds": 604800,
+          "oracleCount": 2,
+          "minOracles": 2,
+          "explanation": {
+            "score": 727,
+            "computedFromSignals": 727,
+            "weightedSum": 72700,
+            "factors": [
+              {
+                "signal": "txVolume",
+                "value": 100,
+                "weight": 250,
+                "points": 250
+              },
+              {
+                "signal": "credentialCount",
+                "value": 9,
+                "weight": 300,
+                "points": 27
+              },
+              {
+                "signal": "governanceVotes",
+                "value": 100,
+                "weight": 150,
+                "points": 150
+              },
+              {
+                "signal": "accountAgeDays",
+                "value": 100,
+                "weight": 150,
+                "points": 150
+              },
+              {
+                "signal": "defiInteractions",
+                "value": 100,
+                "weight": 150,
+                "points": 150
+              }
+            ]
+          }
+        },
+        "policy": {
+          "minScore": 500,
+          "requiredCredentials": [
+            "KYC"
+          ],
+          "maxSignalAgeSeconds": 604800,
+          "minOracleQuorum": 2,
+          "requireKnownDisputeStatus": true
+        },
+        "disclaimer": "This eligibility decision is an illustrative policy over on-chain evidence. It is not a credit rating and is not a guarantee of repayment."
+      },
+      "credentials": [
+        {
+          "type": "KYC",
+          "status": "valid",
+          "expiresAt": 1860337054,
+          "issuerSuspended": false
+        },
+        {
+          "type": "RESIDENCY",
+          "status": "valid",
+          "expiresAt": 0,
+          "issuerSuspended": false
+        },
+        {
+          "type": "TEMP",
+          "status": "expired",
+          "expiresAt": 1797265155,
+          "issuerSuspended": false
+        }
+      ],
+      "disputed": false,
+      "credentialTypes": [
+        "KYC",
+        "RESIDENCY",
+        "TEMP"
+      ],
+      "credentialRegistryBinding": "CC4A4QLHYIMD2RHL3I6QSEE7EPG2MX3554A5CGJMNUTBBCO3H7SDNEHI",
+      "weights": [
+        250,
+        300,
+        150,
+        150,
+        150
+      ],
+      "scoreHistory": [
+        {
+          "oracle": "GCXEPQ6PHUO42ZF5B5DWSDY6YYBKWTZDNP2VDTE77ARZPBWYDR7GDWL7",
+          "nonce": "1",
+          "submittedScore": 1000,
+          "aggregateScore": 0,
+          "updatedAt": "1797265068"
+        },
+        {
+          "oracle": "GCHI3B7DJSURAG6TL5CJZ3X3EW7AKWHPC4UUUO2F7JYJQZMTGFVBY56G",
+          "nonce": "1",
+          "submittedScore": 1000,
+          "aggregateScore": 727,
+          "updatedAt": "1797265073"
+        },
+        {
+          "oracle": "GCXEPQ6PHUO42ZF5B5DWSDY6YYBKWTZDNP2VDTE77ARZPBWYDR7GDWL7",
+          "nonce": "2",
+          "submittedScore": 1000,
+          "aggregateScore": 727,
+          "updatedAt": "1797265083"
+        },
+        {
+          "oracle": "GCHI3B7DJSURAG6TL5CJZ3X3EW7AKWHPC4UUUO2F7JYJQZMTGFVBY56G",
+          "nonce": "2",
+          "submittedScore": 1000,
+          "aggregateScore": 727,
+          "updatedAt": "1797265098"
+        }
+      ],
+      "corrections": [
+        {
+          "resolver": "GA6IVKFZXRQ4AH4GSE6J5ERC66BAXHH4T7MQO65EP43ULBGMFFQCKXYX",
+          "reason": "Testnet drill: submissions reviewed, no signal changes",
+          "evidenceHash": "08d9ac5f6baa59b86fbcc5f3c93f00a4c3f9e6b3e6d95a88c96e9f90502646c3",
+          "clearSignals": false,
+          "resolvedAt": "1797265113",
+          "priorScore": 727,
+          "newScore": 727
+        }
+      ]
+    },
+    "history": {
+      "discoveredTypes": [
+        {
+          "credentialType": "TEMP",
+          "lastLedger": 6248295,
+          "lastEvent": "issued",
+          "issuer": "GDRDXFUDSJJDZQEOV4Q4AQHQEQDAP4TJBIDONROGMIYZ7XBW63ZZ2IUT"
+        },
+        {
+          "credentialType": "REVOKE",
+          "lastLedger": 6248280,
+          "lastEvent": "revoked"
+        },
+        {
+          "credentialType": "RESIDENCY",
+          "lastLedger": 6248278,
+          "lastEvent": "issued",
+          "issuer": "GDRDXFUDSJJDZQEOV4Q4AQHQEQDAP4TJBIDONROGMIYZ7XBW63ZZ2IUT"
+        },
+        {
+          "credentialType": "KYC",
+          "lastLedger": 6248277,
+          "lastEvent": "issued",
+          "issuer": "GDRDXFUDSJJDZQEOV4Q4AQHQEQDAP4TJBIDONROGMIYZ7XBW63ZZ2IUT"
+        }
+      ],
+      "addressEvents": [
+        {
+          "contract": "credentialRegistry",
+          "contractId": "CC4A4QLHYIMD2RHL3I6QSEE7EPG2MX3554A5CGJMNUTBBCO3H7SDNEHI",
+          "kind": "issue",
+          "ledger": 6248295,
+          "ledgerClosedAt": "2026-12-14T16:18:48Z",
+          "txHash": "ff2c8ee0d08e75dc5d648517a2324038e5aa6bc344609b1b1be48b3a0db7c666",
+          "value": [
+            "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+            "TEMP",
+            "GDRDXFUDSJJDZQEOV4Q4AQHQEQDAP4TJBIDONROGMIYZ7XBW63ZZ2IUT"
+          ]
+        },
+        {
+          "contract": "reputationScore",
+          "contractId": "CBAFL2URTHJFHDBZMN5VVDGE75BXVTNRMVIJSUQB2AAQLGPKSUJII2TL",
+          "kind": "resolved",
+          "ledger": 6248292,
+          "ledgerClosedAt": "2026-12-14T16:18:33Z",
+          "txHash": "ae325d7a2d9f818fb3d0f187379ea0a9bb99d726501ae2fbce908cfdba13ec90",
+          "value": [
+            "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+            false
+          ]
+        },
+        {
+          "contract": "reputationScore",
+          "contractId": "CBAFL2URTHJFHDBZMN5VVDGE75BXVTNRMVIJSUQB2AAQLGPKSUJII2TL",
+          "kind": "corrected",
+          "ledger": 6248292,
+          "ledgerClosedAt": "2026-12-14T16:18:33Z",
+          "txHash": "ae325d7a2d9f818fb3d0f187379ea0a9bb99d726501ae2fbce908cfdba13ec90",
+          "value": [
+            "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+            false,
+            727
+          ]
+        },
+        {
+          "contract": "reputationScore",
+          "contractId": "CBAFL2URTHJFHDBZMN5VVDGE75BXVTNRMVIJSUQB2AAQLGPKSUJII2TL",
+          "kind": "dispute",
+          "ledger": 6248290,
+          "ledgerClosedAt": "2026-12-14T16:18:23Z",
+          "txHash": "245752a2c84c9fc5589b95299d5679995b91941cf711cb22867dbe13f965f6bf",
+          "value": [
+            "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+            "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP"
+          ]
+        },
+        {
+          "contract": "reputationScore",
+          "contractId": "CBAFL2URTHJFHDBZMN5VVDGE75BXVTNRMVIJSUQB2AAQLGPKSUJII2TL",
+          "kind": "update",
+          "ledger": 6248289,
+          "ledgerClosedAt": "2026-12-14T16:18:18Z",
+          "txHash": "12bd4ae5c23930ae94d940df82e45838e75736b69457fc37eb9dd0a850d78686",
+          "value": [
+            "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+            "GCHI3B7DJSURAG6TL5CJZ3X3EW7AKWHPC4UUUO2F7JYJQZMTGFVBY56G",
+            1000,
+            727,
+            "2"
+          ]
+        },
+        {
+          "contract": "reputationScore",
+          "contractId": "CBAFL2URTHJFHDBZMN5VVDGE75BXVTNRMVIJSUQB2AAQLGPKSUJII2TL",
+          "kind": "update",
+          "ledger": 6248286,
+          "ledgerClosedAt": "2026-12-14T16:18:03Z",
+          "txHash": "36175c09456527f3747959c5a898a1879651a5b3beb2cbf2ff72b2b5673e2ce3",
+          "value": [
+            "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+            "GCXEPQ6PHUO42ZF5B5DWSDY6YYBKWTZDNP2VDTE77ARZPBWYDR7GDWL7",
+            1000,
+            727,
+            "2"
+          ]
+        },
+        {
+          "contract": "reputationScore",
+          "contractId": "CBAFL2URTHJFHDBZMN5VVDGE75BXVTNRMVIJSUQB2AAQLGPKSUJII2TL",
+          "kind": "update",
+          "ledger": 6248284,
+          "ledgerClosedAt": "2026-12-14T16:17:53Z",
+          "txHash": "ea771c8d5150b11324f6a7400f8fc16d6b5126c7f9b14cecefb497b49bd33afd",
+          "value": [
+            "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+            "GCHI3B7DJSURAG6TL5CJZ3X3EW7AKWHPC4UUUO2F7JYJQZMTGFVBY56G",
+            1000,
+            727,
+            "1"
+          ]
+        },
+        {
+          "contract": "reputationScore",
+          "contractId": "CBAFL2URTHJFHDBZMN5VVDGE75BXVTNRMVIJSUQB2AAQLGPKSUJII2TL",
+          "kind": "update",
+          "ledger": 6248283,
+          "ledgerClosedAt": "2026-12-14T16:17:48Z",
+          "txHash": "76921dd51a626915749c66cc4671e2c6c66bc0c0fdce6a5f997d115da907f11d",
+          "value": [
+            "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+            "GCXEPQ6PHUO42ZF5B5DWSDY6YYBKWTZDNP2VDTE77ARZPBWYDR7GDWL7",
+            1000,
+            0,
+            "1"
+          ]
+        },
+        {
+          "contract": "credentialRegistry",
+          "contractId": "CC4A4QLHYIMD2RHL3I6QSEE7EPG2MX3554A5CGJMNUTBBCO3H7SDNEHI",
+          "kind": "renew",
+          "ledger": 6248282,
+          "ledgerClosedAt": "2026-12-14T16:17:43Z",
+          "txHash": "81e6c684f50f093a82dbbc617494594921e8fc4fee83725b38bbfc9ea9c7537e",
+          "value": [
+            "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+            "KYC",
+            "GDRDXFUDSJJDZQEOV4Q4AQHQEQDAP4TJBIDONROGMIYZ7XBW63ZZ2IUT",
+            "1860337054"
+          ]
+        },
+        {
+          "contract": "credentialRegistry",
+          "contractId": "CC4A4QLHYIMD2RHL3I6QSEE7EPG2MX3554A5CGJMNUTBBCO3H7SDNEHI",
+          "kind": "revoke",
+          "ledger": 6248280,
+          "ledgerClosedAt": "2026-12-14T16:17:33Z",
+          "txHash": "29161ab910792497a5588e4a908ca1a485215d82cde2584b955b2eb8f1d4cecd",
+          "value": [
+            "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+            "REVOKE"
+          ]
+        },
+        {
+          "contract": "credentialRegistry",
+          "contractId": "CC4A4QLHYIMD2RHL3I6QSEE7EPG2MX3554A5CGJMNUTBBCO3H7SDNEHI",
+          "kind": "issue",
+          "ledger": 6248279,
+          "ledgerClosedAt": "2026-12-14T16:17:28Z",
+          "txHash": "688b8736e1a6dcd2891fdef0eeb7611a9bd7b00ec25801e79efe337fb3809ee0",
+          "value": [
+            "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+            "REVOKE",
+            "GDRDXFUDSJJDZQEOV4Q4AQHQEQDAP4TJBIDONROGMIYZ7XBW63ZZ2IUT"
+          ]
+        },
+        {
+          "contract": "credentialRegistry",
+          "contractId": "CC4A4QLHYIMD2RHL3I6QSEE7EPG2MX3554A5CGJMNUTBBCO3H7SDNEHI",
+          "kind": "issue",
+          "ledger": 6248278,
+          "ledgerClosedAt": "2026-12-14T16:17:23Z",
+          "txHash": "089c2c1fab1637e8148cc597ac7cb540f91563cf8d4c31218330132d198c60db",
+          "value": [
+            "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+            "RESIDENCY",
+            "GDRDXFUDSJJDZQEOV4Q4AQHQEQDAP4TJBIDONROGMIYZ7XBW63ZZ2IUT"
+          ]
+        },
+        {
+          "contract": "credentialRegistry",
+          "contractId": "CC4A4QLHYIMD2RHL3I6QSEE7EPG2MX3554A5CGJMNUTBBCO3H7SDNEHI",
+          "kind": "issue",
+          "ledger": 6248277,
+          "ledgerClosedAt": "2026-12-14T16:17:18Z",
+          "txHash": "2bf7578345d6940996a6ea0133d270339e41913590e96159008ad61750730206",
+          "value": [
+            "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+            "KYC",
+            "GDRDXFUDSJJDZQEOV4Q4AQHQEQDAP4TJBIDONROGMIYZ7XBW63ZZ2IUT"
+          ]
+        },
+        {
+          "contract": "soulboundToken",
+          "contractId": "CAOZYKXTWKFPDFZOFVWYLSKO6AVKEDFAAYXUIXBV7H6DYREEMN5UMW5S",
+          "kind": "recovery",
+          "ledger": 6248258,
+          "ledgerClosedAt": "2026-12-14T16:15:43Z",
+          "txHash": "3af27a16b9c93ad00d8b0b56779314f2b63a705a9f473a1caa1e46b63d99d34d",
+          "value": [
+            "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+            "GDYDMC5TSALMH6WDBZOB4YCEH3AJIKAZ3A776UQBFSPDPUC5DZHCW2TR"
+          ]
+        },
+        {
+          "contract": "soulboundToken",
+          "contractId": "CAOZYKXTWKFPDFZOFVWYLSKO6AVKEDFAAYXUIXBV7H6DYREEMN5UMW5S",
+          "kind": "reccancel",
+          "ledger": 6248256,
+          "ledgerClosedAt": "2026-12-14T16:15:33Z",
+          "txHash": "7835089ca1b7325bf97d69cba3912e7daa2496d04ca4df5e4d05bf83ea79bc73",
+          "value": [
+            "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP"
+          ]
+        },
+        {
+          "contract": "soulboundToken",
+          "contractId": "CAOZYKXTWKFPDFZOFVWYLSKO6AVKEDFAAYXUIXBV7H6DYREEMN5UMW5S",
+          "kind": "recovery",
+          "ledger": 6248252,
+          "ledgerClosedAt": "2026-12-14T16:15:13Z",
+          "txHash": "516379944aa72dfc3492dae431d6324409f0aea5c158299b67668b2f96618366",
+          "value": [
+            "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP",
+            "GDYDMC5TSALMH6WDBZOB4YCEH3AJIKAZ3A776UQBFSPDPUC5DZHCW2TR"
+          ]
+        },
+        {
+          "contract": "soulboundToken",
+          "contractId": "CAOZYKXTWKFPDFZOFVWYLSKO6AVKEDFAAYXUIXBV7H6DYREEMN5UMW5S",
+          "kind": "mint",
+          "ledger": 6248224,
+          "ledgerClosedAt": "2026-12-14T16:12:53Z",
+          "txHash": "816ee754108f31d83ac168aba76dd63a7138dd53e77ad1ccbf354538df64b142",
+          "value": [
+            "GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP"
+          ]
+        }
+      ]
+    }
+  },
+  "transactions": [
+    {
+      "label": "credential:issue:KYC",
+      "hash": "2bf7578345d6940996a6ea0133d270339e41913590e96159008ad61750730206"
+    },
+    {
+      "label": "credential:issue:RESIDENCY",
+      "hash": "089c2c1fab1637e8148cc597ac7cb540f91563cf8d4c31218330132d198c60db"
+    },
+    {
+      "label": "credential:issue:REVOKE",
+      "hash": "688b8736e1a6dcd2891fdef0eeb7611a9bd7b00ec25801e79efe337fb3809ee0"
+    },
+    {
+      "label": "credential:revoke:REVOKE",
+      "hash": "29161ab910792497a5588e4a908ca1a485215d82cde2584b955b2eb8f1d4cecd"
+    },
+    {
+      "label": "credential:renew:KYC",
+      "hash": "81e6c684f50f093a82dbbc617494594921e8fc4fee83725b38bbfc9ea9c7537e"
+    },
+    {
+      "label": "oracle:A:submit:nonce1",
+      "hash": "76921dd51a626915749c66cc4671e2c6c66bc0c0fdce6a5f997d115da907f11d"
+    },
+    {
+      "label": "oracle:B:submit:nonce1",
+      "hash": "ea771c8d5150b11324f6a7400f8fc16d6b5126c7f9b14cecefb497b49bd33afd"
+    },
+    {
+      "label": "oracle:A:submit:nonce2",
+      "hash": "36175c09456527f3747959c5a898a1879651a5b3beb2cbf2ff72b2b5673e2ce3"
+    },
+    {
+      "label": "oracle:admin-remove:B",
+      "hash": "4eec9e8b94632177d4bc5bde6fce995d5b49def194484bcc61cb760b31a59b17"
+    },
+    {
+      "label": "oracle:admin-readd:B",
+      "hash": "ee6a4dbd23ef80cc49a3b9b96f803bdc5025d2d5c6e809b5bb8534fe7d6f8a1a"
+    },
+    {
+      "label": "oracle:B:submit:nonce2",
+      "hash": "12bd4ae5c23930ae94d940df82e45838e75736b69457fc37eb9dd0a850d78686"
+    },
+    {
+      "label": "dispute:challenge",
+      "hash": "245752a2c84c9fc5589b95299d5679995b91941cf711cb22867dbe13f965f6bf"
+    },
+    {
+      "label": "dispute:resolve-with-correction",
+      "hash": "ae325d7a2d9f818fb3d0f187379ea0a9bb99d726501ae2fbce908cfdba13ec90"
+    },
+    {
+      "label": "credential:suspend-issuer",
+      "hash": "caea5c7de297fdc89e909ab8ad8ec726b0c07283e08cdbe32c64979c233e6bb7"
+    },
+    {
+      "label": "credential:resume-issuer",
+      "hash": "abab8e8548146141d842120bde21ffb41434e00596209804c3a5e7e3bad5904c"
+    },
+    {
+      "label": "credential:issue:TEMP",
+      "hash": "ff2c8ee0d08e75dc5d648517a2324038e5aa6bc344609b1b1be48b3a0db7c666"
+    }
+  ],
+  "rejections": [
+    {
+      "label": "credential:renew:wrong-signer",
+      "rejected": true,
+      "error": "transaction 6fffd6222204e47e735f3e2448f7f449fe3b30efff05f5836f5ab9943a138f13 failed at ledger 6248281"
+    },
+    {
+      "label": "credential:issue:type-too-long",
+      "rejected": true,
+      "error": "HostError: Error(WasmVm, InvalidAction)"
+    },
+    {
+      "label": "credential:revoke:unauthorized-borrower",
+      "rejected": true,
+      "error": "HostError: Error(WasmVm, InvalidAction)"
+    },
+    {
+      "label": "oracle:A:replay-nonce1",
+      "rejected": true,
+      "error": "HostError: Error(WasmVm, InvalidAction)"
+    },
+    {
+      "label": "oracle:A:duplicate-evidence",
+      "rejected": true,
+      "error": "HostError: Error(WasmVm, InvalidAction)"
+    },
+    {
+      "label": "oracle:unauthorized-submit",
+      "rejected": true,
+      "error": "HostError: Error(WasmVm, InvalidAction)"
+    },
+    {
+      "label": "oracle:borrower-add-oracle",
+      "rejected": true,
+      "error": "transaction a18b362b44b7a6e135d814134531e124a2674e91ad4522c3b28e8a48c5ca0913 failed at ledger 6248285"
+    },
+    {
+      "label": "oracle:B-submit-while-removed",
+      "rejected": true,
+      "error": "HostError: Error(WasmVm, InvalidAction)"
+    },
+    {
+      "label": "dispute:submit-while-disputed",
+      "rejected": true,
+      "error": "HostError: Error(WasmVm, InvalidAction)"
+    },
+    {
+      "label": "dispute:unauthorized-resolve",
+      "rejected": true,
+      "error": "transaction 76f4718b5b257416dd94be3bcbca856ce3dd431293e73c6afd2a06a169baee3c failed at ledger 6248291"
+    },
+    {
+      "label": "credential:renew-while-suspended",
+      "rejected": true,
+      "error": "HostError: Error(WasmVm, InvalidAction)"
+    },
+    {
+      "label": "credential:issue-while-suspended",
+      "rejected": true,
+      "error": "HostError: Error(WasmVm, InvalidAction)"
+    }
+  ],
+  "statusChecks": [
+    {
+      "hash": "2bf7578345d6940996a6ea0133d270339e41913590e96159008ad61750730206",
+      "status": "SUCCESS",
+      "ledger": 6248277
+    },
+    {
+      "hash": "089c2c1fab1637e8148cc597ac7cb540f91563cf8d4c31218330132d198c60db",
+      "status": "SUCCESS",
+      "ledger": 6248278
+    },
+    {
+      "hash": "688b8736e1a6dcd2891fdef0eeb7611a9bd7b00ec25801e79efe337fb3809ee0",
+      "status": "SUCCESS",
+      "ledger": 6248279
+    },
+    {
+      "hash": "29161ab910792497a5588e4a908ca1a485215d82cde2584b955b2eb8f1d4cecd",
+      "status": "SUCCESS",
+      "ledger": 6248280
+    },
+    {
+      "hash": "81e6c684f50f093a82dbbc617494594921e8fc4fee83725b38bbfc9ea9c7537e",
+      "status": "SUCCESS",
+      "ledger": 6248282
+    },
+    {
+      "hash": "76921dd51a626915749c66cc4671e2c6c66bc0c0fdce6a5f997d115da907f11d",
+      "status": "SUCCESS",
+      "ledger": 6248283
+    },
+    {
+      "hash": "ea771c8d5150b11324f6a7400f8fc16d6b5126c7f9b14cecefb497b49bd33afd",
+      "status": "SUCCESS",
+      "ledger": 6248284
+    },
+    {
+      "hash": "36175c09456527f3747959c5a898a1879651a5b3beb2cbf2ff72b2b5673e2ce3",
+      "status": "SUCCESS",
+      "ledger": 6248286
+    },
+    {
+      "hash": "4eec9e8b94632177d4bc5bde6fce995d5b49def194484bcc61cb760b31a59b17",
+      "status": "SUCCESS",
+      "ledger": 6248287
+    },
+    {
+      "hash": "ee6a4dbd23ef80cc49a3b9b96f803bdc5025d2d5c6e809b5bb8534fe7d6f8a1a",
+      "status": "SUCCESS",
+      "ledger": 6248288
+    },
+    {
+      "hash": "12bd4ae5c23930ae94d940df82e45838e75736b69457fc37eb9dd0a850d78686",
+      "status": "SUCCESS",
+      "ledger": 6248289
+    },
+    {
+      "hash": "245752a2c84c9fc5589b95299d5679995b91941cf711cb22867dbe13f965f6bf",
+      "status": "SUCCESS",
+      "ledger": 6248290
+    },
+    {
+      "hash": "ae325d7a2d9f818fb3d0f187379ea0a9bb99d726501ae2fbce908cfdba13ec90",
+      "status": "SUCCESS",
+      "ledger": 6248292
+    },
+    {
+      "hash": "caea5c7de297fdc89e909ab8ad8ec726b0c07283e08cdbe32c64979c233e6bb7",
+      "status": "SUCCESS",
+      "ledger": 6248293
+    },
+    {
+      "hash": "abab8e8548146141d842120bde21ffb41434e00596209804c3a5e7e3bad5904c",
+      "status": "SUCCESS",
+      "ledger": 6248294
+    },
+    {
+      "hash": "ff2c8ee0d08e75dc5d648517a2324038e5aa6bc344609b1b1be48b3a0db7c666",
+      "status": "SUCCESS",
+      "ledger": 6248295
+    }
+  ],
+  "versions": {
+    "reputationAbi": 4,
+    "credentialAbi": 2,
+    "weights": [
+      250,
+      300,
+      150,
+      150,
+      150
+    ],
+    "minOracles": 2,
+    "maxSignalAge": 604800,
+    "disputeWindow": 3600
+  },
+  "credentialPack": {
+    "path": "/tmp/oir-deploy4-out/credential-pack.json",
+    "note": "synthetic fixture; full salts stay off chain in the local pack",
+    "kycContentHash": "6b20368a437cf6f1371d30b1f22b67a44adcd1ec2eac6d5c1296a468957da501",
+    "kycClaimNames": [
+      "birthYear",
+      "country",
+      "fullName",
+      "kycLevel"
+    ],
+    "residencyContentHash": "76da3d956e8ba0b9309d04bbb2f2ea287c89f2ec0443c5f4681d1aed896107c9"
+  }
+}

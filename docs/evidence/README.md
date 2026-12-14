@@ -34,6 +34,34 @@ The contract IDs, admin, oracle set and every transaction hash are listed in
 [`TESTNET_DEPLOYMENT_EVIDENCE.md`](../../TESTNET_DEPLOYMENT_EVIDENCE.md),
 section "Deployment 2".
 
+## Deployment 4 validation drill (2026-12-14)
+
+Deployment 4 is a fresh single-admin validation deployment from current source,
+separate from the live Deployment 3 hosted services.
+
+| File | Contents |
+|---|---|
+| [`deployment4-verification.json`](deployment4-verification.json) | 34 Deployment 4 setup/lifecycle/recovery checks (27 expected SUCCESS, 5 expected FAILED, 2 CLI wrong-auth NOT_FOUND) |
+| [`deployment4-lifecycle-evidence.json`](deployment4-lifecycle-evidence.json) | Full lifecycle state transitions, 16 transaction hashes, 12 negative cases, quota/dispute/correction/selective disclosure/suspension/expiry/history |
+| [`deployment4-recovery-evidence.json`](deployment4-recovery-evidence.json) | Recovery begin/cancel/complete evidence and final token ownership (complete tx `2f6536…`, SUCCESS ledger 6248983; old owner has no token, new owner has the preserved token, pending recovery cleared) |
+| [`deployment4-recovery-early-attempt.json`](deployment4-recovery-early-attempt.json) | Early `complete_recovery` attempt rejected before the contract delay elapsed |
+| [`deployment4-sdk-dual-auth-recovery.json`](deployment4-sdk-dual-auth-recovery.json) | SDK dual-auth recovery rehearsal: all-in-one and prepare/sign/submit handoff begin + old-owner cancel, all SUCCESS; final token holder unchanged and no pending recovery |
+| [`deployment4-sdk-dual-auth-recovery.txt`](deployment4-sdk-dual-auth-recovery.txt) | Captured log of the dual-auth rehearsal, including the first-run orphan begin tx and its cleanup cancel |
+| [`deployment4-lending-cli.json`](deployment4-lending-cli.json) | Lending CLI output for eligible Deployment 4 borrower |
+| [`deployment4-browser-e2e.txt`](deployment4-browser-e2e.txt) | Lending web Playwright tests with mocked Freighter bridge, SEP-53, eligibility and selective disclosure |
+| [`deployment4-app-e2e.txt`](deployment4-app-e2e.txt) | Main app Playwright browser smoke tests (4 passed) |
+| [`deployment4-contracts-verification.txt`](deployment4-contracts-verification.txt) | cargo fmt/clippy/test and WASM manifest verification |
+| [`deployment4-npm-verification.txt`](deployment4-npm-verification.txt) | Earlier clean SDK/backend/app/examples/lending-web lint, build, test and `npm audit` transcript (all suites passing; see also `deployment4-examples-verification.txt` and post-change `dual-auth-verification.txt`) |
+| [`deployment4-examples-verification.txt`](deployment4-examples-verification.txt) | Standalone re-run of dao-governance (15) and identity-verifier (10) |
+| [`dual-auth-verification.txt`](dual-auth-verification.txt) | Post-change SDK lint/build/tests (8 suites, 63 passed, 1 skipped), app lint/tests (40 passed)/build/Playwright (4 passed) transcript |
+| [`deployment-readonly-recheck-2026-12-14.txt`](deployment-readonly-recheck-2026-12-14.txt) | Read-only recheck: Deployment 3 contract/WASM evidence and 2-of-3 admin posture, SDK reads on Deployment 3 and Deployment 4, 34/34 Deployment 4 transaction statuses (including recovery completion) and 16/16 lifecycle transactions re-verified via RPC, final recovery ownership reads, hosted frontend/backend health and served Deployment 3 IDs |
+
+Screenshots: [`../screenshots/deployment4-lending-eligible.png`](../screenshots/deployment4-lending-eligible.png)
+and [`../screenshots/deployment4-disclosure-verified.png`](../screenshots/deployment4-disclosure-verified.png).
+
+Synthetic credential pack and salts used by these tests were kept under `/tmp`
+and are not committed.
+
 ## Captured since 2026-12-14
 
 [`freighter-run.txt`](freighter-run.txt) records a real Freighter run against

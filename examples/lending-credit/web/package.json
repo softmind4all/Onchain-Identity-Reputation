@@ -1,0 +1,37 @@
+{
+  "name": "@stellar-identity/example-lending-credit-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "External Stellar lending integration: Freighter login, on-chain identity/reputation checks and selective disclosure",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.9"
+  },
+  "scripts": {
+    "dev": "next dev -p 3200",
+    "build": "next build",
+    "start": "next start -p 3200",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.mjs",
+    "test:e2e": "playwright test",
+    "lint": "eslint src e2e"
+  },
+  "dependencies": {
+    "@stellar-identity/sdk": "file:../../../sdk",
+    "@stellar/freighter-api": "^6.0.1",
+    "next": "16.5.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^20.12.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "typescript": "^5.4.5",
+    "typescript-eslint": "^8.75.0"
+  }
+}

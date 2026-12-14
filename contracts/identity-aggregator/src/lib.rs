@@ -78,6 +78,9 @@ pub trait ReputationScoreInterface {
         governance_votes: u32,
         account_age_days: u32,
         defi_interactions: u32,
+        nonce: u64,
+        evidence_hash: Bytes,
+        evidence_uri: String,
     );
     fn score(env: Env, subject: Address) -> u32;
 }
@@ -330,9 +333,18 @@ mod tests {
         assert!(world.credentials.verify(&user, &ctype));
 
         // 3. Reputation submission (credentials = 100 → 300/1000)
-        world
-            .reputation
-            .submit_signals(&world.oracle, &user, &100, &100, &0, &50, &25);
+        world.reputation.submit_signals(
+            &world.oracle,
+            &user,
+            &100,
+            &100,
+            &0,
+            &50,
+            &25,
+            &1u64,
+            &Bytes::from_slice(&world.env, &[1u8; 32]),
+            &String::from_str(&world.env, "urn:sha256:agg1"),
+        );
 
         // 4. Aggregated profile reflects all three contracts
         let profile = world.aggregator.profile(&user);
@@ -389,9 +401,18 @@ mod tests {
             &0u64,
         );
         // Only the credential signal: 100 * 300 / 100 = 300.
-        world
-            .reputation
-            .submit_signals(&world.oracle, &user, &0, &100, &0, &0, &0);
+        world.reputation.submit_signals(
+            &world.oracle,
+            &user,
+            &0,
+            &100,
+            &0,
+            &0,
+            &0,
+            &1u64,
+            &Bytes::from_slice(&world.env, &[2u8; 32]),
+            &String::from_str(&world.env, "urn:sha256:agg2"),
+        );
         assert_eq!(world.aggregator.profile(&user).reputation_score, 300);
 
         world.credentials.revoke(&world.issuer, &user, &ctype);
@@ -404,9 +425,18 @@ mod tests {
         assert_eq!(after_revoke.reputation_score, 300);
 
         // The next oracle submission clears the credential signal.
-        world
-            .reputation
-            .submit_signals(&world.oracle, &user, &0, &0, &0, &0, &0);
+        world.reputation.submit_signals(
+            &world.oracle,
+            &user,
+            &0,
+            &0,
+            &0,
+            &0,
+            &0,
+            &2u64,
+            &Bytes::from_slice(&world.env, &[3u8; 32]),
+            &String::from_str(&world.env, "urn:sha256:agg3"),
+        );
         assert_eq!(world.aggregator.profile(&user).reputation_score, 0);
     }
 
@@ -498,9 +528,18 @@ mod tests {
             &Bytes::from_slice(&world.env, &[5u8; 32]),
             &0u64,
         );
-        world
-            .reputation
-            .submit_signals(&world.oracle, &user, &50, &100, &20, &365, &10);
+        world.reputation.submit_signals(
+            &world.oracle,
+            &user,
+            &50,
+            &100,
+            &20,
+            &365,
+            &10,
+            &1u64,
+            &Bytes::from_slice(&world.env, &[4u8; 32]),
+            &String::from_str(&world.env, "urn:sha256:agg4"),
+        );
 
         let cpu_before = world.env.budget().cpu_instruction_cost();
         let mem_before = world.env.budget().memory_bytes_cost();

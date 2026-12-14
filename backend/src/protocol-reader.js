@@ -48,6 +48,40 @@ function hex(bytes) {
   return Buffer.from(bytes).toString("hex");
 }
 
+function jsonSafe(value) {
+  if (typeof value === "bigint") return value.toString();
+  if (value instanceof Uint8Array) return hex(value);
+  if (Array.isArray(value)) return value.map(jsonSafe);
+  if (value && typeof value === "object") {
+    const out = {};
+    for (const [key, item] of Object.entries(value)) out[key] = jsonSafe(item);
+    return out;
+  }
+  return value;
+}
+
+function mapScoreHistory(history) {
+  return history.map((entry) => ({
+    oracle: entry.oracle,
+    nonce: Number(entry.nonce),
+    submittedScore: entry.submittedScore,
+    aggregateScore: entry.aggregateScore,
+    updatedAt: Number(entry.updatedAt),
+  }));
+}
+
+function mapCorrections(corrections) {
+  return corrections.map((entry) => ({
+    resolver: entry.resolver,
+    reason: entry.reason,
+    evidenceHash: hex(entry.evidenceHash),
+    clearSignals: entry.clearSignals,
+    resolvedAt: Number(entry.resolvedAt),
+    priorScore: entry.priorScore,
+    newScore: entry.newScore,
+  }));
+}
+
 function readSourceAccount(env) {
   const secret = env.KEEPER_SECRET ?? env.ORACLE_SECRET;
   if (secret) return Keypair.fromSecret(secret).publicKey();
@@ -144,6 +178,19 @@ export function createProtocolReader(env = process.env) {
     },
 
     /**
+     * Enumerate stored credential types for a subject. Returns `null` when the
+     * deployed bytecode predates ABI v2 (missing getter).
+     */
+    async credentialTypes(address) {
+      const client = await credentialClient();
+      const types = await optionalAbiRead(
+        client.credentialTypes(address),
+        ABI_UNAVAILABLE
+      );
+      return types === ABI_UNAVAILABLE ? null : types;
+    },
+
+    /**
      * Returns `null` when no credential exists, so the API can distinguish
      * "absent" from "revoked" (both have no record; revocation is an event).
      */
@@ -194,14 +241,27 @@ export function createProtocolReader(env = process.env) {
 
     async reputation(address) {
       const client = await reputationClient();
-      const [score, signals, disputeValue, minOracles, maxSignalAge] =
-        await Promise.all([
-          client.score(address),
-          client.signals(address),
-          optionalAbiRead(client.dispute(address), ABI_UNAVAILABLE),
-          client.minOracles(),
-          optionalAbiRead(client.maxSignalAge()),
-        ]);
+      const [
+        score,
+        signals,
+        disputeValue,
+        minOracles,
+        maxSignalAge,
+        weights,
+        credentialRegistry,
+        history,
+        corrections,
+      ] = await Promise.all([
+        client.score(address),
+        client.signals(address),
+        optionalAbiRead(client.dispute(address), ABI_UNAVAILABLE),
+        client.minOracles(),
+        optionalAbiRead(client.maxSignalAge()),
+        optionalAbiRead(client.weights(), ABI_UNAVAILABLE),
+        optionalAbiRead(client.credentialRegistry(), ABI_UNAVAILABLE),
+        optionalAbiRead(client.scoreHistory(address), ABI_UNAVAILABLE),
+        optionalAbiRead(client.corrections(address), ABI_UNAVAILABLE),
+      ]);
       const disputeAvailable = disputeValue !== ABI_UNAVAILABLE;
       return {
         score,
@@ -227,7 +287,42 @@ export function createProtocolReader(env = process.env) {
         oracleCount: signals.oracleCount,
         minOracles,
         maxSignalAge: maxSignalAge == null ? null : Number(maxSignalAge),
+        weights: weights === ABI_UNAVAILABLE ? null : weights,
+        credentialRegistry:
+          credentialRegistry === ABI_UNAVAILABLE ? null : credentialRegistry,
+        scoreHistory:
+          history === ABI_UNAVAILABLE ? null : mapScoreHistory(history),
+        corrections:
+          corrections === ABI_UNAVAILABLE ? null : mapCorrections(corrections),
       };
+    },
+
+    /** On-chain correction history for a subject, or null on pre-v4 ABI. */
+    async corrections(address) {
+      const client = await reputationClient();
+      const corrections = await optionalAbiRead(
+        client.corrections(address),
+        ABI_UNAVAILABLE
+      );
+      return corrections === ABI_UNAVAILABLE ? null : mapCorrections(corrections);
+    },
+
+    /** Recent score update history for a subject, or null on pre-v4 ABI. */
+    async scoreHistory(address) {
+      const client = await reputationClient();
+      const history = await optionalAbiRead(
+        client.scoreHistory(address),
+        ABI_UNAVAILABLE
+      );
+      return history === ABI_UNAVAILABLE ? null : mapScoreHistory(history);
+    },
+
+    /** Recent on-chain events mentioning an address (bounded RPC window). */
+    async history(address) {
+      requireSource();
+      const { getAddressHistory } = await sdk();
+      const events = await getAddressHistory(config, address);
+      return jsonSafe(events);
     },
 
     async oracles() {

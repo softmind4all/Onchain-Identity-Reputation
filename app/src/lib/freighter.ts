@@ -3,6 +3,7 @@ import {
   getNetworkDetails,
   isConnected,
   requestAccess,
+  signAuthEntry as freighterSignAuthEntry,
   signTransaction,
 } from "@stellar/freighter-api";
 import type { Signer } from "@stellar-identity/sdk/browser";
@@ -122,11 +123,30 @@ export type FreighterSign = (
   error?: { message?: string };
 }>;
 
-/** Adapts Freighter's signTransaction to the SDK's Signer interface. */
+export type FreighterSignAuthEntry = (
+  entryXdr: string,
+  opts?: { networkPassphrase?: string; address?: string }
+) => Promise<{
+  signedAuthEntry: string | null;
+  signerAddress: string;
+  error?: { message?: string };
+}>;
+
+function decodeBase64(value: string): Uint8Array {
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes;
+}
+
+/** Adapts Freighter's signing methods to the SDK's Signer interface. */
 export class FreighterSigner implements Signer {
   constructor(
     private readonly address: string,
-    private readonly sign: FreighterSign = signTransaction
+    private readonly sign: FreighterSign = signTransaction,
+    private readonly signAuth: FreighterSignAuthEntry = freighterSignAuthEntry
   ) {}
 
   publicKey(): string {
@@ -145,5 +165,26 @@ export class FreighterSigner implements Signer {
       throw freighterError(result.error, "Freighter did not sign the transaction");
     }
     return result.signedTxXdr;
+  }
+
+  async signAuthEntry(
+    preimageXdr: string,
+    opts: { networkPassphrase: string; address?: string }
+  ): Promise<Uint8Array> {
+    const address = opts.address ?? this.address;
+    const result = await this.signAuth(preimageXdr, {
+      networkPassphrase: opts.networkPassphrase,
+      address,
+    });
+    if (result.error || !result.signedAuthEntry) {
+      throw freighterError(
+        result.error,
+        "Freighter did not sign the authorization entry"
+      );
+    }
+    if (result.signerAddress && result.signerAddress !== address) {
+      throw new Error("Freighter signed the authorization entry with a different account");
+    }
+    return decodeBase64(result.signedAuthEntry);
   }
 }

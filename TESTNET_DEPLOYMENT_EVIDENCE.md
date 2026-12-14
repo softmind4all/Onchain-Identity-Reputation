@@ -15,23 +15,26 @@ It records only public data: contract IDs, transaction hashes, and WASM hashes.
 | Network passphrase | `Test SDF Network ; September 2015` |
 | Soroban RPC | `https://soroban-testnet.stellar.org` |
 | Horizon | `https://horizon-testnet.stellar.org` |
-| Deployment date | 2026-12-03 |
+| Deployment dates | Initial 2026-12-03; latest live Deployment 3 and validation Deployment 4 on 2026-12-14 |
 | Stellar CLI | 30.0.1 |
 | Soroban SDK | 21.7.6 |
 | WASM target | `wasm32v1-none`, optimized release profile |
 
-> **Source/deployment gap:** the repository contains reputation ABI v3 (oracle
-> provenance, dispute window). The bytecode of **Deployment 1** (below)
-> predates it. On 2026-12-13 a **second deployment** from the current source
-> was created; see [Deployment 2](#deployment-2--2026-12-13-abi-v3) at the end
-> of this file. Deployment 1 is unchanged, and no hosted service points at
-> Deployment 2 yet.
+> **Source/deployment versions:** current source contains reputation ABI v4
+> (live credential-registry cap, correction records). **Deployment 3** is the
+> live hosted deployment on reputation v3 (provenance, dispute window; no
+> credential-registry binding). **Deployment 4** is a fresh single-admin validation
+> deployment on reputation v4 from current source. Earlier **Deployment 1** and
+> **Deployment 2** sections below are historical and unchanged; no hosted
+> service points at them.
 
 ## Deployment 3 — 2026-12-14 (current)
 
-This is the current deployment. It runs the current source, including recovery,
-credential renewal and issuer suspension. The admin is a real 2-of-3 Stellar
-account, and the timelock contract holds every contract admin.
+This is the current live hosted deployment. It includes recovery, credential
+renewal and issuer suspension on credential/soulbound ABI v2 and reputation ABI
+v3 (current source adds reputation v4, which is deployed on validation
+Deployment 4). The admin is a real 2-of-3 Stellar account, and the timelock
+contract holds every contract admin.
 
 | Field | Value |
 |---|---|
@@ -105,6 +108,124 @@ The deployment used a throwaway Testnet admin key funded by Friendbot.
 
 **Admin address (public key only):**
 `GB3OAGVM32K675MRT2VIUDJ2C7WNRG7ITW3V7WBXIT5L5UIUSWMQINDY`
+
+---
+
+## Deployment 4 — 2026-12-14 (single-admin validation deployment)
+
+**This is not the live hosted deployment and is not governance-equivalent to
+Deployment 3.** It is a fresh Testnet deployment from current source created to
+run the complete lifecycle drill (`IDENTITY_LIFECYCLE_EVIDENCE.md`) and the
+external lending integration (`EXTERNAL_ECOSYSTEM_INTEGRATION.md`) without
+needing the unavailable Deployment 3 signer keys. The existing hosted Vercel
+and Render services continue to serve Deployment 3.
+
+| Field | Value |
+|---|---|
+| Admin account | `GA6IVKFZXRQ4AH4GSE6J5ERC66BAXHH4T7MQO65EP43ULBGMFFQCKXYX` (single admin, validation only) |
+| Issuer | `GDRDXFUDSJJDZQEOV4Q4AQHQEQDAP4TJBIDONROGMIYZ7XBW63ZZ2IUT` |
+| Oracle A | `GCXEPQ6PHUO42ZF5B5DWSDY6YYBKWTZDNP2VDTE77ARZPBWYDR7GDWL7` (project-operated) |
+| Oracle B | `GCHI3B7DJSURAG6TL5CJZ3X3EW7AKWHPC4UUUO2F7JYJQZMTGFVBY56G` (project-operated; independence not claimed) |
+| Borrower / old owner | `GBA2GALITSOSQH3TK3VUGHYDCF7TWCAOYS45ESEULY7JQ5Y6SIPIGDNP` |
+| Recovery new owner | `GDYDMC5TSALMH6WDBZOB4YCEH3AJIKAZ3A776UQBFSPDPUC5DZHCW2TR` |
+| Recovery delay | 3600 s (contract minimum) |
+| Reputation config | ABI v4, `min_oracles = 2`, `max_signal_age = 604800`, dispute window 3600, credential registry bound, provenance recorded for A and B |
+| Credential config | ABI v2, issuer authorized |
+
+| Contract | Contract ID | Uploaded WASM SHA-256 | Deploy tx |
+|---|---|---|---|
+| soulbound-token | `CAOZYKXTWKFPDFZOFVWYLSKO6AVKEDFAAYXUIXBV7H6DYREEMN5UMW5S` | `dd12a3d732ab1c9185637e917f735685d10ec0ec163cd134283e9d0e497d1aa2` | `4853c26c33905e230d1b4433fb6ba01296ba31fc357fb9ee65ee91138be36e3b` |
+| credential-registry | `CC4A4QLHYIMD2RHL3I6QSEE7EPG2MX3554A5CGJMNUTBBCO3H7SDNEHI` | `5694db27292c4b92db0bb9628999de5dd274cfe34ac23d15f9d719f6df2a1e38` | `8d2559bb792629ae59ae8f4e8c679eb7874913c33d188ad2e89fe0fc7d774993` |
+| reputation-score | `CBAFL2URTHJFHDBZMN5VVDGE75BXVTNRMVIJSUQB2AAQLGPKSUJII2TL` | `95f689b6c6388388fecd67a4f9f926791f5aefa90597efb7d9121e786dcd1081` | `00399be7a40d81e8bdf78af18764bdd0b6679836886d7f646962506fb777448b` |
+| identity-aggregator | `CAPMPQMGE5XVZW22PUXKA6ON7NSYV6ZJLOQPD7OZW4QYQTRUAC5SJBPC` | `03e6b8cb3432c9e3699020f729699119359c7e1406655bdb92c3937719e9dbf0` | `99a419f22a74204ed124424295b9d22565097b9be178f4e9805ef6819f7c4331` |
+
+The uploaded WASM hashes are the raw hashes reported by `stellar contract
+upload`; they differ from the path-remapped hashes in
+`contracts/wasm-manifest.json`, and both are recorded without editing one to
+match the other.
+
+Read-only recheck on 2026-12-14 confirmed 34/34 recorded setup/lifecycle/recovery
+transactions and 16/16 lifecycle transactions still match RPC, plus 11/11 SDK
+reads on Deployment 4; see
+[`docs/evidence/deployment-readonly-recheck-2026-12-14.txt`](docs/evidence/deployment-readonly-recheck-2026-12-14.txt).
+
+Recovery request 2 was completed after the contract-delayed `executableAt`:
+transaction `2f6536daba42f862b4e9a20cb7cbf7231ef1af6234a24fb2008390f15e54cb2a`
+(SUCCESS, ledger 6248983). Final state verified from RPC: old owner has no token,
+new owner `GDYDMC5T…W2TR` holds the token with the preserved URI
+`ipfs://oir-deployment4-identity` and `issuedAt = 1797264773`, and pending
+recovery is cleared. Evidence:
+[`docs/evidence/deployment4-recovery-evidence.json`](docs/evidence/deployment4-recovery-evidence.json).
+
+### SDK dual-auth recovery rehearsal (2026-12-14, after completion)
+
+The new SDK dual-authorization flow was exercised on Deployment 4 with token
+holder `GDYDMC5T…W2TR` as old owner, `GBA2GALIT…DNP` as destination candidate,
+and the Deployment 4 admin as transaction source. A local guard rejected
+single-signer `beginRecovery` before submission. Both real flows succeeded and
+each pending request was cancelled by the old owner, leaving the token holder
+unchanged and no pending recovery:
+
+| Flow | Transaction | Status |
+|---|---|---|
+| All-in-one `beginRecovery(admin, oldOwner, newOwner, newOwnerSigner)` | `e3c7fec8f8b2584005ac676ce82187b6c3fda258a800fb6bdedecf03443e1dad` | SUCCESS, ledger 6249134 |
+| All-in-one cancel by old owner | `ee09c6486a3857171af06380d64800872f10da9b11369e2de39d2adc3a51f4fd` | SUCCESS, ledger 6249135 |
+| Handoff `prepareBeginRecovery` → `signBeginRecoveryAuth` → `submitBeginRecovery` | `26e92658b67234fd0115001874d80f99ce07a8a721e0ec2cfa2d024db68c4657` | SUCCESS, ledger 6249136 |
+| Handoff cancel by old owner | `16180188fef2a214e90318186a7c2ef2b62aa98ed68cafe0dfcf3cbe1726ed95` | SUCCESS, ledger 6249137 |
+
+A first run stopped on evidence JSON serialization after its `begin_recovery`
+transaction `674c187f549b6fdf1e5f013874a325ef6deba847b433d42f5d45886aa96f15b7`
+succeeded (SUCCESS, ledger 6249131); preflight cleanup cancelled it with
+`4f6e0f62c77b9adcfaf543068d4efdf22c5567e5a713fe4ac4d4b34d99539b5d` (SUCCESS,
+ledger 6249133). Full record:
+[`docs/evidence/deployment4-sdk-dual-auth-recovery.json`](docs/evidence/deployment4-sdk-dual-auth-recovery.json)
+and [`docs/evidence/deployment4-sdk-dual-auth-recovery.txt`](docs/evidence/deployment4-sdk-dual-auth-recovery.txt).
+
+### Deployment 4 initialization and configuration transactions
+
+All verified SUCCESS with Soroban RPC; machine-readable record in
+[`docs/evidence/deployment4-verification.json`](docs/evidence/deployment4-verification.json).
+
+| Action | Transaction |
+|---|---|
+| Upload soulbound / credential / reputation / aggregator WASM | `1274a53d…`, `80682ccd…`, `c87fd022…`, `0cba296b…` |
+| Deploy soulbound / credential / reputation / aggregator | see table above |
+| Initialize soulbound | `768ef59551a260c56be54bc4ba0583bcd3a34f3d97397cd5349443f65efcc99c` |
+| Initialize credential | `472e775acbd997b9bde32b913427dcbeecb9975d0244ebb4f2ac525470807eea` |
+| Initialize reputation | `222cc789cc120e0c8be923e986587ffcb76482fb401c73430746bd87cfc3ec33` |
+| Initialize aggregator | `020553427ff10bf39226bf4c6f2681efeec211c9d4c42b8991fc1b03c617fed1` |
+| Add oracle A | `aa8cd759c3e1c6a6c1f85ab50721e0591980a802699b891a4d35d89216db8326` |
+| Add oracle B | `5fe3015921ef532c02d999660c2b8e308d5df143ac084bccecdbacc6b6252c8f` |
+| Set min oracles 2 | `16339b67e2c2191c1c0b2540e16afcf84c3d850e338dc634531fc11fbdae382d` |
+| Set max signal age 604800 | `89b0f3920fc7bff0bab98dc5b18e093576ed09dfd17937a40f1293919098c64d` |
+| Set dispute window 3600 | `39a0daa6c02171e0ba83a86ebbbb10ec86b7cc4b999c2f936faab04f36ebcb70` |
+| Bind credential registry | `45a9b6525116377cd4d3d8deb253397d20c9ea535cc37f37d98f22545681d199` |
+| Oracle provenance A | `74569171b81732d5beefaf7c41b21057ba6b611881724ebbdbfabd855e6acc9d` |
+| Oracle provenance B | `c594a8b3f8b383d77ac4aa31b0733b02a6c6e83fa3625fd498ebd85a01fbb7ff` |
+| Add issuer | `1d0525ac9338d1d7c54c681aaa8b5a316447e065f0e5ed962641ef6ecf33ce1d` |
+| Set recovery delay 3600 | `df92c874d7c82e06b8ac44cbb20fbc1227126b90f418ff7f917731aa74aa1398` |
+| Mint borrower soulbound | `816ee754108f31d83ac168aba76dd63a7138dd53e77ad1ccbf354538df64b142` |
+
+Lifecycle, rejection, recovery, oracle, dispute and selective-disclosure
+transaction hashes are listed in
+[`IDENTITY_LIFECYCLE_EVIDENCE.md`](IDENTITY_LIFECYCLE_EVIDENCE.md) and the raw
+state evidence. Negative paths that reached the ledger and failed on chain are
+recorded here rather than hidden:
+
+| Action | Expected | Status | Transaction | Ledger |
+|---|---|---|---|---|
+| Recovery begin with wrong multi-auth signer (attempt 1) | FAILED | FAILED | `a4df926e0aa57f15968ce4ecd634e0592df170bf55349b5d9f5808e2e1aaf661` | 6248247 |
+| Recovery begin with wrong multi-auth signer (attempt 2) | FAILED | FAILED | `dea1c91bc8ca0aa45c2b74bcaa343a1e3e9947b9c67945c729e44b9fc1f2f19d` | 6248250 |
+| Wrong-signer credential renewal | FAILED | FAILED | `6fffd6222204e47e735f3e2448f7f449fe3b30efff05f5836f5ab9943a138f13` | 6248281 |
+| Borrower calls `add_oracle` | FAILED | FAILED | `a18b362b44b7a6e135d814134531e124a2674e91ad4522c3b28e8a48c5ca0913` | 6248285 |
+| Unauthorized dispute resolve | FAILED | FAILED | `76f4718b5b257416dd94be3bcbca856ce3dd431293e73c6afd2a06a169baee3c` | 6248291 |
+| CLI single-signer recovery begin attempts (rejected at submission) | FAILED | NOT_FOUND (never accepted) | `b00626a3…`, `b350bbb2…` | — |
+| Early `complete_recovery` before contract delay | Rejected at simulation | not submitted | simulation failure (`InvalidAction`) | — |
+
+Evidence index: [`docs/evidence/README.md`](docs/evidence/README.md) (Deployment
+4 section). Screenshots:
+[`docs/screenshots/deployment4-lending-eligible.png`](docs/screenshots/deployment4-lending-eligible.png),
+[`docs/screenshots/deployment4-disclosure-verified.png`](docs/screenshots/deployment4-disclosure-verified.png).
 
 ---
 
@@ -233,9 +354,12 @@ After revocation (against v2):
 }
 ```
 
-The score stayed at 662 because reputation signals are oracle-fed and are not
-recomputed on chain when a credential is revoked. This is intended behavior; the
-oracle must submit refreshed signals.
+At the time of this historical v2 run the score stayed at 662 because that
+deployment had no credential-registry binding; the oracle had to submit
+refreshed signals. In ABI v4 with the registry bound (Deployment 4; live Deployment 3 runs reputation v3 without the binding), `score()`/`signals()` apply the live registry credential cap on
+every read, so credential changes take effect without resubmission (see the
+Deployment 4 suspension/resume result: 727 -> 700 -> 727 with unchanged oracle
+`updatedAt`).
 
 ---
 
@@ -341,12 +465,14 @@ active, a transaction sourced from the admin account needs two signatures, so
 the single-key backend can no longer submit as that oracle or call the admin
 endpoints. With `min_oracles = 2`, the score then drops to 0.
 
-## Timelock controller (not deployed)
+## Timelock controller (2026-12-04 historical snapshot: not yet deployed; deployed later in Deployment 3)
 
 [`contracts/timelock-controller`](contracts/timelock-controller) is implemented
 and tested (14 tests, including a cross-contract test that proves the contract
-address satisfies a target's `admin.require_auth()`). It has **not been
-deployed** and no live contract has been handed over to it.
+address satisfies a target's `admin.require_auth()`). It had **not been
+deployed as of 2026-12-04**; later Deployment 3 deployed the timelock
+(`CDDQPJV5Q6J6VQLUCXHHEOOOUAB34DL55T3SOBVUXEKNKZZRJPCC4YLN`) and handed all four
+protocol contract admins to it unless noted otherwise in the sections above.
 
 [`scripts/migrate-to-timelock.sh`](scripts/migrate-to-timelock.sh) implements
 the deploy, handover, schedule, execute, cancel and verify stages.

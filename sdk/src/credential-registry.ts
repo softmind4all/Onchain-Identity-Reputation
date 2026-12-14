@@ -3,6 +3,7 @@ import { toCredential } from "./convert";
 import type { SignerLike } from "./signer";
 import type {
   Credential,
+  CredentialStatusResult,
   StellarIdentityConfig,
   TransactionResult,
 } from "./types";
@@ -26,6 +27,11 @@ export class CredentialRegistryClient extends SorobanContractClient {
     admin: string
   ): Promise<TransactionResult> {
     return this.submit("initialize", [this.addressArg(admin)], signer);
+  }
+
+  /** Contract ABI version (2 adds renewal, suspension and type enumeration). */
+  async version(): Promise<number> {
+    return this.simulate<number>("version");
   }
 
   async addIssuer(
@@ -65,6 +71,19 @@ export class CredentialRegistryClient extends SorobanContractClient {
   /** Returns true if the issuer is suspended. */
   async isSuspended(issuer: string): Promise<boolean> {
     return this.simulate<boolean>("is_suspended", [this.addressArg(issuer)]);
+  }
+
+  /**
+   * Enumerate credential types currently stored for a subject (including
+   * expired ones). Requires credential-registry ABI v2 or later; older
+   * deployments do not have this getter and callers can fall back to
+   * `discoverCredentialTypes`.
+   */
+  async credentialTypes(subject: string): Promise<string[]> {
+    const raw = await this.simulate<unknown>("credential_types", [
+      this.addressArg(subject),
+    ]);
+    return Array.isArray(raw) ? raw.map(String) : [];
   }
 
   /** Extend or clear the expiry. Only the issuing issuer may renew. */
@@ -114,6 +133,35 @@ export class CredentialRegistryClient extends SorobanContractClient {
       [this.addressArg(subject), this.stringArg(credentialType)],
       signer
     );
+  }
+
+  /**
+   * Classify a credential's current status in one call. Distinguishes absent,
+   * issuer-suspended, expired and valid using on-chain state.
+   */
+  async credentialStatus(
+    subject: string,
+    credentialType: string
+  ): Promise<CredentialStatusResult> {
+    if (!(await this.has(subject, credentialType))) {
+      return { status: "absent", credential: null, issuerSuspended: false };
+    }
+    const credential = toCredential(
+      await this.simulate<unknown>("get", [
+        this.addressArg(subject),
+        this.stringArg(credentialType),
+      ])
+    );
+    const issuerSuspended = await this.isSuspended(credential.issuer);
+    if (issuerSuspended) {
+      return { status: "issuer_suspended", credential, issuerSuspended: true };
+    }
+    const valid = await this.verify(subject, credentialType);
+    return {
+      status: valid ? "valid" : "expired",
+      credential,
+      issuerSuspended: false,
+    };
   }
 
   /** Returns true if the credential exists and has not expired. */

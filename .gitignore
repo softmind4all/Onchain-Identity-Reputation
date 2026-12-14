@@ -10,6 +10,7 @@ deployments/
 
 # Next.js build output
 app/.next/
+examples/lending-credit/web/.next/
 sdk/dist/
 
 # Test and typecheck output
@@ -17,6 +18,8 @@ coverage/
 *.tsbuildinfo
 app/test-results/
 app/playwright-report/
+examples/lending-credit/web/test-results/
+examples/lending-credit/web/playwright-report/
 
 # Vercel CLI link metadata
 .vercel/

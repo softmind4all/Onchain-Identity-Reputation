@@ -15,7 +15,11 @@ describe("browser entry point", () => {
   it("does not export keypair signing", () => {
     expect(browser).not.toHaveProperty("KeypairSigner");
     expect(browser).not.toHaveProperty("asSigner");
+    expect(browser).not.toHaveProperty("KeypairMessageSigner");
     expect(root).toHaveProperty("KeypairSigner");
+    expect(typeof browser.PresentationVerifier).toBe("function");
+    expect(typeof browser.getTransactionStatus).toBe("function");
+    expect(typeof browser.getAddressHistory).toBe("function");
   });
 });
 

@@ -28,6 +28,10 @@
     "./commitment": {
       "types": "./dist/commitment.d.ts",
       "default": "./dist/commitment.js"
+    },
+    "./disclosure": {
+      "types": "./dist/disclosure.d.ts",
+      "default": "./dist/disclosure.js"
     }
   },
   "sideEffects": false,

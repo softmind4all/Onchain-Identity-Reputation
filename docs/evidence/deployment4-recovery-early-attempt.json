@@ -1,0 +1,11 @@
+{
+  "request": {
+    "newOwner": "GDYDMC5TSALMH6WDBZOB4YCEH3AJIKAZ3A776UQBFSPDPUC5DZHCW2TR",
+    "requestedAt": "1797264943",
+    "executableAt": "1797268543"
+  },
+  "attempt": {
+    "rejected": true,
+    "error": "HostError: Error(WasmVm, InvalidAction)"
+  }
+}

@@ -1,8 +1,10 @@
 # Credential lifecycle: renewal and issuer suspension
 
-Status: **implemented in source; not deployed.** The `credential-registry`
-contract now supports renewal and issuer suspension with tests. Deployment 2
-runs the old bytecode, so the live site cannot use these methods yet.
+Status: **implemented and deployed on Deployment 3 and Deployment 4.**
+Deployment 3 (live hosted services) and the Deployment 4 validation deployment
+run credential ABI v2 with renewal and issuer suspension. Live evidence is in
+[`IDENTITY_LIFECYCLE_EVIDENCE.md`](../IDENTITY_LIFECYCLE_EVIDENCE.md) and
+[`docs/evidence/deployment4-lifecycle-evidence.json`](evidence/deployment4-lifecycle-evidence.json).
 
 ## Renewal
 
@@ -39,4 +41,5 @@ and leaves existing credentials valid. Suspension stops both until resumed.
 
 - Revocation remains available to the issuer and the admin.
 - There is no event-based index of suspensions; read `is_suspended`.
-- The deployed contract does not have these methods. A redeploy is required.
+- Deployment 3 and Deployment 4 have these methods (ABI v2). Older deployments (1 and 2) do not.
+- When the reputation contract is bound to the credential registry (`set_credential_registry`; deployed with reputation ABI v4 on Deployment 4, while live Deployment 3 runs reputation v3 without the binding), `score()` and `signals()` call `credential_count` live, so suspension/resume, expiry and revocation change the credential signal and score immediately without an oracle resubmission (Deployment 4 observed 727 → 700 → 727 with oracle `updatedAt` unchanged). If no registry is bound, only the oracle-submitted credential signal applies and an oracle must resubmit.

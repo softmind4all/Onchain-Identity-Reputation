@@ -59,18 +59,18 @@ Latest result:
 |---|---|
 | `cargo fmt --all -- --check` | Pass |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Pass |
-| `cargo test --workspace` | **106 passed**, 0 failed (3 ignored gas benchmarks) |
-| `cargo build --workspace --target wasm32v1-none --release` | 5 contracts built |
+| `cargo test --workspace` | **123 passed**, 0 failed (3 ignored gas benchmarks) |
+| `./scripts/build-wasm.sh --check` | 5 contracts match manifest |
 
-Test breakdown:
+Test breakdown (latest validation run):
 
 | Crate | Tests |
 |---|---|
-| `credential-registry` | 20 |
-| `identity-aggregator` | 9 |
-| `reputation-score` | 45 |
-| `soulbound-token` | 18 |
-| `timelock-controller` | 14 |
+| `credential-registry` | 23 passed, 1 ignored |
+| `identity-aggregator` | 9 passed, 1 ignored |
+| `reputation-score` | 56 passed, 1 ignored |
+| `soulbound-token` | 21 passed |
+| `timelock-controller` | 14 passed |
 
 ---
 
@@ -88,7 +88,7 @@ npm test
 |---|---|
 | `npm run lint` | Pass (ESLint 10 flat config, 0 errors) |
 | `npm run build` | Pass (`tsc`) |
-| `npm test` | **39 passed**, 1 skipped (Testnet E2E) |
+| `npm test` | **63 passed**, 1 skipped (opt-in Testnet E2E), 8 suites passed |
 
 The SDK Jest config transpiles `@stellar/stellar-sdk`'s ESM-only dependencies
 with Babel so the real packages are exercised rather than mocked.
@@ -108,8 +108,8 @@ npm test -- --runInBand src/__tests__/testnet.integration.test.ts
 ```
 
 This test is **not** part of the default run and was **not executed** in the
-2026-12-04 pass (no Testnet secret was available in the environment). The last
-recorded live run is in
+2026-12-14 pass; live Deployment 4 evidence was produced by the dedicated
+lifecycle scripts and read-only checks. The last recorded live runs are in
 [`TESTNET_DEPLOYMENT_EVIDENCE.md`](TESTNET_DEPLOYMENT_EVIDENCE.md).
 
 ---
@@ -182,7 +182,7 @@ npm run build
 
 | Check | Result |
 |---|---|
-| `npm test` | **38 passed**, 7 suites |
+| `npm test` | **40 passed**, 7 suites |
 | `npm run build` | Pass (Next.js 16.5.0, Turbopack) |
 
 The suite covers the shared components plus the network guard
@@ -195,8 +195,9 @@ the salted-commitment helper used by the issuance form
 resolve the `file:../sdk` symlink, which points outside `app/`. Without it, the
 Next 16 build fails with `Module not found: Can't resolve '@stellar-identity/sdk'`.
 
-`next lint` is deprecated/removed in Next 16; the app has no active ESLint
-configuration. Type checking runs as part of `next build`.
+`next lint` is deprecated/removed in Next 16; the app now uses ESLint 10 flat
+configuration (`npm run lint`, covering `src` and `e2e`). Type checking also runs
+as part of `next build`.
 
 ---
 
@@ -250,21 +251,26 @@ libraries; CI installs them with `npx playwright install --with-deps chromium`.
 
 ## 9. Known gaps
 
-- Browser smoke coverage exists (`app/e2e/ui.spec.ts`); the real Freighter
-  extension flow is not automated because CI has no extension profile.
+- Browser smoke coverage exists (`app/e2e/ui.spec.ts`, 4 Playwright tests);
+  the lending web gateway has 2 Playwright tests using a mocked Freighter
+  postMessage bridge. The real Freighter extension run is recorded manually in
+  `docs/evidence/freighter-run.txt` and is not automated in CI.
 - Coverage thresholds are per-module for the SDK and app (Jest's global
   threshold double-counts harness files under ts-jest/next-jest); the backend
   uses a global floor.
 - No load, gas, or size-budget benchmarks.
-- No coverage thresholds enforced.
-- The Testnet E2E test is manual and was not run in this pass (no Testnet
-  secret); its last recorded live run is 2026-12-03.
+- The opt-in SDK Testnet integration test was not run in the final validation
+  run; live Deployment 4 evidence comes from the recorded lifecycle scripts and
+  read-only checks.
 - `cargo audit` runs in CI; two advisories in `soroban-env-host`'s host-only
   dependency tree are documented ignores in `.cargo/audit.toml`.
-- The timelock controller is not deployed and the live admin migration has not
-  been executed (no admin keys or Stellar CLI in the build environment).
-- WASM artifacts cannot be byte-compared with the deployed ones without
-  `stellar contract build` 30.0.1; source is ahead of the live bytecode.
+- Deployment 3 (live hosted services) has the 2-of-3 admin and timelock holding
+  all four protocol contract admins, but all signer keys are project-workspace
+  controlled. Deployment 4 is the single-admin validation deployment from
+  current source; hosted services remain on Deployment 3. Raw uploaded WASM
+  hashes differ from path-remapped manifest hashes and both are recorded in
+  `TESTNET_DEPLOYMENT_EVIDENCE.md`.
+- No independent audit, independent oracle operators or Mainnet deployment.
 
 ## 10. Acceptance run (2026-12-07, `fb1341f`)
 
@@ -273,7 +279,6 @@ libraries; CI installs them with `npx playwright install --with-deps chromium`.
 | Contracts | 106 tests; fmt, clippy, reproducible 5-contract wasm manifest, `cargo audit` all pass |
 | SDK | clean `npm ci`; build, lint, 33 tests pass (1 Testnet test skipped) |
 | Backend | clean `npm ci`; 80 tests pass (scoring v3, metrics, key rotation, alerting, shared idempotency) |
-| Frontend | clean `npm ci`; 31 tests pass; Playwright browser smoke test passes; Next 16 production build passes |
 | CI | Contracts/SDK/Backend/Frontend workflows green on `fb1341f` |
 | Security workflow | did not run on `fb1341f` (lockfile-only trigger); last green `bc72c58` |
 | Testnet | deployment IDs and 3 deploy transactions re-checked read-only; E2E not re-run |
@@ -315,12 +320,22 @@ the full gap audit and feature-to-evidence matrix.
 
 | Layer | Result |
 |---|---|
-| Contracts | 106 tests, 0 failed (20 credential, 9 aggregator, 45 reputation, 18 soulbound, 14 timelock); fmt, clippy and 5/5 wasm manifest pass |
-| SDK | build, lint and 39 tests pass; 1 opt-in Testnet test skipped; `npm pack` lists 28 files including README |
-| Backend | 125 tests pass across 13 suites; TTL keeper now submits signed transactions and requires a signer |
-| Frontend | 38 unit tests pass; 4 Playwright E2E tests pass against a production build |
-| Live reads | 11/11 SDK Testnet reads pass; evidence script confirms all 4 wasm hashes; admin posture shows one signer |
-| Load | `/health` only: 4314 req/s, p50 9.4 ms, p99 38.9 ms at 50 concurrent clients |
-| Known gap | Live bytecode lacks `is_suspended` and `recovery`; redeploy needs the admin key and approval |
+| Contracts (2026-12-14 validation pass) | 123 passed, 0 failed, 3 ignored gas benchmarks (credential 23, aggregator 9, reputation 56, soulbound 21, timelock 14); fmt, clippy pass; 5/5 wasm manifest check pass after intentional manifest refresh |
+| SDK | build, lint pass; 8 suites / 63 tests pass, 1 opt-in Testnet test skipped (dual-auth auth-entry/handoff tests included) |
+| Backend | 133 tests pass across 14 suites |
+| Main app | lint pass; 40 unit tests; production build passes; 4 Playwright browser tests pass |
+| Lending example | root CLI/web-shared tests 22 pass; web lint/typecheck/6 unit tests/production build pass; live Playwright 2 tests pass against Deployment 4 (mocked Freighter bridge) |
+| Other examples | dao-governance 15 pass; identity-verifier 10 pass |
+| Testnet | Deployment 3 live; Deployment 4 validation deployment lifecycle 16 lifecycle txs SUCCESS, 5 expected on-chain failures, recovery begin/cancel/complete evidence, SDK dual-auth recovery all-in-one and handoff rehearsal SUCCESS with state restored, external lending CLI/browser evidence |
+| Known gaps | No independent audit or independent validators; oracle operators project-controlled; real Freighter extension not automated for lending page or recovery handoff UI; event history bounded by RPC window |
 
-Raw output: [`docs/evidence/upgrade-2026-12-14.txt`](docs/evidence/upgrade-2026-12-14.txt).
+Raw output: [`docs/evidence/deployment4-contracts-verification.txt`](docs/evidence/deployment4-contracts-verification.txt),
+[`docs/evidence/deployment4-npm-verification.txt`](docs/evidence/deployment4-npm-verification.txt),
+[`docs/evidence/deployment4-examples-verification.txt`](docs/evidence/deployment4-examples-verification.txt),
+[`docs/evidence/dual-auth-verification.txt`](docs/evidence/dual-auth-verification.txt),
+[`docs/evidence/deployment4-sdk-dual-auth-recovery.json`](docs/evidence/deployment4-sdk-dual-auth-recovery.json),
+[`docs/evidence/deployment4-app-e2e.txt`](docs/evidence/deployment4-app-e2e.txt),
+[`docs/evidence/deployment4-browser-e2e.txt`](docs/evidence/deployment4-browser-e2e.txt),
+[`docs/evidence/README.md`](docs/evidence/README.md) for the full Deployment 4
+evidence index including lifecycle JSON, recovery evidence, and transaction
+verification.

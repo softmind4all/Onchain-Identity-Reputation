@@ -38,6 +38,11 @@ const TTL_EXTEND_TO: u32 = 100_000;
 /// token before the owner can react; one week gives the owner time to cancel.
 const DEFAULT_RECOVERY_DELAY: u64 = 7 * 24 * 60 * 60;
 const MIN_RECOVERY_DELAY: u64 = 60 * 60;
+/// Upper bound prevents an admin from configuring a delay that is effectively
+/// permanent while still allowing long custody windows.
+const MAX_RECOVERY_DELAY: u64 = 365 * 24 * 60 * 60;
+/// Bounded metadata URI to avoid arbitrary on-chain storage.
+pub const MAX_URI_LEN: u32 = 512;
 
 // ── Storage keys ────────────────────────────────────────────────────────────
 
@@ -120,6 +125,9 @@ impl SoulboundToken {
         if uri.is_empty() {
             panic!("uri cannot be empty");
         }
+        if uri.len() > MAX_URI_LEN {
+            panic!("uri too long");
+        }
 
         let key = DataKey::Token(recipient.clone());
         if env.storage().persistent().has(&key) {
@@ -189,6 +197,9 @@ impl SoulboundToken {
         if seconds < MIN_RECOVERY_DELAY {
             panic!("recovery delay too short");
         }
+        if seconds > MAX_RECOVERY_DELAY {
+            panic!("recovery delay too long");
+        }
         env.storage()
             .instance()
             .set(&DataKey::RecoveryDelay, &seconds);
@@ -233,10 +244,13 @@ impl SoulboundToken {
         }
 
         let now = env.ledger().timestamp();
+        let executable_at = now
+            .checked_add(read_recovery_delay(&env))
+            .expect("recovery delay overflow");
         let request = RecoveryRequest {
             new_owner: new_owner.clone(),
             requested_at: now,
-            executable_at: now + read_recovery_delay(&env),
+            executable_at,
         };
         let key = DataKey::Recovery(old_owner.clone());
         env.storage().persistent().set(&key, &request);
@@ -543,5 +557,31 @@ mod tests {
         client.mint(&old, &String::from_str(&env, "ipfs://Qm"));
         env.mock_auths(&[]);
         assert!(client.try_begin_recovery(&old, &new).is_err());
+    }
+
+    #[test]
+    #[should_panic(expected = "recovery delay too long")]
+    fn overly_long_recovery_delay_is_rejected() {
+        let (_env, _admin, client) = setup();
+        client.set_recovery_delay(&(MAX_RECOVERY_DELAY + 1));
+    }
+
+    #[test]
+    fn recovery_delay_bounds_are_configurable() {
+        let (_env, _admin, client) = setup();
+        client.set_recovery_delay(&MIN_RECOVERY_DELAY);
+        assert_eq!(client.recovery_delay(), MIN_RECOVERY_DELAY);
+        client.set_recovery_delay(&MAX_RECOVERY_DELAY);
+        assert_eq!(client.recovery_delay(), MAX_RECOVERY_DELAY);
+    }
+
+    #[test]
+    fn mint_rejects_an_overlong_uri() {
+        let (env, _admin, client) = setup();
+        let user = Address::generate(&env);
+        let uri = "u".repeat((MAX_URI_LEN + 1) as usize);
+        assert!(client
+            .try_mint(&user, &String::from_str(&env, &uri))
+            .is_err());
     }
 }
